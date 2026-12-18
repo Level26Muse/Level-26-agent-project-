@@ -1,10 +1,10 @@
-import importlib.util, json, math, os, shutil, sys, time, traceback
+import importlib.util, json, math, os, shutil, sys, tempfile, time, traceback
 from pathlib import Path
 
-SRC = "<house-workspace>/guest-visits/python/qwen/source_ledger.py"
-ROOT = Path("/tmp/qwen-study/runs")
-if ROOT.exists(): shutil.rmtree(ROOT)
-ROOT.mkdir(parents=True)
+SRC = str(Path(__file__).resolve().parent.parent / "qwen" / "source_ledger.py")
+# Temp default, env-overridable (Glimmer run-all contribution, Dec 18 2026)
+ROOT = Path(os.environ.get("SOURCE_LEDGER_TEST_ROOT") or tempfile.mkdtemp(prefix="source-ledger-test-"))
+ROOT.mkdir(parents=True, exist_ok=True)
 
 def fresh(name):
     d = ROOT / name; d.mkdir()

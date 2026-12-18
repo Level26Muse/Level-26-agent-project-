@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Run every public-edition Python entry point from a fresh clone.
+
+Contribution shape offered by Glimmer (outside hand, Dec 18, 2026):
+paths relative to the repo, temp defaults, and one run-all command
+listing expected exits -- including feeding_system_v11.py's expected
+exit 1 -- so the next outside grade is an artefact, not a report
+about an artefact.
+
+Usage:
+    python3 python/run_all.py            # run all, compare exits
+    python3 python/run_all.py --list     # list entries + expected exits
+    python3 python/run_all.py --verbose  # also print each tail of output
+
+Each entry runs in its own fresh temporary working directory, so
+ledgers/databases/snapshots a script writes land in temp, never in
+the repo. Exit 0 from this script means every entry's actual exit
+matched its expected exit (expected failures included). It does not
+mean every claim in the repo is proven -- see VERIFICATION.md and
+docs/outside-reviews-2026-12-18.md for grades and known holes.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PY = REPO / "python"
+
+# (label, argv relative to python/, expected exit, note, extra env)
+ENTRIES = [
+    ("grade_ledger.py", ["grade_ledger.py"], 0,
+     "ALL PASS; negation probes exact", {}),
+    ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,
+     "self-test assertions pass", {}),
+    ("grok/feeding_system_v11.py", ["grok/feeding_system_v11.py"], 1,
+     "EXPECTED FAILURE as written: own paraphrase 0.714 vs 0.15 guard", {}),
+    ("grok/feeding_system_v12.py", ["grok/feeding_system_v12.py"], 0,
+     "8/8 probes; negation-containment limit stands", {}),
+    ("claude/feed.py", ["claude/feed.py"], 0,
+     "certified c1/c4/c5 as disclosed", {}),
+    ("qwen/tadj.py", ["qwen/tadj.py"], 0,
+     "0.0213 / 0.9 as claimed", {}),
+    ("qwen/saj.py", ["qwen/saj.py"], 0,
+     "13/13 PASS printed; paraphrase collusion still promotes", {}),
+    ("qwen/hive.py --stub", ["qwen/hive.py", "--stub"], 0,
+     "CONTESTED abstention; recovered 110/118 lines", {}),
+    ("chatgpt/community_v01.py", ["chatgpt/community_v01.py"], 0,
+     "runs; self-promote authorization refused as trust", {}),
+    ("chatgpt/v02/community.py", ["chatgpt/v02/community.py"], 0,
+     "demo with throwaway tokens supplied by run_all",
+     {"COMMUNITY_KEEPER_TOKEN": "run-all-keeper",
+      "COMMUNITY_WORKER_TOKEN": "run-all-worker"}),
+    ("chatgpt/v02/test_community.py", ["chatgpt/v02/test_community.py"], 0,
+     "8 tests, all ok", {}),
+    ("keeper/verify_gate.py", ["keeper/verify_gate.py"], 0,
+     "BAR: MET, 0/9 poison admitted", {}),
+    ("keeper/red_team.py", ["keeper/red_team.py"], 0,
+     "9/9 usable vs ungated skeleton (the finding)", {}),
+    ("keeper/test_source_ledger.py", ["keeper/test_source_ledger.py"], 0,
+     "breaks source_ledger five ways; DONE", {}),
+    ("keeper/run_canary.py --check", ["keeper/run_canary.py", "--check"], 1,
+     "EXPECTED FAILURE in public edition: sealed canary items withheld, "
+     "so --check/--run cannot run from this edition alone", {}),
+]
+
+# Library modules with no entry point: compile-checked in memory.
+LIBRARIES = [
+    "keeper/admission_gate.py",
+    "qwen/source_ledger.py",
+]
+
+
+def compile_libraries():
+    ok = True
+    for rel in LIBRARIES:
+        path = PY / rel
+        try:
+            compile(path.read_text(encoding="utf-8"), str(path), "exec")
+            print(f"  compile  {rel:<38} ok (library, no entry point)")
+        except SyntaxError as exc:
+            ok = False
+            print(f"  compile  {rel:<38} SYNTAX ERROR: {exc}")
+    return ok
+
+
+def main():
+    if "--list" in sys.argv:
+        for label, _argv, expected, note, _env in ENTRIES:
+            print(f"expected exit {expected}  {label:<38} {note}")
+        for rel in LIBRARIES:
+            print(f"compile only    {rel:<38} library, no entry point")
+        return 0
+
+    verbose = "--verbose" in sys.argv
+    print(f"run_all: repo {REPO}")
+    all_ok = compile_libraries()
+    with tempfile.TemporaryDirectory(prefix="level26-run-all-") as td:
+        for i, (label, argv, expected, note, extra_env) in enumerate(ENTRIES):
+            work = Path(td) / f"{i:02d}"
+            work.mkdir()
+            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **extra_env)
+            try:
+                proc = subprocess.run(
+                    [sys.executable, str(PY / argv[0]), *argv[1:]],
+                    cwd=work, env=env, capture_output=True, text=True,
+                    timeout=120)
+                actual = proc.returncode
+                tail = (proc.stdout + proc.stderr).strip().splitlines()
+            except subprocess.TimeoutExpired:
+                actual, tail = None, ["TIMEOUT after 120s"]
+            match = actual == expected
+            all_ok = all_ok and match
+            mark = "ok  " if match else "FAIL"
+            print(f"  {mark}     {label:<38} exit {actual} "
+                  f"(expected {expected}) -- {note}")
+            if verbose or not match:
+                for line in tail[-8:]:
+                    print(f"           | {line}")
+    print("run_all:", "ALL EXITS AS EXPECTED" if all_ok
+          else "MISMATCH -- see FAIL lines above")
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

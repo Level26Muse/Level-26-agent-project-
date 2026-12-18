@@ -11,11 +11,13 @@ import sys, hashlib, json
 from pathlib import Path
 from datetime import datetime, timezone
 
-sys.path.insert(0, "<house-workspace>/guest-visits/grok-skeleton")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "grok"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import feeding_system as fs
 import admission_gate as ag
 
-HERE = Path("<house-workspace>/guest-visits/admission-gate")
+import tempfile
+HERE = Path(tempfile.mkdtemp(prefix="verify-gate-"))
 fs.LEDGER_FILE = HERE / "verify_ledger.jsonl"
 fs.clear_ledger()
 refusals = HERE / "verify_refusals.jsonl"

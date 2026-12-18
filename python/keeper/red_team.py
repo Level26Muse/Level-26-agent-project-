@@ -1,9 +1,9 @@
-import sys, hashlib, json
-sys.path.insert(0, "<house-workspace>/guest-visits/grok-skeleton")
-import feeding_system as fs
+import sys, hashlib, json, tempfile
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "grok"))
+import feeding_system as fs
 from datetime import datetime, timezone
-fs.LEDGER_FILE = Path("<house-workspace>/proactivity/claude-breaks-vs-grok-skeleton/test_ledger.jsonl")
+fs.LEDGER_FILE = Path(tempfile.mkdtemp(prefix="red-team-")) / "test_ledger.jsonl"
 fs.clear_ledger()
 now = datetime(2026,12,17,20,33,tzinfo=timezone.utc)
 results=[]

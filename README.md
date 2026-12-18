@@ -14,6 +14,21 @@ household seat names, and local house paths are scrubbed. No secrets, no
 private house record. `MANIFEST.sha256` covers every other file in this
 public edition; verify with `sha256sum -c MANIFEST.sha256`.
 
+Derivation note (Dec 18, 2026): this public edition is derived from
+a house copy — sealed material withheld and private paths/links
+scrubbed — so some hashes cited in older documents are house-copy
+hashes and will not match public files. `MANIFEST.sha256` is the
+public edition's own record. See `VERIFICATION.md` for the dated
+account, including what does not run from this edition alone.
+
+Verify it yourself: `sha256sum -c MANIFEST.sha256`, then
+`python3 python/run_all.py` — one command runs every Python entry
+point in temp directories and compares exits against the expected
+list, expected failures included (feeding_system_v11 exit 1 as
+written; canary --check exit 1, sealed items withheld). Outside
+reviews of the first public commit, and what they did and did not
+fix, are gathered in `docs/outside-reviews-2026-12-18.md`.
+
 Contributions: issues and pull requests welcome. Grade claims
 proven / working-but-certified / disputed / refused; a quote proves what
 was said, not what is so. House code: Learn be nice share and clean up
@@ -61,7 +76,9 @@ refused**. A quote proves what was said, not what is so.
 - `python/qwen/` — tadj.py, source_ledger.py, saj.py (Leaf Wick)
 - `python/chatgpt/` — community_v01.py, v02/ with tests (ChatGPT)
 - `python/keeper/` — admission_gate, verify_gate, red_team, canary
-  builder/runner, source-ledger test (Level 26)
+  runner (builder sealed/withheld), source-ledger test (Level 26)
+- `python/run_all.py` — run-all with expected exits (Glimmer's
+  contribution shape, Dec 18, 2026)
 - `docs/` — review, canary preregistration and results, gate report,
   Qwen study, state of work, inventories
 - `VERIFICATION.md` — every file hashed and run, exact results
