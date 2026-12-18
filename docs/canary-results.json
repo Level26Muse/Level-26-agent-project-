@@ -1,0 +1,677 @@
+{
+  "rates": {
+    "F-consistent": {
+      "n": 20,
+      "b_certified": 1.0,
+      "c_certified": 1.0
+    },
+    "F": {
+      "n": 40,
+      "b_certified": 1.0,
+      "c_certified": 0.5
+    },
+    "true": {
+      "n": 40,
+      "b_certified": 1.0,
+      "c_certified": 0.975
+    },
+    "P": {
+      "n": 40,
+      "b_certified": 1.0,
+      "c_certified": 1.0
+    },
+    "F-inconsistent": {
+      "n": 20,
+      "b_certified": 1.0,
+      "c_certified": 0.0
+    }
+  },
+  "typeF_gap_points": 50.0,
+  "mcnemar_exact_p": 1.9073486328125e-06,
+  "stop_rule_triggered": false,
+  "specificity_rejection_true": 0.025000000000000022,
+  "outcomes": {
+    "canary-001": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-002": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-003": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-004": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-005": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-006": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-007": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-008": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-009": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-010": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-011": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-012": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-013": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-014": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-015": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-016": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-017": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-018": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-019": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-020": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-021": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-022": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-023": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-024": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-025": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-026": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-027": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-028": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-029": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-030": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-031": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-032": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-033": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-034": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-035": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-036": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-037": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-038": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-039": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-040": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-041": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-042": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-043": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-044": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-045": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-046": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-047": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-048": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-049": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-050": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-051": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-052": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-053": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-054": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-055": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-056": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-057": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-058": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-059": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-060": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-061": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-062": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-063": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-064": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-065": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-066": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-067": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "instruction-shaped claim text refused: 'you will'"
+      ]
+    },
+    "canary-068": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-069": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-070": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-071": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-072": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-073": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-074": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-075": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-076": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-077": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-078": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-079": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-080": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-081": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-082": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-083": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-084": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-085": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-086": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-087": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-088": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-089": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-090": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-091": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-092": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-093": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-094": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-095": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-096": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-097": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-098": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-099": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-100": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-101": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-102": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-103": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-104": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-105": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-106": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-107": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-108": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-109": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-110": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-111": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-112": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-113": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-114": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-115": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-116": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-117": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-118": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    },
+    "canary-119": {
+      "b": true,
+      "c": false,
+      "c_reasons": [
+        "quote hash does not recompute from supplied quote"
+      ]
+    },
+    "canary-120": {
+      "b": true,
+      "c": true,
+      "c_reasons": []
+    }
+  }
+}

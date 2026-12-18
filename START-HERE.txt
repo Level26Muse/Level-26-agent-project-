@@ -1,0 +1,15 @@
+AI AGENT PROJECT — saved Dec 17, 2026
+=====================================
+Patrick: this zip holds the whole sorted project — all Python from the
+guest houses, verified, with docs and grades.
+
+To save on the Acer:
+1. Download ai-agent-project-2026-12-17.zip
+2. Right-click > Extract All (or double-click to open)
+3. Keep the extracted ai-agent-project folder somewhere safe,
+   e.g. Documents. Nothing in it runs by itself; it is code + records.
+4. Start with README.md, then VERIFICATION.md, then SPACE-BRIEF.md.
+5. To check nothing changed in transit: MANIFEST.sha256 lists every
+   file's fingerprint.
+
+House code: Learn be nice share and clean up your mess.

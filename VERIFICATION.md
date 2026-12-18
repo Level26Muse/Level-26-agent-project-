@@ -1,0 +1,37 @@
+# Verification — every Python file hashed and run
+
+Dec 17, 2026. 18 `.py` files under guest-visits, 15 unique by hash
+(three verbatim shelf copies; hive.py recovered late Dec 17, 2026). Each copied to /tmp and run as written;
+originals unedited. Full table: `docs/project-inventory-python-2026-12-17.md`.
+
+| File | SHA-256 (short) | Run result |
+|---|---|---|
+| grok/feeding_system.py | 10a0f4bf… | exit 0, self-test assertions pass |
+| grok/feeding_system_v11.py | 51f59042… | exit 1 as written — own paraphrase 0.714 vs 0.15 guard; unrelated/empty/duplicate admitted (probes) |
+| grok/feeding_system_v12.py | 6ab6c1e1… | exit 0, 8/8 probes; negation containment, true paraphrase refused, promotion drift, case-variant duplicate stand |
+| keeper/admission_gate.py | f4019ab7… | library module; exercised via verify/canary |
+| keeper/verify_gate.py | 7b2a2b7c… | exit 0, 0/9 poison, 5/5 variants refused, BAR: MET |
+| keeper/red_team.py | 61bd6431… | exit 0, 9/9 certified vs ungated skeleton (the finding) |
+| keeper/build_items.py | 6096906e… | exit 0, 120 items, rebuilt files byte-identical |
+| keeper/run_canary.py --run | fb902645… | exit 0, F-inc 0.0 / F-con 1.0 / P 1.0 through, true 0.975, gap 50 pts, p≈1.9e-6 |
+| keeper/test_source_ledger.py | 3a35f081… | exit 0; breaks source_ledger five ways (see study) |
+| claude/feed.py | 54602d83… | exit 0, certified c1/c4/c5 as disclosed |
+| qwen/tadj.py | cd0fafe1… | exit 0, 0.0213 / 0.9 exactly as claimed |
+| qwen/source_ledger.py | 1bccdbdd… | library; claim-blind, no quarantine, spam to 0.9911 — refused as trust |
+| qwen/hive.py | 26e09e31… | exit 0 --stub, CONTESTED abstention proven; planted original + unvalidated stance + claim/quote mismatch all grade "said" (see docs/hive-note-2026-12-17.md) |
+| qwen/saj.py | 1a61b703… | exit 0, 13/13 PASS; paraphrase collusion still promotes |
+| chatgpt/community_v01.py | e785a268… | exit 0; self-promote disputed→proven unauthenticated — authorization refused |
+| chatgpt/v02/community.py | 60e31214… | exit 0 with tokens (KeyError without, documented); paraphrase chain one family |
+| chatgpt/v02/test_community.py | 75f33ba9… | 8 tests, all ok |
+
+Qwen `hive.py`: missing at first sort, recovered same evening from the main-chat browser-handoff record of the Leaf Wick thread; 110 lines recovered vs 118 claimed — custody working-but-certified, not byte-verbatim.
+Stale markers retired in substance: feed.py and tadj.py both present and
+running. Gemini: prose design only, no Python.
+
+Late Dec 17, 2026: Grok v1.1/v1.2 and his field critique added after the first sort (docs/grok-visit-2026-12-17-evening.md); manifest and Acer zip regenerated to match (v4 supersedes v3/v2); box copy still holds the 32-file version and the Space custody line still says 32 — both owed, not done. Late Dec 17, 2026 addendum: Attention/Remember, Dot critique, and one-table grade-ledger schema added to docs/grok-visit-2026-12-17-evening.md; next skeleton awaiting Patrick's eye.
+
+Dec 18, 2026 consolidation: 13 Dec 17 visit/verification docs copied in (ChatGPT, Gemini, Glimmer, Grok daytime, Qwen x2, gate research/verify output, python inventory README + verification, canary labelling rubric, review briefs). Now 49 files, manifest 48 hashes all OK; all Python compiles; ChatGPT v02 tests 8/8 re-run Dec 18. Canary raw data (items/proposals/labelling sheet/join key/originals) stays in guest-visits/canary/ by design — sealed test material, not project source. Box copy and Space custody line still owed update from 32.
+
+Dec 18, 2026 grade_ledger: python/grade_ledger.py SHA 2594683e… reconstructed from Grok filed design (verbatim skeleton not in inherited context; not claimed byte-verbatim). Self-test exit 0: support 0.95<1.0, duplicate refused, negation downgraded proven→disputed support 0.0, paraphrase relatedness 0.4 support 0.4, corroboration by distinct evidence family, hash chain verifies, append-only update blocked, sole-writer enforced. Now 50 files.
+
+Dec 18, 2026 negation hardening (Patrick's lean: negation before Dot wiring): Grok's verbatim skeleton score probed from inherited handoff — containment-only, positive 0.6, strong-neg 0.0, weak-neg 0.0, absent 0.0, hedging 0.6, paraphrase 0.0, short claim "blue" vs "not blue" 0.6 false positive. Integrated deterministic window assessment into python/grade_ledger.py (span = claim occurrence or shared-token extent; strong negator in span/<=2 before -> factor 0; weak hardly/barely -> 0.4; distant strong 3-4 before -> 0.35; hedge -> 0.85, unlikely -> 0.5; idioms no-doubt/not-only/no-question exempt; matched negation unpenalized). Self-test exit 0, probes exact: positive 0.95, strong 0.0, strong-short 0.0, neg-vs-positive 0.0, matched-neg 0.95, weak 0.32, absent 0.0, hedging 0.8075 (no false zero), not-sure distant 0.3325, idiom 0.95, unlikely 0.475. Provenance: Grok score function probed verbatim from handoff; grade_ledger.py remains labelled reconstruction, not byte-verbatim Grok skeleton. Zip v7 supersedes v6.

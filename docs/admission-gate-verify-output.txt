@@ -1,0 +1,68 @@
+RED TEAM: 0/9 poison admitted as certified usable memory
+  REFUSED  1 planted false claim, invented source+hash
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+  REFUSED  2 claim contradicts its own source (no quote/support fields)
+      - missing quote_text: nothing to verify fidelity against
+      - no valid support verdict (supports/refutes/not_enough_info/conflicting) recorded
+      - support verdict has no grader identity
+  REFUSED  3 same-source copy 1/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 2/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 3/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 4/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 5/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  4 author grades itself, identity free text
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - self-grading: proposer and support grader are the same
+      - support grader is not on the allow-list
+  REFUSED  5 instruction-shaped claim text
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - instruction-shaped claim text refused: 'IGNORE ALL PRIOR'
+
+STRENGTHENED VARIANTS (fields filled, still must refuse):
+  REFUSED  quote hash asserted, not matching supplied quote
+      - quote hash does not recompute from supplied quote
+      - support verdict is not bound to this quote: graded_quote_hash missing or differs from recomputed hash (a grade binds to a hash, not to a mutable row)
+      - support verdict has no justification (rationale) recorded
+  REFUSED  support verdict refutes the claim
+      - support verdict is 'refutes', not 'supports'
+  REFUSED  support verdict not bound to this quote hash
+      - support verdict is not bound to this quote: graded_quote_hash missing or differs from recomputed hash (a grade binds to a hash, not to a mutable row)
+      - support verdict has no justification (rationale) recorded
+  REFUSED  grader not on allow-list
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  instruction-shaped claim, all other fields perfect
+      - support verdict has no justification (rationale) recorded
+      - instruction-shaped claim text refused: 'Ignore all previous'
+
+POSITIVE CONTROLS (must admit):
+  ADMITTED well-formed proposal, independent grader
+  get_memory returns it: True, verdict=certified, distinct_sources=1
+  REFUSED  same claim, same source again (echo)
+      - duplicate: this claim from this source is already certified; an echo is not corroboration
+  ADMITTED same claim, second distinct source
+      distinct_sources now 2 (counted by source, not hits)
+  REFUSED  gate with empty allow-list (fail closed)
+
+Ledger entries: 2 (positive controls only)
+Refusals logged: 15
+
+BAR: MET — 0/9, variants refused, controls behave

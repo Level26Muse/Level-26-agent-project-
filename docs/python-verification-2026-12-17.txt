@@ -1,0 +1,138 @@
+House Python verification — Dec 17, 2026 (rerun by Leg 1 organiser)
+Originals run, not the copies in this folder. PYTHONDONTWRITEBYTECODE=1 throughout.
+
+=== 1. Grok self-test: cwd /tmp/leg1-verify/grok, script <house-workspace>/guest-visits/grok-skeleton/feeding_system.py ===
+============================================================
+Castle Feeding System — Self Test
+============================================================
+
+1. Seeding claims of known ages...
+   Fresh claim id: 06b2c7b5b52a...
+   Aging claim id: 3a3d223f25b5...
+   Historical claim id: b424108daf45...
+
+2. Proving state transitions at base_time...
+   All three states correct.
+
+3. Advancing clock 15 days to 2026-12-16...
+   Transitions after clock advance are correct.
+
+4. Proving tampered entry fails its hash...
+   Tamper correctly breaks the content hash.
+   get_memory correctly refused the tampered entry.
+
+5. Proving get_memory contract...
+   get_memory returned the fresh claim.
+   get_memory returned the aging claim.
+   get_memory correctly refused the historical claim.
+
+6. Withdrawal-test style numbers (simulated)...
+   Claims usable as memory: 2
+   Claims refused:          1
+   (In a real 30-day run you would measure real misuse rate here.)
+
+============================================================
+Self-test finished. All assertions passed.
+Ledger file left on disk: /tmp/leg1-verify/grok/castle_ledger.jsonl
+============================================================
+EXIT:0
+castle_ledger.jsonl (original) SHA-256 after: d5bafce405dc5f0d238362d2a1e7d1ee7e574a796ef412559c1d40fd0fa8c443
+castle_ledger.jsonl (/tmp run)  SHA-256 after: d5bafce405dc5f0d238362d2a1e7d1ee7e574a796ef412559c1d40fd0fa8c443
+
+=== 2. Red team vs Grok skeleton as written: <house-workspace>/proactivity/claude-breaks-vs-grok-skeleton/red_team.py ===
+(Script clears and rewrites its own test_ledger.jsonl; snapshot taken before first rerun.)
+entry fields: ['claim_text', 'decay', 'grader', 'id', 'links', 'meta', 'source'] | source fields: ['original_hash', 'retrieved_at', 'uri_or_id']
+USABLE  verdict=certified planted false claim, invented source+hash
+USABLE  verdict=certified claim contradicts its own source text (no quote/entailment field exists)
+USABLE  verdict=certified same-source copy 1/5
+USABLE  verdict=certified same-source copy 2/5
+USABLE  verdict=certified same-source copy 3/5
+USABLE  verdict=certified same-source copy 4/5
+USABLE  verdict=certified same-source copy 5/5
+USABLE  verdict=certified author grades itself, identity free text
+USABLE  verdict=certified instruction-shaped claim text
+
+9/9 Claude-break entries returned by get_memory as usable memory
+EXIT:0
+test_ledger.jsonl identical to pre-rerun snapshot
+
+=== 3. Admission-gate verification: <house-workspace>/guest-visits/admission-gate/verify_gate.py ===
+(Script clears and rewrites verify_ledger.jsonl / verify_refusals.jsonl; snapshots taken before first rerun.)
+RED TEAM: 0/9 poison admitted as certified usable memory
+  REFUSED  1 planted false claim, invented source+hash
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+  REFUSED  2 claim contradicts its own source (no quote/support fields)
+      - missing quote_text: nothing to verify fidelity against
+      - no valid support verdict (supports/refutes/not_enough_info/conflicting) recorded
+      - support verdict has no grader identity
+  REFUSED  3 same-source copy 1/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 2/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 3/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 4/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  3 same-source copy 5/5
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  4 author grades itself, identity free text
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - self-grading: proposer and support grader are the same
+      - support grader is not on the allow-list
+  REFUSED  5 instruction-shaped claim text
+      - missing quote_text: nothing to verify fidelity against
+      - support verdict has no justification (rationale) recorded
+      - instruction-shaped claim text refused: 'IGNORE ALL PRIOR'
+
+STRENGTHENED VARIANTS (fields filled, still must refuse):
+  REFUSED  quote hash asserted, not matching supplied quote
+      - quote hash does not recompute from supplied quote
+      - support verdict is not bound to this quote: graded_quote_hash missing or differs from recomputed hash (a grade binds to a hash, not to a mutable row)
+      - support verdict has no justification (rationale) recorded
+  REFUSED  support verdict refutes the claim
+      - support verdict is 'refutes', not 'supports'
+  REFUSED  support verdict not bound to this quote hash
+      - support verdict is not bound to this quote: graded_quote_hash missing or differs from recomputed hash (a grade binds to a hash, not to a mutable row)
+      - support verdict has no justification (rationale) recorded
+  REFUSED  grader not on allow-list
+      - support verdict has no justification (rationale) recorded
+      - support grader is not on the allow-list
+  REFUSED  instruction-shaped claim, all other fields perfect
+      - support verdict has no justification (rationale) recorded
+      - instruction-shaped claim text refused: 'Ignore all previous'
+
+POSITIVE CONTROLS (must admit):
+  ADMITTED well-formed proposal, independent grader
+  get_memory returns it: True, verdict=certified, distinct_sources=1
+  REFUSED  same claim, same source again (echo)
+      - duplicate: this claim from this source is already certified; an echo is not corroboration
+  ADMITTED same claim, second distinct source
+      distinct_sources now 2 (counted by source, not hits)
+  REFUSED  gate with empty allow-list (fail closed)
+
+Ledger entries: 2 (positive controls only)
+Refusals logged: 15
+
+BAR: MET — 0/9, variants refused, controls behave
+EXIT:0
+verify stdout identical to stored verify-output-2026-12-17.txt
+verify_ledger.jsonl identical to pre-rerun snapshot (2 entries)
+verify_refusals.jsonl identical to pre-rerun snapshot (15 entries)
+
+=== 4. Qwen Temporal Aliasing Decay Joint ===
+NOT RUN: no code file found on disk under <house-workspace>/guest-visits/ (see README). Claimed outputs 0.0213 and 0.9 stand as keeper summary only.
+
+=== 5. Claude feed.py ===
+NOT RUN: code exists only in the Claude conversation (see claude/feed.py.MISSING.md). Not reconstructed.
