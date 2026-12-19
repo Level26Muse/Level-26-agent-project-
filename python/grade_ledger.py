@@ -267,7 +267,14 @@ def _is_det(t):
     return t in DETERMINERS or t.endswith("'s")
 _BARE_PLURALS={"children","men","women","people","sheep","deer",
  "feet","teeth","geese","mice","oxen","they","alumni","cacti",
- "fungi","nuclei","syllabi","criteria","phenomena"}
+ "fungi","nuclei","syllabi","criteria","phenomena",
+ # Collective joint (Patrick trust/instinct, Dec 19, 2026):
+ # plural-only collectives carry positive plural evidence in
+ # their own form, marked or unmarked -- "wistfully cattle
+ # grazed" asserts, "this cattle" / "cattle is" mismatch and
+ # flag. Closed list, unambiguously plural only.
+ "cattle","police","clergy","dice","lice","vermin","gentry",
+ "personnel"}
 # Honest plural (hoist-evidence joint, Dec 19, 2026): an s-final
 # token is plural EVIDENCE, not proof -- known singular s-final
 # nouns (news, lens, series, physics...) never supply it, so a
@@ -348,7 +355,14 @@ _PHRASE_MODIFIERS={"old","young","new","big","small","large",
  "sad","wild","tame","full","empty","open","closed","free",
  "busy","ready","able","sure","certain","main","whole"}
 _AMBIGUOUS_NUMBER={"sheep","deer","fish","corps","series",
- "species","aircraft"}
+ "species","aircraft",
+ # Invariant collectives: singular and plural share one form,
+ # so number comes from marking alone -- "these offspring" /
+ # "offspring are" assert, "this offspring" asserts singular,
+ # unmarked "offspring played" abstains, exactly as an unknown
+ # unmarked argument abstains. Never guessed either way.
+ "offspring","swine","salmon","trout","bison","moose","shrimp",
+ "squid","livestock","folk","poultry"}
 _SINGULAR_NUMBER={"kudos","bathos","logos","mythos","topos",
  "james","wales","athens","brussels","naples","barbados"}
 def _plural_stem_candidates(t):
@@ -414,6 +428,17 @@ def _swap_patterns(raw,adj,arg):
             between=raw[i+1:j]
             if any(t!=adj and t not in _PHRASE_MODIFIERS
                    and t not in _PLURAL_STEMS for t in between):
+                continue
+            # Head-stop: a plural/collective/ambiguous noun
+            # between marker and a later token IS the phrase
+            # head, so the later token is not ("these fish
+            # gathered" -- gathered is the verb, not a singular
+            # head mismatching "these"). Compound modifiers are
+            # singular stems and still pass ("these dog owners"
+            # shape); a plural compound modifier ("these sheep
+            # dogs") abstains -- labelled.
+            if any(t!=adj and _arg_number(t) in
+                   ("plural","ambiguous") for t in between):
                 continue
             if adj in between:
                 pats.add("inside"); continue

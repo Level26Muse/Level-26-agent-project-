@@ -771,3 +771,25 @@ PASS. Boundaries, labelled: lineage as declared (roots are custody
 claims, not proof of independence); margin is separation, not
 truth; ACT-R parameters modelling choices; activation/support
 refused as truth; sealed canary withheld.
+
+Collective joint (Patrick trust/instinct, Dec 19, 2026):
+plural-only collectives (cattle, police, clergy, dice, lice,
+vermin, gentry, personnel) carry positive plural evidence in
+their own form, so unmarked fronting asserts and singular
+marking ("this cattle", "cattle is") mismatches and flags.
+Invariant collectives (offspring, swine, salmon, trout, bison,
+moose, shrimp, squid, livestock, folk, poultry, beside sheep,
+deer, fish, corps, series, species, aircraft) take number from
+marking alone and abstain unmarked, exactly as an unknown
+unmarked argument (zorblaxes, quibblen) abstains -- unknown
+number is never guessed in either direction. Head-stop: a
+plural/collective noun between marker and verb is the phrase
+head ("these fish gathered" asserts; the verb is not read as a
+singular head mismatching the marker); a plural compound
+modifier abstains. Guard suite: collective genuine 110 rejected
+0, collective flag/abstain 60 accepted 0, prior strata held.
+Boundaries, labelled: collective lists are closed -- an
+unlisted collective (infantry, militia, staff, crew) keeps its
+default singular reading and abstains bare; structural/lexical,
+not understanding; support refused as truth; sealed canary
+withheld.

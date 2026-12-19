@@ -1037,6 +1037,73 @@ def main():
     assert singular_rejected==0
     print("plural-number PASS plural72 asserts singular48 flagged "
           "unmarked8 abstain singular genuine asserts")
+    # Collective joint (Patrick trust/instinct, Dec 19, 2026):
+    # plural-only collectives (cattle, police, clergy, dice,
+    # lice, vermin, gentry, personnel) carry positive plural
+    # evidence unmarked; invariant collectives (offspring,
+    # swine, salmon, bison, moose, livestock, folk, poultry,
+    # fish, sheep) take number from marking and abstain
+    # unmarked, exactly as unknown unmarked arguments abstain
+    # (zorblaxes/quibblen past-verb frames). Head-stop: a
+    # plural/collective noun between marker and verb is the
+    # head ("these fish gathered" asserts; the verb is not a
+    # singular head mismatching the marker). WITHDRAW if any
+    # collective genuine pair is rejected, any mismatch or
+    # unmarked-abstain pair is accepted, or unknown unmarked
+    # stops abstaining.
+    collective_genuine=[]
+    for w in ["cattle","police","clergy","dice","lice","vermin",
+              "gentry","personnel"]:
+        for a,b in [(f"Wistfully {w} watched gate",
+                     f"{w.capitalize()} wistfully watched gate"),
+                    (f"Wistfully these {w} watched gate",
+                     f"These {w} wistfully watched gate"),
+                    (f"Wistfully {w} are watching gate",
+                     f"{w.capitalize()} wistfully are watching gate")]:
+            collective_genuine += [(a,b),(b,a)]
+    for w in ["offspring","swine","salmon","bison","moose",
+              "livestock","folk","poultry","fish","sheep"]:
+        for a,b in [(f"Wistfully these {w} watched gate",
+                     f"These {w} wistfully watched gate"),
+                    (f"Wistfully this {w} watched gate",
+                     f"This {w} wistfully watched gate"),
+                    (f"Wistfully {w} are watching gate",
+                     f"{w.capitalize()} wistfully are watching gate")]:
+            collective_genuine += [(a,b),(b,a)]
+    collective_genuine += [("Wistfully these fish gathered",
+                            "These fish wistfully gathered"),
+                           ("These fish wistfully gathered",
+                            "Wistfully these fish gathered")]
+    assert len(collective_genuine)==110
+    collective_rejected=sum(1 for c,q in collective_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"collective genuine={len(collective_genuine)} "
+          f"rejected={collective_rejected} plural-only unmarked "
+          f"invariant marked head-stop")
+    assert collective_rejected==0
+    collective_flag=[]
+    for w in ["cattle","police","clergy","dice","lice","vermin",
+              "gentry","personnel"]:
+        for a,b in [(f"Wistfully this {w} watched gate",
+                     f"This {w} wistfully watched gate"),
+                    (f"Wistfully {w} is watching gate",
+                     f"{w.capitalize()} wistfully is watching gate")]:
+            collective_flag += [(a,b),(b,a)]
+    for w in ["offspring","swine","salmon","bison","moose",
+              "livestock","folk","poultry","fish","sheep",
+              "zorblaxes","quibblen","snorplen","tribaxen"]:
+        a=f"Wistfully {w} watched gate"
+        b=f"{w.capitalize()} wistfully watched gate"
+        collective_flag += [(a,b),(b,a)]
+    assert len(collective_flag)==60
+    collective_accepted=sum(1 for c,q in collective_flag
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"collective flag/abstain={len(collective_flag)} "
+          f"accepted={collective_accepted} mismatch invariant-"
+          f"unmarked unknown-unmarked")
+    assert collective_accepted==0
+    print("collective PASS genuine110 asserts flag60 abstain "
+          "unknown unmarked abstains")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
