@@ -6,11 +6,13 @@ WITHDRAW if EITHER arm fails: (acceptance) genuine supports falsely
 rejected (score<0.5 or non-corroborating guard_kind) at >5%, OR
 (rejection) non-assertions falsely accepted (score above ceiling, or
 corroborating in the ledger) at >0 of the labelled set. Both arms are
-measured on the same labelled cases below, every run."""
-import sqlite3, sys, tempfile
+measured on the same labelled cases below, every run. Role-reversal
+abstentions (flag -> disputed) are counted separately from score
+rejection: abstain is not accept, and not hidden."""
+import hashlib, json, sqlite3, sys, tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-from grade_ledger import GradeLedger, support_score, support_assessment, CORROBORATING
+from grade_ledger import GradeLedger, support_score, support_assessment, guard_fired, CORROBORATING
 
 CLAIMS=[
  ("The sky is blue","The sky is not blue"),
@@ -100,7 +102,7 @@ def main():
         e=L.append("tok",**dict(base,claim_id="c3",claim_text="The dog bit the man",
                                 source_hash="r1",evidence_family="role",
                                 quote="The man bit the dog"))
-        assert e["guard_kind"]=="role-reversal" and e["support"]<=0.25,e
+        assert e["guard_kind"]=="role-reversal" and e["support"]==0.85 and e["verdict"]=="disputed",e  # cap withdrawn: flag+abstain
         assert L.corroboration("c3")==0
         # forged direct-SQL row claiming asserted/high support: hash fails
         L.db.execute("INSERT INTO grade_ledger(claim_id,evidence_family,verdict,support,guard_kind,entry_hash) VALUES('c1','forged','proven',0.95,'asserted','deadbeef')")
@@ -113,5 +115,63 @@ def main():
         assert L.corroboration("c1")==2
         assert not L.verify_chain()  # forged insertion breaks chain: detected
     print("guard-kind gate PASS (all excluded kinds + forged + genuine)")
+    # whole-clause scan (Qwen): post-span attribution/hypothetical
+    for q in ("The sky is blue, according to John","The sky is blue, says John"):
+        assert support_assessment("The sky is blue",q)==(0.2,"attribution"),q
+    assert support_assessment("The sky is blue","The sky is blue, if weather holds")==(0.2,"hypothetical")
+    # other-clause attribution does not leak across clause word
+    assert support_assessment("The sky is blue","He claims rain fell, but the sky is blue")[1]=="asserted"
+    with tempfile.TemporaryDirectory() as td:
+        L=GradeLedger(str(Path(td)/"g.db"),"tok")
+        base=dict(ts="2026-12-18T00:00:00Z",claim_id="c1",claim_text="The sky is blue",
+                  source_uri="x://a",grader="g",rubric="v1",relation="supports",
+                  verdict="working-but-certified")
+        for i,q in enumerate(["The sky is blue, according to John","The sky is blue, says John"]):
+            e=L.append("tok",**dict(base,source_hash=f"p{i}",evidence_family=f"p{i}",quote=q))
+            assert e["guard_kind"]=="attribution",e
+        assert L.corroboration("c1")==0
+    print("post-span attribution PASS (whole-clause, corroboration 0)")
+    # audit fired set: cause stored, not only lowest cap
+    fired=dict(guard_fired("The sky is blue","The sky is"))
+    assert fired.get("truncated")==0.2 and fired.get("content-missing")==0.25,fired
+    print("guard_fired PASS",fired)
+    # symmetric-predicate corpus, two-sided: score arm + abstain arm.
+    # Role cap withdrawn: symmetric genuine supports score 0.85 but
+    # abstain (disputed, no corroboration) -- counted, not hidden.
+    sym=[("The cat met the dog","The dog met the cat"),
+         ("Alice married Bob","Bob married Alice"),
+         ("The cat resembles the dog","The dog resembles the cat"),
+         ("The dog bit the man","The man bit the dog"),
+         ("The dog bit the man yesterday","The man bit the dog yesterday")]
+    abstain=0
+    for claim,quote in sym:
+        sc,kind=support_assessment(claim,quote)
+        print(f"symmetric/swap {sc:.2f} {kind}  {claim} <- {quote}")
+        assert sc>=0.8 and kind=="role-reversal",(claim,sc,kind)
+        abstain+=1
+    # passive by-agent is genuine support, not a swap
+    assert support_assessment("The dog bit the man","The man was bitten by the dog")==(0.85,"asserted")
+    print(f"role flag PASS abstain={abstain}/{len(sym)} score-rejection=0")
+    # HMAC external key: correct-hash forgery refused when keyed;
+    # unkeyed bound is tamper-evidence only (asserted honestly).
+    with tempfile.TemporaryDirectory() as td:
+        L=GradeLedger(str(Path(td)/"g.db"),"tok",hmac_key="outside-db-secret")
+        base=dict(ts="2026-12-18T00:00:00Z",claim_id="c1",claim_text="The sky is blue",
+                  source_uri="x://a",grader="g",rubric="v1",relation="supports",
+                  verdict="proven",quote="The sky is blue on clear days")
+        e=L.append("tok",**dict(base,source_hash="g1",evidence_family="f1"))
+        assert L.corroboration("c1")==1 and L.verify_chain()
+        # Qwen forgery: direct SQL, correct unkeyed sha256, asserted
+        cols=[c[0] for c in L.db.execute("SELECT * FROM grade_ledger LIMIT 0").description]
+        row=dict(zip(cols,L.db.execute("SELECT * FROM grade_ledger").fetchone()))
+        row.pop("seq"); row.pop("entry_hash")
+        row.update(source_hash="forged",evidence_family="f2",prev_hash=e["entry_hash"])
+        forged_hash=hashlib.sha256(json.dumps(row,sort_keys=True).encode()).hexdigest()
+        row["entry_hash"]=forged_hash
+        L.db.execute(f"INSERT INTO grade_ledger({','.join(row)}) VALUES({','.join('?'*len(row))})",list(row.values()))
+        L.db.commit()
+        assert L.corroboration("c1")==1  # forgery does not mint family f2
+        assert not L.verify_chain()
+    print("HMAC forgery PASS (keyed: correct-hash forgery refused)")
     print("ALL PASS")
 if __name__=="__main__": main()

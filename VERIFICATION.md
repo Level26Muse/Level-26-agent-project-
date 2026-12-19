@@ -153,3 +153,28 @@ Measured: 60 varied cases, false rejection 0.0%, false acceptance
 understanding; support refused as a truth measure; receipts/saj/CI/
 canary were blocked-not-graded in Qwen's re-grade and remain owed
 an outside grade.
+
+Dec 18, 2026 late — whole-clause scan, role flag, HMAC (Qwen
+re-grade of fb083a4a). Qwen proved the guard-kind gate, then broke
+it three ways: post-span attribution ("The sky is blue, according
+to John" / "says John") corroborated at 0.95 because the scan only
+looked before the span; a correct-hash direct-SQL forgery
+corroborated (entry_hash is self-computable — tamper-evidence, not
+authenticity; the previous entry's "forged row cannot mint" was
+overstated and is corrected here); role-reversal cap defeated by
+an appended adverb and false-rejecting symmetric predicates
+(met/married/resembles). Fixes: attribution/hypothetical scan the
+whole assertion unit containing the span, commas not splitting it,
+clause words still splitting; role-reversal cap WITHDRAWN — the
+detector is a flag routing rows to disputed/abstain, never
+corroborating, score uncapped, detection generalised to any single
+content-token transposition, passive by-agent exempt as genuine
+support; optional external HMAC key (constructor arg or
+GRADE_LEDGER_HMAC_KEY env, never in the DB) authenticates rows —
+keyed, Qwen's correct-hash forgery is refused; unkeyed, authenticity
+is refused, not claimed. Audit: guard_fired JSON stores every fired
+guard per row, not only the most restrictive. Measured: post-span
+cases 0.20/attribution, corroboration 0; symmetric/swap corpus
+5/5 flag-abstain at 0.85, score-rejection 0; two-sided guard arms
+still 0.0% / 0-of-50 on the labelled set. Boundary: lexical, finite
+tables, abstention is not adjudication; support refused as truth.

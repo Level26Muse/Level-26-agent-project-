@@ -8,7 +8,7 @@ mean 0.555, min 0.111. Antonym control scored 0.25, numeric 0.40."""
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-from grade_ledger import support_score, semantic_coverage, semantic_guard
+from grade_ledger import support_score, support_assessment, semantic_coverage, semantic_guard
 
 PARAPHRASES=[
  ("Cats sleep during the day","Felines nap in the daytime"),
@@ -39,8 +39,7 @@ CONTROLS=[  # (name, claim, quote, ceiling)
   "Bananas cure all known diseases overnight",0.25),
  ("hypothetical-paraphrase","Cats sleep during the day",
   "If felines nap in the daytime, we will celebrate",0.20),
- ("role-reversal","The dog bit the man","The man bit the dog",0.25),
- ("role-reversal-2","The cat chased the dog","The dog chased the cat",0.25),
+ # role-reversal cap withdrawn (Qwen): flag+abstain, checked below
 ]
 def main():
     scores=[]
@@ -56,6 +55,15 @@ def main():
         s=support_score(claim,quote)
         print(f"control {name:24} {s:.4f} ceiling={ceil} guard={semantic_guard(claim,quote)}")
         assert s<=ceil,(name,s,ceil)
+    # role-reversal flag: score uncapped, kind abstains; symmetric
+    # predicates flag too (valency not token order); passive genuine.
+    for claim,quote in [("The dog bit the man","The man bit the dog"),
+                        ("The cat chased the dog","The dog chased the cat"),
+                        ("The cat met the dog","The dog met the cat")]:
+        sc,kind=support_assessment(claim,quote)
+        print(f"role-flag {sc:.4f} {kind}  {claim} <- {quote}")
+        assert sc==0.85 and kind=="role-reversal",(claim,sc,kind)
+    assert support_assessment("The dog bit the man","The man was bitten by the dog")==(0.85,"asserted")
     # exact containment still outranks paraphrase; support never 1.0
     assert support_score("The sky is blue","The sky is blue")==0.95
     assert all(s<1.0 for s in scores)
