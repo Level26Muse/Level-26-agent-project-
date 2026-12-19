@@ -309,6 +309,27 @@ def main():
     assert support_assessment("The dog bit the family yesterday",
         "Yesterday the dog bit the family")==(0.85,"asserted")
     print(f"ly-argument PASS walks={len(ly_walks)}/{len(ly_walks)} flagged")
+    # Homograph adjunct walks (Qwen predicted at 92c51b93, Dec 19,
+    # 2026, verified run): "house" canonicalises to "home", which
+    # sat in the adjunct lexicon, so a fronted reversal with a
+    # house argument asserted; home/well/back as raw arguments
+    # walked the same way. Adjunct status is now raw-token only
+    # and noun/verb homographs are out of the lexicon. WITHDRAW
+    # if any walk below asserts, or genuine supports above are
+    # rejected above 5% on the >=50-pair set.
+    homograph_walks=[(f"The dog bit the {w} yesterday",
+                      f"Yesterday the {w} bit the dog")
+                     for w in ("house","home","well","back","daily",
+                               "still","fast","hard","early","late",
+                               "together","forward")]
+    for claim,quote in homograph_walks:
+        sc,kind=support_assessment(claim,quote)
+        print(f"homograph-walk {sc:.2f} {kind}  {claim} <- {quote}")
+        assert kind=="role-reversal",(claim,quote,sc,kind)
+    assert support_assessment("The dog bit the house yesterday",
+        "Yesterday the dog bit the house")==(0.85,"asserted")
+    print(f"homograph PASS walks={len(homograph_walks)}/"
+          f"{len(homograph_walks)} flagged")
     print("medial-fronting PASS genuine arm within 5%, walks still flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).

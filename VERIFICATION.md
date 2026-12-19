@@ -368,3 +368,23 @@ supports are rejected above 5% on the labelled >=50-pair set.
 Boundaries stand: symmetric abstain, crafted claim passive in
 same unit lexical, support refused as truth; adjuncts outside the
 closed lexicon fronting medially may false-reject (conservative).
+
+Qwen predicted walk at 92c51b93 (Dec 19, 2026), verified run
+before fixing: "house" canonicalises to "home", and "home" sat
+in the closed adjunct lexicon, so claim "dog bit house
+yesterday" vs quote "yesterday house bit dog" asserted 0.85 --
+the house argument inherited adjunct status through the synonym
+table. Raw homographs walked identically (home, well, back as
+arguments). Fix: adjunct status is judged on the raw claim
+token, never its canonical form, and noun/verb homographs are
+out of the lexicon entirely (home, well, back, daily, still,
+fast, hard, early, late, together, forward), so they stay
+eligible crossing endpoints. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any labelled
+homograph walk is accepted as asserted, or genuine supports are
+rejected above 5% on the labelled >=50-pair set. Boundaries
+stand: symmetric abstain, crafted claim passive in same unit
+lexical, support refused as truth; pruned homographs fronting
+medially as genuine adjuncts may false-reject (conservative).
+Qwen sandbox was down for suite fetch this round (blocked, not
+failed); suites stand on house + CI + box runs.

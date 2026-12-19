@@ -153,7 +153,8 @@ def semantic_guard(claim,quote):
     # the same assertion unit before that agent. The old global test
     # (any "by" + any be-verb anywhere in the quote) let "man bit dog
     # by accident. It was Tuesday." decide -- Qwen's walk, Dec 19.
-    cseq=[canon(t) for t in token_list(claim) if t not in STOP]
+    craw=[t for t in token_list(claim) if t not in STOP]
+    cseq=[canon(t) for t in craw]
     # Adjunct tokens (manner -ly adverbs, time words) move freely:
     # fronting a medial adjunct ("dog quickly bit man" -> "quickly
     # dog bit man") is meaning-preserving, but it is a single adjacent
@@ -168,18 +169,27 @@ def semantic_guard(claim,quote):
     # asserted. Morphology is not syntax. No suffix rule: a token is
     # an adjunct only if listed here; every other token -- including
     # -ly-final arguments -- stays an eligible crossing endpoint.
-    def _adjunct(t):
-        return t in {
+    # Homograph pruning (Qwen predicted walk at 92c51b93, Dec 19,
+    # 2026, verified run): adjunct status is judged on the RAW claim
+    # token, never its canonical form -- "house" canonicalises to
+    # "home", so a house argument inherited home's adjunct status
+    # and a fronted reversal asserted. Noun/verb homographs are out
+    # of the lexicon entirely (home, well, back, daily, still, fast,
+    # hard, early, late, together, forward): as arguments they must
+    # stay eligible crossing endpoints; as genuine adjuncts fronting
+    # medially they may false-reject, conservative and labelled.
+    def _adjunct(i):
+        return craw[i] in {
             "yesterday","today","tomorrow","tonight","now","then",
-            "here","there","often","already","still","just","also",
-            "soon","early","late","daily","again","once","twice",
+            "here","there","often","already","just","also",
+            "soon","again","once","twice",
             "quickly","slowly","carefully","quietly","loudly","gently",
             "suddenly","finally","recently","usually","always","never",
             "sometimes","rarely","frequently","occasionally","hardly",
             "nearly","almost","really","truly","clearly","exactly",
-            "probably","certainly","possibly","perhaps","maybe","well",
-            "fast","hard","together","apart","away","back","forward",
-            "upstairs","downstairs","outside","inside","abroad","home"}
+            "probably","certainly","possibly","perhaps","maybe",
+            "apart","away",
+            "upstairs","downstairs","outside","inside","abroad"}
     qtoks,bounds=_assertion_unit_bounds(quote)
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
     def unit_of(i):
@@ -188,7 +198,7 @@ def semantic_guard(claim,quote):
         for a in range(len(cseq)):
             for b in range(a+1,len(cseq)):
                 if cseq[a]==cseq[b]: continue
-                if b==a+1 and a<=1 and (_adjunct(cseq[a]) or _adjunct(cseq[b])):
+                if b==a+1 and a<=1 and (_adjunct(a) or _adjunct(b)):
                     continue  # medial-adjunct fronting, meaning preserved
                 swapped=list(cseq); swapped[a],swapped[b]=swapped[b],swapped[a]
                 # greedy subsequence match of swapped in qpos
@@ -243,12 +253,12 @@ def semantic_guard(claim,quote):
             for piv in pos.get(cseq[k],[]):
                 if unit_of(piv) in passive_units: continue
                 for a in range(k):
-                    if cseq[a]==cseq[k] or _adjunct(cseq[a]): continue
+                    if cseq[a]==cseq[k] or _adjunct(a): continue
                     for agent in pos.get(cseq[a],[]):
                         if agent<=piv or unit_of(agent)!=unit_of(piv):
                             continue
                         for b in range(k+1,len(cseq)):
-                            if cseq[b] in (cseq[k],cseq[a]) or _adjunct(cseq[b]):
+                            if cseq[b] in (cseq[k],cseq[a]) or _adjunct(b):
                                 continue  # adjunct movement is not crossing
                             for patient in pos.get(cseq[b],[]):
                                 if patient>=piv or unit_of(patient)!=unit_of(piv):
