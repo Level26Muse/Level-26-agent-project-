@@ -20,6 +20,11 @@ So this joint stores NO truth and NO conclusion cache:
              not assumed from labels alone: the same normalised quote
              under two family labels, the same source id, or a
              case-variant family label is one witness, not two.
+             Normalisation maps every punctuation character to a
+             space and collapses whitespace, so comma/semicolon/
+             hyphen variants of one quote are one witness (Qwen
+             Dec 19, 2026: edge-only stripping let an internal
+             comma mint a second witness).
   abstain -> no sources, one family only, attribution/question/
              hypothetical/hedge only, stale sources, or any veto --
              asserted contradiction OR a role-reversal flag anywhere
@@ -64,13 +69,21 @@ a decide() answered without searching, a receipt answering alone,
 an abstain case deciding (veto, hedge, stale, duplicate-quote
 independence included), a forged/unkeyed receipt verifying, a
 threshold lowered after construction, or a decision above
-working-but-certified.
+working-but-certified. Punctuation dedup is two-sided (Qwen
+Dec 19, 2026): withdraw it if any comma/semicolon/hyphen variant
+pair still decides as two witnesses, or if genuinely distinct
+labelled quote pairs collapse to one normalised key above 5% on
+a labelled set of >=50 pairs (distinct = differing lexical
+content, not punctuation alone). Role veto as a class guard is
+refused: it inherits grade_ledger's unchanged detector, whose
+adverb-between-endpoints and global passive-exemption walks
+still decide; the flag/veto is kept, the gap labelled.
 """
 import hashlib
 import hmac
 import json
 import os
-import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -106,7 +119,15 @@ def _key_bytes(key):
 
 
 def _norm_quote(quote):
-    return re.sub(r"\s+", " ", quote.casefold()).strip(" .!?\t\r\n")
+    """Witness key: casefold, map every Unicode punctuation
+    character (category P*: comma, semicolon, hyphen, quotes,
+    apostrophe, slash, brackets...) to a space, collapse
+    whitespace. Punctuation variants of one quote share a key;
+    quotes differing in words/numbers keep distinct keys."""
+    spaced = "".join(
+        " " if unicodedata.category(ch).startswith("P") else ch
+        for ch in quote.casefold())
+    return " ".join(spaced.split())
 
 
 @dataclass(frozen=True)

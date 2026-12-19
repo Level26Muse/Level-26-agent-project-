@@ -228,3 +228,24 @@ injected/captured searcher, coordinated paraphrase of one origin not
 caught by dedup, key holder can mint receipts, in-process
 introspection reaches private state (process split not claimed),
 lexical support refused as truth.
+
+Qwen executed re-grade of eb52bc46 (Dec 19, 2026, chunk-hashed
+transport, custody proven): stale fail-closed, role veto as
+implemented, hedge excluded, dedup four cases, receipt HMAC,
+frozen thresholds proven; role veto as a class guard refused
+(unchanged grade_ledger detector; adverb-between-endpoints and
+global passive-exemption walks still decide -- flag kept, gap
+labelled, not patched here); dedup near-duplicate disputed --
+_norm_quote stripped edge punctuation only, internal comma
+minted a second witness. Fixed Dec 19, 2026: _norm_quote maps
+every Unicode punctuation character to a space, casefolds,
+collapses whitespace; comma/semicolon/hyphen variants are one
+witness and abstain under two family labels. Two-sided
+withdrawal pre-stated: withdraw if any such variant pair still
+decides, or genuinely distinct labelled pairs collapse above
+5% on >=50 pairs (test set: 50 pairs, collapse 0/50). Tests:
+python/test_no_hard_drive.py ALL PASS (62 checks). Boundaries
+stand: injected/captured searcher, coordinated paraphrase of
+one origin not caught, family independence supplied not proven,
+key holder can mint receipts, in-process introspection (process
+split not claimed), lexical support refused as truth.

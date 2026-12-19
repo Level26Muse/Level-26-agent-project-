@@ -9,11 +9,19 @@ Qwen re-grade Dec 18, 2026 (252e1ea6) breaks covered by name:
 stale fail-open + TypeError + future + .days threshold; role-reversal
 not a veto; hedge-only deciding at 0.8075; unkeyed receipt seal
 forged to proven; identical quote under two families deciding;
-_min_families=1 assignment deciding on one family."""
+_min_families=1 assignment deciding on one family.
+
+Qwen executed re-grade Dec 19, 2026 (eb52bc46): internal comma
+yielded a second witness (edge-only punctuation stripping).
+Punctuation dedup withdrawal is two-sided: withdraw if any
+comma/semicolon/hyphen variant pair still decides as two
+witnesses, OR genuinely distinct labelled pairs collapse above
+5% on >=50 pairs below. Role veto as class guard refused and
+unchanged here (detector walks stand, gap labelled)."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from no_hard_drive import NoHardDrive, Receipt, Source
+from no_hard_drive import NoHardDrive, Receipt, Source, _norm_quote
 
 CLAIM = "The sky is blue"
 GOOD = [Source("a", "weather", "The sky is blue today"),
@@ -70,6 +78,18 @@ cases = [
     ("identical quote normalised, two families",
      [Source("a", "weather", "The sky is blue today"),
       Source("b", "optics", "the sky  is blue today.")]),
+    ("comma variant, two families, one witness",
+     [Source("a", "weather", "The sky is blue, today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("semicolon variant, two families, one witness",
+     [Source("a", "weather", "The sky is blue; today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("hyphen variant, two families, one witness",
+     [Source("a", "weather", "The sky is blue-today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("internal punctuation variants, two families, one witness",
+     [Source("a", "weather", "The sky, is blue; today"),
+      Source("b", "optics", "The sky is blue-today")]),
     ("same source id, two families",
      [Source("a", "weather", "The sky is blue today"),
       Source("a", "optics", "The sky is blue on clear days")]),
@@ -93,6 +113,74 @@ for name, srcs in cases:
     m, _ = mind(srcs)
     r = m.decide(CLAIM)
     check(f"abstain: {name}", r.decision == "abstain" and r.drawer == "disputed")
+
+# punctuation normalisation, other arm: genuinely distinct quotes
+# must not collapse. Labelled distinct pairs (>=50): each pair
+# differs in lexical content (number/place/person/object/action),
+# not punctuation alone. Withdrawal if collapse rate > 5%.
+DISTINCT_PAIRS = [
+    ("The bridge opened in 1998", "The bridge opened in 1999"),
+    ("The train left for Calgary at dawn", "The train left for Edmonton at dawn"),
+    ("Maria counted twelve bees", "Maria counted thirteen bees"),
+    ("The cat slept on the porch", "The cat slept on the roof"),
+    ("Water froze in the north pipe", "Water froze in the south pipe"),
+    ("The committee approved the budget", "The committee rejected the budget"),
+    ("He carried the ladder upstairs", "He carried the ladder downstairs"),
+    ("The river rose two metres overnight", "The river rose three metres overnight"),
+    ("A red truck crossed the bridge", "A blue truck crossed the bridge"),
+    ("The library opens at nine", "The library opens at ten"),
+    ("She planted tomatoes in May", "She planted potatoes in May"),
+    ("The dog chased the rabbit", "The dog chased the squirrel"),
+    ("Snow covered the east field", "Snow covered the west field"),
+    ("The mayor signed the order Monday", "The mayor signed the order Tuesday"),
+    ("Five workers repaired the roof", "Six workers repaired the roof"),
+    ("The ferry carries forty cars", "The ferry carries fifty cars"),
+    ("He read the letter twice", "He read the letter once"),
+    ("The museum stands beside the river", "The museum stands beside the station"),
+    ("An owl hunted over the marsh", "An owl hunted over the meadow"),
+    ("The price rose by four dollars", "The price fell by four dollars"),
+    ("She locked the gate at sunset", "She locked the gate at sunrise"),
+    ("The orchard holds apple trees", "The orchard holds pear trees"),
+    ("A child drew a house", "A child drew a castle"),
+    ("The road bends toward the lake", "The road bends toward the forest"),
+    ("He measured the board in centimetres", "He measured the board in inches"),
+    ("The storm knocked out power in town", "The storm knocked out power on farms"),
+    ("Three birds circled the tower", "Four birds circled the tower"),
+    ("The soup needs more salt", "The soup needs more pepper"),
+    ("She wrote the note in pencil", "She wrote the note in ink"),
+    ("The mine employed two hundred people", "The mine employed three hundred people"),
+    ("A fox slipped under the fence", "A fox slipped over the fence"),
+    ("The concert ended before midnight", "The concert ended after midnight"),
+    ("He traded his bicycle for a canoe", "He traded his bicycle for a kayak"),
+    ("The valley floods every spring", "The valley floods every autumn"),
+    ("Seven candles burned on the table", "Eight candles burned on the table"),
+    ("The pilot landed in Winnipeg", "The pilot landed in Regina"),
+    ("She kept the key in her pocket", "She kept the key in her drawer"),
+    ("The garden faces the morning sun", "The garden faces the evening sun"),
+    ("A bear crossed the highway", "A moose crossed the highway"),
+    ("The report cites twelve sources", "The report cites twenty sources"),
+    ("He painted the fence green", "He painted the fence white"),
+    ("The baby slept through the thunder", "The baby woke during the thunder"),
+    ("Two rivers meet below the dam", "Two rivers meet above the dam"),
+    ("The shop sells bread and milk", "The shop sells bread and cheese"),
+    ("She rode the bus to school", "She rode the bus to work"),
+    ("The mountain trail climbs steeply", "The mountain trail descends steeply"),
+    ("A heron stood in shallow water", "A heron stood in deep water"),
+    ("The clock struck eleven times", "The clock struck twelve times"),
+    ("He buried the box under the oak", "He buried the box under the pine"),
+    ("The harvest began in August", "The harvest began in September"),
+]
+collapsed = sum(1 for a, b in DISTINCT_PAIRS
+                if _norm_quote(a) == _norm_quote(b))
+check(f"distinct pairs labelled >=50 ({len(DISTINCT_PAIRS)})",
+      len(DISTINCT_PAIRS) >= 50)
+check(f"distinct-pair collapse {collapsed}/{len(DISTINCT_PAIRS)} <= 5%",
+      collapsed / len(DISTINCT_PAIRS) <= 0.05)
+# same-witness arm at the key level, by punctuation shape
+for variant in ("The sky is blue, today", "The sky is blue; today",
+                "The sky is blue-today", "The sky: is blue (today)!"):
+    check(f"punctuation variant one key: {variant}",
+          _norm_quote(variant) == _norm_quote("The sky is blue today"))
 
 # role-reversal: flag alone abstains, and VETOES beside asserting families
 m, _ = mind([Source("a", "news", "The man bit the dog by accident"),
