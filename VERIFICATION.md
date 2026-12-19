@@ -410,3 +410,31 @@ Boundaries stand: symmetric abstain, crafted claim passive in
 same unit lexical, support refused as truth; a head swap of two
 pre-pivot arguments is lexically indistinguishable from adjunct
 fronting and is exempt, labelled.
+
+Qwen suites re-grade of e6fd4f04 (Dec 19, 2026, fetch, run):
+custody proven for grade_ledger.py + reader/semantic/guard test
+files; self_test, reader and semantic suites ALL PASS there;
+guard suite import-blocked on Qwen's harness (bytes matched, no
+counts), no-hard-drive/smoke/run_all not fetched. Shape joint
+held 21 walks flagged, 22 genuine asserted; genuine arm 0/90
+rejected (composition caveat: 17% unlisted adverbs); compound
+arm FIRED: compound-head swaps accepted 22/22 at 0.85 asserted
+("dog owner" -> "owner dog"). Shape alone cannot separate that
+from medial adverb fronting ("dog silently" -> "silently dog"):
+same operation, same positions. Fix, word-class joint: the
+same-side head exemption now also requires exactly one swapped
+token to be adverb-class -- a closed time/frequency set plus
+productive -ly morphology minus known -ly nouns, judged on the
+raw token, unknown defaulting to argument (conservative:
+flag/abstain, never corroborate). A compound-head reversal
+under fronting ("dog owner bit man yesterday" -> "yesterday
+owner dog bit man") is caught by a head argument+argument pair
+reversed adjacently in quote content order, structural passive
+exempt. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any compound
+pair (24 labelled, incl. two fronted) is accepted, or genuine
+medial fronting (60 pairs, half unlisted adverbs) is rejected
+above 5%. Boundaries, labelled: unlisted non--ly adverb may
+false-reject; -ly noun outside the exception list can walk;
+symmetric abstain, crafted claim passive in same unit lexical,
+support refused as truth. This is word class, not understanding.

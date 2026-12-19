@@ -125,6 +125,30 @@ def semantic_coverage(claim,quote):
     if not ct: return 0.0
     qt={canon(t) for t in token_list(quote)}
     return len(ct&qt)/len(ct)
+# Word-class joint (Qwen suites re-grade of e6fd4f04, Dec 19, 2026,
+# run): shape alone cannot separate compound-head swap ("dog owner"
+# -> "owner dog", meaning changed, 22/22 accepted) from medial
+# adverb fronting ("dog silently" -> "silently dog", meaning kept,
+# 0/90 rejected) -- same operation, same positions. Minimal honest
+# classifier, raw token only, unknown defaults to argument
+# (conservative: flags/abstains, never corroborates): adverb-class
+# is a closed time/frequency set plus productive -ly morphology
+# minus known -ly nouns. This is word class, not understanding:
+# an unlisted non--ly adverb false-rejects (labelled), a -ly noun
+# outside the exception list can still walk (labelled).
+ADVERB_WORDS={"often","already","soon","again","today","yesterday",
+ "tomorrow","now","then","just","also","even","only","almost",
+ "nearly","quite","rather","always","never","sometimes","rarely",
+ "hardly","barely","scarcely","seldom","recently","usually",
+ "finally","suddenly"}
+LY_NOUNS={"family","italy","rally","ally","supply","jelly","folly",
+ "bully","reply","apply","butterfly","dragonfly","firefly","july",
+ "assembly","anomaly","monopoly","melancholy","homily","silly"}
+def _word_class(t):
+    if t in ADVERB_WORDS: return "adverb"
+    if len(t)>4 and t.endswith("ly") and t not in LY_NOUNS:
+        return "adverb"
+    return "argument"
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
     ct={canon(t) for t in token_list(claim) if t not in STOP}
@@ -164,18 +188,19 @@ def semantic_guard(claim,quote):
     # a lookup cannot see the difference, the operation's shape can.
     # Exemption: an adjacent swap at the claim head (a<=1) is
     # meaning-preserving fronting only when BOTH swapped tokens lie
-    # on the same side of the claim's pivot (middle content token):
+    # on the same side of the claim's pivot (middle content token)
+    # AND exactly one is adverb-class (word-class joint above):
     # "dog silently chased mouse" -> "silently dog chased mouse"
-    # swaps two pre-pivot tokens. A swap touching or crossing the
-    # pivot ("dog bit man" -> "bit dog man") still flags, as does
-    # any adjacent argument swap past the head ("gave Bob book" ->
-    # "gave book Bob"). No adjunct lexicon is consulted anywhere:
-    # the pivot-crossing pass below excludes nothing, so every
-    # token stays an eligible crossing endpoint. Boundary, labelled:
-    # a head swap of two pre-pivot arguments ("family dog bit man"
-    # -> "dog family bit man") is lexically indistinguishable from
-    # adjunct fronting and is exempt; symmetric abstain, crafted
-    # claim passive in same unit, and support-refused-as-truth stand.
+    # swaps argument+adverb pre-pivot. Two arguments ("dog owner"
+    # -> "owner dog") flag/abstain -- compound-head swap changes
+    # who bit whom. A swap touching or crossing the pivot ("dog
+    # bit man" -> "bit dog man") still flags, as does any adjacent
+    # argument swap past the head ("gave Bob book" -> "gave book
+    # Bob"). The pivot-crossing pass below excludes nothing, so
+    # every token stays an eligible crossing endpoint. Boundaries,
+    # labelled: unlisted non--ly adverb false-rejects; -ly noun
+    # outside LY_NOUNS can walk; symmetric abstain, crafted claim
+    # passive in same unit, support-refused-as-truth stand.
     pivot=len(cseq)//2
     qtoks,bounds=_assertion_unit_bounds(quote)
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
@@ -185,8 +210,11 @@ def semantic_guard(claim,quote):
         for a in range(len(cseq)):
             for b in range(a+1,len(cseq)):
                 if cseq[a]==cseq[b]: continue
-                if b==a+1 and a<=1 and ((a<pivot and b<pivot) or (a>pivot and b>pivot)):
-                    continue  # same-side head fronting, meaning preserved
+                if (b==a+1 and a<=1
+                        and ((a<pivot and b<pivot) or (a>pivot and b>pivot))
+                        and {_word_class(craw[a]),_word_class(craw[b])}
+                            =={"adverb","argument"}):
+                    continue  # adverb fronting, meaning preserved
                 swapped=list(cseq); swapped[a],swapped[b]=swapped[b],swapped[a]
                 # greedy subsequence match of swapped in qpos
                 matched=[]; need=0
@@ -236,6 +264,21 @@ def semantic_guard(claim,quote):
                     qtoks[i] in {"was","were","been","be","is","are"}
                     and unit_of(i)==unit_of(agent) for i in range(by)):
                 passive_units.add(unit_of(agent))
+        # Compound-head reversal under fronting ("dog owner bit man
+        # yesterday" -> "yesterday owner dog bit man") defeats both
+        # passes above: two swaps, no pivot crossing. Invariant: a
+        # claim-head argument+argument pair reversed adjacently in
+        # quote content order, same unit, no structural passive.
+        qcontent=[t for _,t in qpos]
+        for a in (0,1):
+            if a+1>=len(cseq) or cseq[a]==cseq[a+1]: continue
+            if {_word_class(craw[a]),_word_class(craw[a+1])}!={"argument"}:
+                continue
+            for j in range(len(qcontent)-1):
+                if (qcontent[j],qcontent[j+1])==(cseq[a+1],cseq[a]) and \
+                        unit_of(qpos[j][0])==unit_of(qpos[j+1][0]) and \
+                        unit_of(qpos[j][0]) not in passive_units:
+                    return ("role-reversal",1.0)
         for k in range(1,len(cseq)-1):
             for piv in pos.get(cseq[k],[]):
                 if unit_of(piv) in passive_units: continue

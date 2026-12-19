@@ -370,6 +370,55 @@ def main():
     assert shape_rejected/len(shape_genuine)<=0.05
     print(f"shape PASS unlisted={len(unlisted)}/{len(unlisted)} asserted "
           f"walks={len(shape_walks)}/{len(shape_walks)} flagged")
+    # Word-class joint (Qwen suites re-grade of e6fd4f04, Dec 19,
+    # 2026, run): compound-head swaps accepted 22/22 while genuine
+    # medial fronting rejected 0/90 -- shape alone cannot separate
+    # "dog owner->owner dog" from "dog silently->silently dog".
+    # Exemption now needs exactly one adverb-class token (closed
+    # time/frequency set + productive -ly minus -ly nouns; unknown
+    # defaults argument). WITHDRAW if any compound pair below is
+    # accepted, OR genuine medial fronting below (60 pairs, half
+    # unlisted adverbs) is rejected above 5%.
+    compounds=[("dog","owner"),("family","dog"),("house","boat"),
+               ("race","horse"),("cat","owner"),("horse","owner"),
+               ("boat","owner"),("car","driver"),("bus","driver"),
+               ("train","driver"),("school","teacher"),
+               ("office","worker"),("farm","worker"),("city","worker"),
+               ("dog","trainer"),("horse","trainer"),("cat","sitter"),
+               ("house","keeper"),("shop","keeper"),("gate","keeper"),
+               ("book","seller"),("car","seller")]
+    compound_pairs=[]
+    for x,y in compounds:
+        compound_pairs.append((f"The {x} {y} bit the man",
+                               f"The {y} {x} bit the man"))
+    compound_pairs.append(("The dog owner bit the man yesterday",
+                           "Yesterday the owner dog bit the man"))
+    compound_pairs.append(("The family dog bit the man yesterday",
+                           "Yesterday the dog family bit the man"))
+    assert len(compound_pairs)>=20
+    compound_accepted=0
+    for claim,quote in compound_pairs:
+        sc,kind=support_assessment(claim,quote)
+        if kind=="asserted": compound_accepted+=1
+        print(f"compound {sc:.2f} {kind}  {claim} <- {quote}")
+    print(f"compound swaps={len(compound_pairs)} "
+          f"accepted={compound_accepted}")
+    assert compound_accepted==0
+    wc_genuine=[]
+    for i,adv in enumerate(unlisted+listed):
+        a,act,part,pat=triples[i%len(triples)]
+        wc_genuine.append((f"The {a} {adv} {act} the {pat}",
+                           f"{adv.capitalize()} the {a} {act} the {pat}"))
+        wc_genuine.append((f"The {pat} {adv} {act} the {a}",
+                           f"{adv.capitalize()} the {pat} {act} the {a}"))
+    assert len(wc_genuine)>=50
+    wc_rejected=sum(1 for c,q in wc_genuine
+                    if support_assessment(c,q)[1]!="asserted")
+    print(f"wordclass genuine={len(wc_genuine)} rejected={wc_rejected} "
+          f"({wc_rejected/len(wc_genuine):.1%}) half adverbs unlisted")
+    assert wc_rejected/len(wc_genuine)<=0.05
+    print(f"wordclass PASS compound={len(compound_pairs)}/"
+          f"{len(compound_pairs)} flagged genuine within 5%")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
