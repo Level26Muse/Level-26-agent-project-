@@ -627,6 +627,81 @@ def main():
         "Wistfully dog bit man")[1]=="role-reversal"
     print("swapclass PASS unknown60 flagged homograph16 asserts "
           "inside16 flagged")
+    # Positive-fronting-evidence joint (Patrick trust/instinct,
+    # Dec 19, 2026): exemption needs positive evidence --
+    # determiner/possessive crossing or bare-plural subject.
+    # Possessive genuine (incl. its, 's) and bare-plural genuine
+    # must assert both directions; inside-possessive and
+    # bare-plural compound walks must flag; determiner-less
+    # singular frames flag 6/6, genuine and compound alike.
+    # WITHDRAW if any inside/bare-compound/determinerless pair
+    # is accepted, or possessive/bare genuine is rejected >5%.
+    poss_adverbs=["wistfully","silently","warmly","swiftly","gently"]
+    poss_genuine=[]
+    for poss in ["my","your","his","her","its","their"]:
+        for adv in poss_adverbs:
+            poss_genuine.append((f"{poss.capitalize()} dog {adv} bit man",
+                f"{adv.capitalize()} {poss} dog bit man"))
+            poss_genuine.append((f"{adv.capitalize()} {poss} dog bit man",
+                f"{poss.capitalize()} dog {adv} bit man"))
+    poss_genuine.append(("Patrick's dog wistfully bit man",
+        "Wistfully Patrick's dog bit man"))
+    poss_genuine.append(("Wistfully Patrick's dog bit man",
+        "Patrick's dog wistfully bit man"))
+    assert len(poss_genuine)==62
+    poss_rejected=sum(1 for c,q in poss_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"positive possessive genuine={len(poss_genuine)} "
+          f"rejected={poss_rejected} both directions")
+    assert poss_rejected==0
+    bare_adverbs=["wistfully","silently","warmly","swiftly","gently",
+        "happily","quietly","quickly","carefully","bravely","gladly",
+        "sadly","wildly","kindly","coldly"]
+    bare_args=["dogs","children","men","women"]
+    bare_genuine=[]
+    for i,adv in enumerate(bare_adverbs):
+        for arg in bare_args:
+            if (i+len(arg))%2:
+                bare_genuine.append((f"{arg.capitalize()} {adv} watched gate",
+                    f"{adv.capitalize()} {arg} watched gate"))
+            else:
+                bare_genuine.append((f"{adv.capitalize()} {arg} watched gate",
+                    f"{arg.capitalize()} {adv} watched gate"))
+    assert len(bare_genuine)==60
+    bare_rejected=sum(1 for c,q in bare_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"positive bare-plural genuine={len(bare_genuine)} "
+          f"rejected={bare_rejected} both directions")
+    assert bare_rejected==0
+    poss_inside=[]
+    for poss in ["his","her","its"]:
+        for n in ["lily","zorblaxly"]:
+            poss_inside.append((f"{poss.capitalize()} {n} pond flooded field",
+                f"{poss.capitalize()} pond {n} flooded field"))
+            poss_inside.append((f"{poss.capitalize()} pond {n} flooded field",
+                f"{poss.capitalize()} {n} pond flooded field"))
+    bare_walks=[]
+    for n,arg in [("lily","ponds"),("jolly","dogs"),("willy","cats"),
+                  ("dragonfly","ponds"),("doily","tables"),("holly","trees")]:
+        bare_walks.append((f"{n.capitalize()} {arg} flooded field",
+            f"{arg.capitalize()} {n} flooded field"))
+        bare_walks.append((f"{arg.capitalize()} {n} flooded field",
+            f"{n.capitalize()} {arg} flooded field"))
+    detless6=[("Dog wistfully bit man","Wistfully dog bit man"),
+        ("Cat silently watched gate","Silently cat watched gate"),
+        ("Lily pond flooded field","Pond lily flooded field"),
+        ("Zorblaxly race bit man","Race zorblaxly bit man"),
+        ("Dragonfly pond flooded field","Pond dragonfly flooded field"),
+        ("Man warmly greeted guest","Warmly man greeted guest")]
+    for label,pairs in [("possessive-inside",poss_inside),
+                        ("bare-compound",bare_walks),
+                        ("determinerless6",detless6)]:
+        accepted=sum(1 for c,q in pairs
+            if support_assessment(c,q)[1]=="asserted")
+        print(f"positive {label} walks={len(pairs)} accepted={accepted}")
+        assert accepted==0
+    print("positive PASS possessive62 bare60 asserts inside12 "
+          "bare-compound12 determinerless6 flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

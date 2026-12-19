@@ -187,7 +187,8 @@ LY_ARGUMENTS={
  "holly","homily","italy","jelly","july","medley","melancholy",
  "molly","monopoly","parsley","pulley","rally","reply","sally",
  "supply","tally","telly","trolley","valley","volley","wally",
- "welly","alley",
+ "welly","alley","lily","doily","lolly","gilly","nelly","polly",
+ "kelly","shelly","dilly","hilly","willy","jolly",
  # -ly adjectives (argument when swapped with a noun)
  "beastly","bodily","brotherly","bubbly","burly","chilly",
  "comely","costly","cowardly","crumbly","cuddly","curly",
@@ -229,14 +230,48 @@ def _word_class(t):
 # support refused as truth; sealed canary withheld.
 LY_HOMOGRAPH_ADVERBS={"early","daily","weekly","monthly",
  "yearly","hourly","nightly","likely"}
-DETERMINERS={"the","a","an","this","that","these","those"}
+# Positive-fronting-evidence joint (Patrick trust/instinct,
+# Dec 19, 2026): determiner-crossing was too narrow -- genuine
+# fronting over a possessive ("wistfully his dog bit" / "his
+# dog wistfully bit", incl. its and Patrick's) and over a bare
+# plural subject ("wistfully dogs bit" / "dogs wistfully bit")
+# carried no "the" to cross. Exemption now needs POSITIVE
+# evidence, one of: (1) crossing a determiner phrase, where
+# possessive determiners and 's-possessives count as the
+# determiner; (2) bare-plural subject evidence -- adjunct at
+# the head before a bare plural argument in one ordering,
+# verb-adjacent after that argument in the other, and the
+# adjunct not noun-shaped (-illy/-elly/-olly/-ully/-ley/-oly,
+# -fly: lily, jolly, willy, dragonfly stay arguments).
+# Determiner-less SINGULAR bare frames still flag, genuine and
+# compound alike (shape identical; abstain, never corroborate;
+# asserted 6/6 in the suite). Inside-phrase swaps flag in
+# possessive phrases exactly as in determiner phrases.
+# Boundaries, labelled: a coined adverb-shaped -ly noun over a
+# bare plural can walk; singular bare genuine fronting
+# false-rejects; structural/lexical, not understanding.
+DETERMINERS={"the","a","an","this","that","these","those",
+ "my","your","his","her","its","our","their","whose"}
+def _is_det(t):
+    return t in DETERMINERS or t.endswith("'s")
+_BARE_PLURALS={"children","men","women","people","sheep","deer"}
+def _bare_plural(t):
+    return t in _BARE_PLURALS or (len(t)>3 and t.endswith("s")
+        and not t.endswith(("ss","us","is")))
+def _noun_shaped_ly(t):
+    if t.endswith(("fully","lessly")): return False  # adverb suffixes
+    return t.endswith(("illy","elly","olly","ully","ley","oly","fly"))
 def _swap_patterns(raw,adj,arg):
     pats=set()
     for i in range(len(raw)-2):
         x,y,z=raw[i],raw[i+1],raw[i+2]
-        if x==adj and y in DETERMINERS and z==arg: pats.add("front")
-        if x in DETERMINERS and y==arg and z==adj: pats.add("medial")
-        if x in DETERMINERS and y==adj and z==arg: pats.add("inside")
+        if x==adj and _is_det(y) and z==arg: pats.add("front")
+        if _is_det(x) and y==arg and z==adj: pats.add("medial")
+        if _is_det(x) and y==adj and z==arg: pats.add("inside")
+    # bare-plural subject evidence, head positions only
+    if _bare_plural(arg) and len(raw)>=3:
+        if raw[0]==adj and raw[1]==arg: pats.add("bare-front")
+        if raw[0]==arg and raw[1]==adj: pats.add("bare-medial")
     return pats
 def _is_fronting_swap(claim_raw,quote_raw,x,y):
     # exactly one member is the adjunct candidate
@@ -249,8 +284,12 @@ def _is_fronting_swap(claim_raw,quote_raw,x,y):
             return True
         if len(adj)>=4 and adj.endswith("ly"):
             if adj in LY_ARGUMENTS: continue  # known noun/adjective
-            # unknown -ly: only determiner-crossing fronting exempts
+            # unknown -ly: positive fronting evidence only --
+            # determiner/possessive crossing, or bare-plural
+            # subject with a non-noun-shaped adjunct
             if pats=={"front","medial"}: return True
+            if (pats=={"bare-front","bare-medial"}
+                    and not _noun_shaped_ly(adj)): return True
     return False
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""

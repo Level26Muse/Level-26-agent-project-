@@ -565,3 +565,31 @@ conservatively (shape identical to an unknown-noun compound;
 abstain, never corroborate; asserted in the suite);
 structural/lexical, not understanding; support refused as
 truth; sealed canary withheld.
+
+Positive-fronting-evidence joint (Patrick trust/instinct, Dec 19,
+2026): determiner-crossing was too narrow -- genuine fronting
+over a possessive ("wistfully his dog bit" / "his dog wistfully
+bit", incl. its and 's-possessives) and over a bare plural
+subject ("wistfully dogs bit" / "dogs wistfully bit") carried
+no "the" to cross. Exemption now needs positive evidence:
+(1) crossing a determiner phrase, possessive determiners and
+'s-possessives counting as the determiner, inside-phrase swaps
+flagging in possessive phrases exactly as in determiner
+phrases; or (2) bare-plural subject evidence -- adjunct at the
+head before a bare plural argument in one ordering,
+verb-adjacent after it in the other, adjunct not noun-shaped
+(-illy/-elly/-olly/-ully/-ley/-oly/-fly; lily, jolly, willy,
+dragonfly stay arguments, -fully/-lessly exempt as adverb
+suffixes). Known -ly nouns lily/doily/lolly/gilly/nelly/polly/
+kelly/shelly/dilly/hilly/willy/jolly joined LY_ARGUMENTS.
+Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any of the 12
+possessive-inside, 12 bare-compound, or 6 determiner-less
+singular pairs is accepted, or possessive genuine fronting
+(62 pairs, both directions) or bare-plural genuine fronting
+(60 pairs, both directions) is rejected above 5%. Boundaries,
+labelled: determiner-less singular bare frames flag 6/6,
+genuine and compound alike (shape identical; abstain, never
+corroborate); a coined adverb-shaped -ly noun over a bare
+plural can walk; structural/lexical, not understanding;
+support refused as truth; sealed canary withheld.
