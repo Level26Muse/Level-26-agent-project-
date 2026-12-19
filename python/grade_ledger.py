@@ -165,71 +165,49 @@ ADVERB_WORDS={"often","already","soon","again","today","yesterday",
  "nearly","quite","rather","always","never","sometimes","rarely",
  "hardly","barely","scarcely","seldom","recently","usually",
  "finally","suddenly"}
-# Derivational -ly joint (Qwen re-grade of 32fc154f, Dec 19,
-# 2026, run): symmetry held and genuine fronting asserted both
-# directions, but the ending blocklist still walked on sally/
-# wally (8/140 extended stratum accepted) while shrilly, a
-# genuine manner adverb, false-rejected as noun-shaped. A list
-# of endings is not a list of roles. So -ly counts as adverb
-# only on positive derivational evidence: stripping -ly (with
-# the regular spelling restorations below) must reach a stem
-# this code already knows as an adjective/verb seed --
-# silent->silently, swift->swiftly, shrill->shrilly,
-# silly->sillily, gentle->gently, possible->possibly.
-# Unknown -ly defaults to argument, symmetrically, at any
-# index/direction: sally, wally, filly, belly, family,
-# friendly and orderly have no seed stem and never exempt.
-# Boundaries, labelled: a genuine adverb whose stem is not in
-# the seed set false-rejects; a noun/adjective homograph whose
-# stem is seeded can walk; lexical word class, not
-# understanding; support refused as truth.
-LY_STEMS={
- # manner/degree adjective stems behind the genuine corpora
- "silent","swift","rapid","brisk","deliberate","accidental",
- "immediate","gradual","angry","nervous","bold","eager","calm",
- "brave","proud","quick","slow","careful","quiet","loud",
- "gentle","sudden","final","recent","usual","shrill","jolly",
- "chilly","silly","frilly","full","whole","true","due","sole",
- "cool","dull","hard","bare","scarce","rare","near","idle","able",
- # common adjective stems (productive -ly derivation)
- "happy","easy","heavy","steady","ready","merry","noisy","busy",
- "lazy","crazy","healthy","wealthy","guilty","empty","dirty",
- "tidy","sleepy","hungry","thirsty","lucky","funny","sunny",
- "rainy","snowy","windy","cloudy","foggy","icy","spicy","juicy",
- "salty","sweet","bitter","sour","sharp","smooth","rough","soft",
- "firm","weak","strong","bright","dark","clear","plain","simple",
- "double","single","terrible","horrible","sensible","visible",
- "audible","flexible","responsible","comfortable","reasonable",
- "probable","possible","certain","complete","exact","direct",
- "correct","perfect","proper","serious","obvious","curious",
- "furious","generous","dangerous","famous","jealous","anxious",
- "conscious","cautious","precious","delicious","religious",
- "various","previous","continuous","enormous","tremendous",
- "marvellous","marvelous","wonderful","beautiful","helpful",
- "useful","useless","hopeful","painful","powerful","peaceful",
- "successful","grateful","faithful","cheerful","playful",
- "joyful","sorrowful","thoughtful","thankful","harmful",
- "harmless","fearful","fearless","careless","helpless",
- "restless","endless","hopeless","homeless","nameless",
- "shameless","sleepless","breathless","motionless","effortless",
- "countless","priceless","worthless","senseless","speechless",
- "spotless","tireless","voiceless","weightless","hypothetical"}
-def _ly_stem_candidates(t):
-    base=t[:-2]  # strip -ly
-    cands={base,base+"e",base+"le"}
-    if base.endswith("l"): cands.add(base+"l")      # shril->shrill
-    if base.endswith("i"):
-        cands.add(base[:-1]+"y")                    # angri->angry
-        cands.add(base+"ble")                       # possi->possible
-    if t.endswith("bly"): cands.add(t[:-3]+"le")    # probably->probable
-    if t.endswith("tly"): cands.add(t[:-3]+"le")    # gently->gentle
-    return cands
+# Inverted-default -ly joint (Patrick trust/instinct, Dec 19,
+# 2026): the derivational seed rule closed the sally/wally walk
+# but made every genuine adverb with an unseeded stem false-
+# reject (wistfully was the labelled example). English -ly is
+# productively adverbial, so the default inverts: a -ly token
+# is adverb-class UNLESS it is a known -ly noun/adjective (or
+# verb homograph) in LY_ARGUMENTS below. Known arguments never
+# exempt, symmetrically, at any index/direction: sally, wally,
+# filly, belly, family, friendly, orderly, daily, early.
+# Focus particles only/even/just/also still never exempt.
+# Boundaries, labelled: an unknown -ly noun/adjective outside
+# LY_ARGUMENTS can walk (the list is finite and lexical, not
+# understanding); a known-list homograph used genuinely as an
+# adverb (early, daily) false-rejects; support refused as
+# truth; sealed canary withheld.
+LY_ARGUMENTS={
+ # -ly nouns / verb homographs in the labelled corpora
+ "ally","anomaly","apply","assembly","barley","belly","billy",
+ "bully","butterfly","dolly","family","filly","folly","gully",
+ "holly","homily","italy","jelly","july","medley","melancholy",
+ "molly","monopoly","parsley","pulley","rally","reply","sally",
+ "supply","tally","telly","trolley","valley","volley","wally",
+ "welly","alley",
+ # -ly adjectives (argument when swapped with a noun)
+ "beastly","bodily","brotherly","bubbly","burly","chilly",
+ "comely","costly","cowardly","crumbly","cuddly","curly",
+ "daily","deadly","earthly","early","elderly","fatherly",
+ "frilly","gangly","ghostly","giggly","godly","heavenly",
+ "homely","hourly","jiggly","kingly","leisurely","likely",
+ "lively","lonely","lovely","manly","monthly","motherly",
+ "neighbourly","neighborly","nightly","orderly","pearly",
+ "portly","prickly","princely","queenly","saintly","scholarly",
+ "seemly","shapely","sickly","silly","sisterly","soldierly",
+ "sparkly","spindly","squiggly","stately","surly","swirly",
+ "timely","ugly","ungainly","unlikely","unseemly","unwieldy",
+ "weekly","wiggly","wobbly","worldly","wrinkly","yearly",
+ "friendly"}
 def _word_class(t):
     if t in FOCUS_WORDS: return "argument"
     if t in ADVERB_WORDS: return "adverb"
     if len(t)>=4 and t.endswith("ly"):
-        if _ly_stem_candidates(t) & LY_STEMS: return "adverb"
-        return "argument"  # unknown -ly: conservative, never exempt
+        if t in LY_ARGUMENTS: return "argument"
+        return "adverb"  # inverted default: unknown -ly exempts
     return "argument"
 def _word_class_at(raw,i,pivot):
     # symmetric: class of the token alone, never its position;
@@ -284,8 +262,9 @@ def semantic_guard(claim,quote):
     # argument swap past the head ("gave Bob book" -> "gave book
     # Bob"). The pivot-crossing pass below excludes nothing, so
     # every token stays an eligible crossing endpoint. Boundaries,
-    # labelled: unlisted non--ly adverb false-rejects; -ly noun
-    # outside LY_NOUNS can walk; symmetric abstain, crafted claim
+    # labelled: unlisted non--ly adverb false-rejects; unknown
+    # -ly noun outside LY_ARGUMENTS can walk; symmetric abstain,
+    # crafted claim
     # passive in same unit, support-refused-as-truth stand.
     pivot=len(cseq)//2
     qtoks,bounds=_assertion_unit_bounds(quote)

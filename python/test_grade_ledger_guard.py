@@ -529,12 +529,52 @@ def main():
           f"rejected={deriv_rejected} "
           f"({deriv_rejected/len(deriv_genuine):.1%}) both directions")
     assert deriv_rejected/len(deriv_genuine)<=0.05
-    # Labelled boundary, asserted honestly: a genuine adverb
-    # whose stem is not seeded false-rejects (conservative).
-    assert support_assessment("The dog wistfully bit the man",
-        "Wistfully the dog bit the man")[1]=="role-reversal"
     print("derivational PASS extended140 flagged genuine60 both "
           "directions shrilly asserts")
+    # Inverted-default -ly joint (Patrick trust/instinct, Dec 19,
+    # 2026): seed rule false-rejected genuine adverbs with
+    # unseeded stems. Default inverts -- unknown -ly is adverb;
+    # only known -ly nouns/adjectives (LY_ARGUMENTS) flag.
+    # WITHDRAW if any of the 262 labelled walks below is
+    # accepted, or unseeded genuine fronting (60 pairs, both
+    # directions, stems absent from the old seed set) is
+    # rejected above 5%.
+    unseeded_adverbs=["wistfully","mournfully","ruefully",
+        "balefully","woefully","gleefully","blissfully",
+        "resentfully","regretfully","mercifully","pitifully",
+        "dutifully","gracefully","tactfully","skillfully",
+        "wilfully","forcefully","meaningfully","purposefully",
+        "resourcefully","delightfully","frightfully","dreadfully",
+        "awfully","lawfully","mindfully","forgetfully",
+        "respectfully","eventfully","masterfully"]
+    assert len(unseeded_adverbs)==30
+    unseeded_genuine=[]
+    for adv in unseeded_adverbs:
+        unseeded_genuine.append((f"The dog {adv} bit the man",
+            f"{adv.capitalize()} the dog bit the man"))
+        unseeded_genuine.append((f"{adv.capitalize()} the dog bit the man",
+            f"The dog {adv} bit the man"))
+    assert len(unseeded_genuine)==60
+    unseeded_rejected=sum(1 for c,q in unseeded_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"inverted unseeded genuine={len(unseeded_genuine)} "
+          f"rejected={unseeded_rejected} "
+          f"({unseeded_rejected/len(unseeded_genuine):.1%}) "
+          f"both directions")
+    assert unseeded_rejected/len(unseeded_genuine)<=0.05
+    inverted_walks=(walks+fronted_walks+ly_walks+homograph_walks
+        +compound_pairs+positional+stratum+ext)
+    assert len(inverted_walks)==262, len(inverted_walks)
+    inverted_accepted=sum(1 for c,q in inverted_walks
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"inverted walks={len(inverted_walks)} "
+          f"accepted={inverted_accepted}")
+    assert inverted_accepted==0
+    # Labelled boundary, asserted honestly: an unknown -ly noun
+    # outside LY_ARGUMENTS walks (finite lexical list).
+    assert support_assessment("The race zorblaxly bit the man",
+        "The zorblaxly race bit the man")[1]=="asserted"
+    print("inverted PASS unseeded60 asserts walks262 flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

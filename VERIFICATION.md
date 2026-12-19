@@ -514,3 +514,27 @@ the seed set false-rejects (wistfully, asserted in the suite);
 a noun/adjective homograph whose stem is seeded can walk;
 lexical word class, not understanding; support refused as
 truth; sealed canary withheld.
+
+Inverted-default -ly joint (Patrick trust/instinct, Dec 19,
+2026): the derivational seed rule closed the sally/wally walk
+(extended140 accepted 0) but false-rejected every genuine
+adverb whose stem was unseeded (wistfully, labelled). English
+-ly is productively adverbial, so the default inverts: a -ly
+token is adverb-class unless it is a known -ly noun/adjective
+or verb homograph in LY_ARGUMENTS (sally, wally, filly, belly,
+family, friendly, orderly, daily, early, and common kin).
+Known arguments never exempt, symmetrically, at any index or
+direction; focus particles only/even/just/also still never
+exempt. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any of the 262
+labelled walks (scoped10 + fronted5 + ly6 + homograph12 +
+compound24 + positional15 + symmetric stratum50 + extended140)
+is accepted, or unseeded genuine fronting (60 pairs, both
+directions, 30 adverbs whose stems were absent from the old
+seed set, wistfully first) is rejected above 5%. Boundaries,
+labelled: an unknown -ly noun/adjective outside LY_ARGUMENTS
+can walk (asserted in the suite with a coined token; the list
+is finite and lexical, not understanding); a known-list
+homograph used genuinely as an adverb (early, daily)
+false-rejects; support refused as truth; sealed canary
+withheld.
