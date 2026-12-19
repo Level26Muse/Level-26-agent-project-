@@ -189,6 +189,9 @@ LY_ARGUMENTS={
  "supply","tally","telly","trolley","valley","volley","wally",
  "welly","alley","lily","doily","lolly","gilly","nelly","polly",
  "kelly","shelly","dilly","hilly","willy","jolly",
+ "dragonfly","firefly","housefly","mayfly","gadfly","horsefly",
+ "stonefly","damselfly","caddisfly","sawfly","whitefly","fruitfly",
+ "hoverfly","scorpionfly",
  # -ly adjectives (argument when swapped with a noun)
  "beastly","bodily","brotherly","bubbly","burly","chilly",
  "comely","costly","cowardly","crumbly","cuddly","curly",
@@ -254,13 +257,27 @@ DETERMINERS={"the","a","an","this","that","these","those",
  "my","your","his","her","its","our","their","whose"}
 def _is_det(t):
     return t in DETERMINERS or t.endswith("'s")
-_BARE_PLURALS={"children","men","women","people","sheep","deer"}
+_BARE_PLURALS={"children","men","women","people","sheep","deer",
+ "feet","teeth","geese","mice","oxen"}
+# Honest plural (hoist-evidence joint, Dec 19, 2026): an s-final
+# token is plural EVIDENCE, not proof -- known singular s-final
+# nouns (news, lens, series, physics...) never supply it, so a
+# determiner-less singular frame cannot borrow plural evidence
+# from its spelling. Regular s-final content arguments (dogs,
+# ponds, gates) still do; a coined s-final singular can still
+# borrow it -- labelled, lexical, not understanding.
+_SINGULAR_S={"news","lens","series","species","gas","atlas","chaos",
+ "cosmos","ethos","pathos","canvas","bias","alias","thesis",
+ "analysis","crisis","basis","diagnosis","emphasis","oasis",
+ "parenthesis","prognosis","synopsis","tennis","physics",
+ "mathematics","economics","politics","athletics","gymnastics",
+ "measles","mumps","rabies","shingles","billiards","checkers",
+ "happiness","darkness","business","witness","fortress","cactus",
+ "octopus","virus","status","campus","focus","bonus","genius"}
 def _bare_plural(t):
-    return t in _BARE_PLURALS or (len(t)>3 and t.endswith("s")
-        and not t.endswith(("ss","us","is")))
-def _noun_shaped_ly(t):
-    if t.endswith(("fully","lessly")): return False  # adverb suffixes
-    return t.endswith(("illy","elly","olly","ully","ley","oly","fly"))
+    if t in _BARE_PLURALS: return True
+    return (len(t)>3 and t.endswith("s") and t not in _SINGULAR_S
+        and not t.endswith(("ss","us","is","ics","ness")))
 def _swap_patterns(raw,adj,arg):
     pats=set()
     for i in range(len(raw)-2):
@@ -273,23 +290,45 @@ def _swap_patterns(raw,adj,arg):
         if raw[0]==adj and raw[1]==arg: pats.add("bare-front")
         if raw[0]==arg and raw[1]==adj: pats.add("bare-medial")
     return pats
+def _content_argument(t):
+    # The argument member must be a content argument, not a
+    # second adjunct: focus/adverb/-ly/determiner tokens cannot
+    # supply the argument side of fronting evidence.
+    return (t not in FOCUS_WORDS and t not in ADVERB_WORDS
+        and not _is_det(t) and not t.endswith("ly"))
 def _is_fronting_swap(claim_raw,quote_raw,x,y):
-    # exactly one member is the adjunct candidate
+    # Hoist-evidence joint (Patrick trust/instinct, Dec 19,
+    # 2026): positive fronting evidence was required only of
+    # unknown -ly; ADVERB_WORDS and homograph branches exempted
+    # on identity alone, so determiner-less singular frames
+    # ("early dog bit" / "dog early bit", "yesterday dog bit")
+    # asserted while the same shape with an unknown -ly
+    # flagged. Evidence is now hoisted over ALL branches:
+    # every adjunct candidate -- time/frequency word, homograph
+    # adverb, or unknown -ly -- needs the same positive
+    # evidence (determiner/possessive crossing front+medial,
+    # or bare-plural bare-front+bare-medial), the argument
+    # member must be a content argument, and inside-phrase
+    # vetoes every branch. Noun-shape gate dropped: it
+    # false-rejected genuine shrilly over a bare plural;
+    # known -ly nouns (lily, dragonfly...) still flag via
+    # LY_ARGUMENTS, and an unknown coined -ly noun over a bare
+    # plural can walk -- labelled, shape-identical to a
+    # genuine unknown adverb there. Focus never exempt;
+    # known -ly nouns/adjectives never front.
     for adj,arg in ((x,y),(y,x)):
         if adj in FOCUS_WORDS: continue
+        if not _content_argument(arg): continue
+        if adj in LY_ARGUMENTS and adj not in LY_HOMOGRAPH_ADVERBS:
+            continue  # known noun/adjective never fronts
+        if not (adj in ADVERB_WORDS or adj in LY_HOMOGRAPH_ADVERBS
+                or (len(adj)>=4 and adj.endswith("ly"))):
+            continue
         pats=(_swap_patterns(claim_raw,adj,arg)
               |_swap_patterns(quote_raw,adj,arg))
         if "inside" in pats: continue
-        if adj in ADVERB_WORDS or adj in LY_HOMOGRAPH_ADVERBS:
-            return True
-        if len(adj)>=4 and adj.endswith("ly"):
-            if adj in LY_ARGUMENTS: continue  # known noun/adjective
-            # unknown -ly: positive fronting evidence only --
-            # determiner/possessive crossing, or bare-plural
-            # subject with a non-noun-shaped adjunct
-            if pats=={"front","medial"}: return True
-            if (pats=={"bare-front","bare-medial"}
-                    and not _noun_shaped_ly(adj)): return True
+        if pats=={"front","medial"}: return True
+        if pats=={"bare-front","bare-medial"}: return True
     return False
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""

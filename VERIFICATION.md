@@ -593,3 +593,34 @@ genuine and compound alike (shape identical; abstain, never
 corroborate); a coined adverb-shaped -ly noun over a bare
 plural can walk; structural/lexical, not understanding;
 support refused as truth; sealed canary withheld.
+
+Hoist-evidence joint (Patrick trust/instinct, Dec 19, 2026):
+positive fronting evidence was required only of unknown -ly;
+ADVERB_WORDS and homograph-adverb branches exempted on
+identity alone, so six determiner-less singular frames
+(early/daily/likely/yesterday/often/today + dog) asserted
+while the same shape with an unknown -ly flagged; the
+noun-shape gate false-rejected genuine shrilly over a bare
+plural; s-final singulars (news, lens, series, physics)
+borrowed bare-plural evidence from their spelling; and a
+second adjunct could supply the argument side of the swap.
+Evidence is now hoisted over all branches: every adjunct
+candidate needs the same positive evidence (determiner/
+possessive crossing front+medial, or bare-plural
+bare-front+bare-medial), inside-phrase vetoes every branch,
+the argument member must be a content argument (not focus/
+adverb/-ly/determiner), plural evidence is honest (known
+singular s-final nouns never supply it), and the noun-shape
+gate is dropped -- shrilly/jollily/chillily/sillily/frillily
+assert over bare plurals, known -ly nouns incl. dragonfly
+and kin still flag via LY_ARGUMENTS. Two-sided withdrawal
+pre-stated in python/test_grade_ledger_guard.py: withdraw if
+any of the 24 hoist walks (12 determiner-less branch, 8
+singular-s, 4 content-argument) is accepted, or hoist
+genuine fronting (22 pairs, both directions) is rejected
+above 5%. Boundaries, labelled: unknown coined -ly noun
+over a bare plural walks (asserted in suite; shape identical
+to a genuine unknown adverb there); coined s-final singular
+can borrow plural evidence; structural/lexical, not
+understanding; support refused as truth; sealed canary
+withheld.

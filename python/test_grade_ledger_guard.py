@@ -702,6 +702,72 @@ def main():
         assert accepted==0
     print("positive PASS possessive62 bare60 asserts inside12 "
           "bare-compound12 determinerless6 flagged")
+    # Hoist-evidence joint (Patrick trust/instinct, Dec 19,
+    # 2026): positive evidence was required only of unknown
+    # -ly; ADVERB_WORDS/homograph branches exempted on identity,
+    # so six determiner-less singular frames asserted while the
+    # unknown -ly shape flagged, noun-shape false-rejected
+    # shrilly over a bare plural, s-final singulars (news/lens)
+    # borrowed plural evidence, and a second adjunct could
+    # supply the argument side. Evidence hoisted over all
+    # branches, content argument required, honest plural,
+    # noun-shape dropped. WITHDRAW if any hoist walk below is
+    # accepted, or shrilly-class/homograph/adverb genuine
+    # fronting below is rejected above 5%.
+    hoist_walks=[]
+    for adj in ["early","daily","likely","yesterday","often","today"]:
+        hoist_walks.append((f"{adj.capitalize()} dog bit man",
+                            f"Dog {adj} bit man"))
+        hoist_walks.append((f"Dog {adj} bit man",
+                            f"{adj.capitalize()} dog bit man"))
+    for sing in ["news","lens","series","physics"]:
+        hoist_walks.append((f"Wistfully {sing} flooded field",
+                            f"{sing.capitalize()} wistfully flooded field"))
+        hoist_walks.append((f"{sing.capitalize()} wistfully flooded field",
+                            f"Wistfully {sing} flooded field"))
+    hoist_walks += [("Silently yesterday dog bit man",
+                     "Yesterday silently dog bit man"),
+                    ("Yesterday silently dog bit man",
+                     "Silently yesterday dog bit man"),
+                    ("Wistfully early dog bit man",
+                     "Early wistfully dog bit man"),
+                    ("Early wistfully dog bit man",
+                     "Wistfully early dog bit man")]
+    assert len(hoist_walks)==24
+    hoist_accepted=sum(1 for c,q in hoist_walks
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"hoist walks={len(hoist_walks)} accepted={hoist_accepted}")
+    assert hoist_accepted==0
+    hoist_genuine=[]
+    for adv in ["shrilly","jollily","chillily","sillily","frillily"]:
+        hoist_genuine.append((f"{adv.capitalize()} dogs watched gate",
+                              f"Dogs {adv} watched gate"))
+        hoist_genuine.append((f"Dogs {adv} watched gate",
+                              f"{adv.capitalize()} dogs watched gate"))
+    for adj in ["early","yesterday","often"]:
+        hoist_genuine.append((f"{adj.capitalize()} the dog bit the man",
+                              f"The dog {adj} bit the man"))
+        hoist_genuine.append((f"The dog {adj} bit the man",
+                              f"{adj.capitalize()} the dog bit the man"))
+        hoist_genuine.append((f"{adj.capitalize()} dogs bit man",
+                              f"Dogs {adj} bit man"))
+        hoist_genuine.append((f"Dogs {adj} bit man",
+                              f"{adj.capitalize()} dogs bit man"))
+    assert len(hoist_genuine)==22
+    hoist_rejected=sum(1 for c,q in hoist_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"hoist genuine={len(hoist_genuine)} "
+          f"rejected={hoist_rejected} shrilly asserts")
+    assert hoist_rejected==0
+    # Labelled boundary, asserted honestly: unknown coined -ly
+    # noun over a bare plural walks (shape identical to genuine
+    # unknown adverb there; known -ly nouns still flag).
+    assert support_assessment("Zorblaxly ponds flooded field",
+        "Ponds zorblaxly flooded field")[1]=="asserted"
+    assert support_assessment("Dragonfly ponds flooded field",
+        "Ponds dragonfly flooded field")[1]=="role-reversal"
+    print("hoist PASS walks24 flagged genuine22 asserts "
+          "shrilly bare-plural asserts")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
