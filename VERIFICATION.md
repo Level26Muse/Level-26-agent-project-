@@ -793,3 +793,27 @@ unlisted collective (infantry, militia, staff, crew) keeps its
 default singular reading and abstains bare; structural/lexical,
 not understanding; support refused as truth; sealed canary
 withheld.
+
+Dot ranking wiring joint (Patrick lean/trust, Dec 19, 2026):
+python/dot_ranking.py wires ledger + Nursery + guard into one
+selection choke -- bees propose findings and hold no writer, Nursery
+handle, or selection power; three birds (gather/sift/check) select by
+quorum (default 2 of 3), proposer cannot vote, duplicate/unknown
+voters refused, bad batch admits nothing (atomic validation),
+replayed batch id refused, canonical receipt hash minted. Guard
+gates admission meaning: non-corroborating kinds (attribution,
+negation, ...) enter as disputed/investigation only, never
+corroborate; admitted findings born quarantined in the Nursery and
+appended through the one writer; promotion is the Nursery provenance
+gate alone. Echo collapsed (claim+source hash+family one witness),
+per-bee and per-lineage-root caps stop flooding, copies inherit
+parent roots. Dot rank() is read-only salience with decomposition
+visible (families, roots, ACT-R, diffusion), mutates nothing,
+promotes/demotes nothing, and keeps a dissent floor slot so a hot
+consensus cannot bury a disputed claim. Suite
+python/test_dot_ranking.py 29 checks ALL PASS. Boundaries, labelled:
+lineage/family as declared (custody claims, not proof of
+independence); bird identity is a caller label, not authentication
+(process split is the real boundary); vectors/cues caller-supplied;
+guard structural/lexical; ranking/support/activation refused as
+truth; sealed canary withheld.
