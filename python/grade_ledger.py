@@ -209,10 +209,49 @@ def _word_class(t):
         if t in LY_ARGUMENTS: return "argument"
         return "adverb"  # inverted default: unknown -ly exempts
     return "argument"
-def _word_class_at(raw,i,pivot):
-    # symmetric: class of the token alone, never its position;
-    # both members of a swapped pair, either direction
-    return _word_class(raw[i])
+# Swap-context joint (Patrick trust/instinct, Dec 19, 2026):
+# token-alone class cannot tell an unknown -ly noun inside a
+# compound ("the race zorblaxly bit" / "the zorblaxly race
+# bit") from a genuine adverb, nor a homograph adverb ("early
+# the dog bit" / "the dog early bit") from its adjective.
+# Classify the SWAP, not the token: genuine fronting crosses
+# the determiner boundary -- adjunct before "the"+argument in
+# one ordering, verb-adjacent after the argument in the other
+# ("silently the dog bit" / "the dog silently bit"). A swap
+# staying inside the determiner phrase ("the zorblaxly race"
+# / "the race zorblaxly") is a compound-head swap and flags,
+# known or unknown. Known -ly nouns never front; homograph
+# adverbs (early/daily/weekly/...) assert unless inside the
+# determiner phrase. Boundaries, labelled: determiner-less
+# unknown -ly genuine fronting flags conservatively (shape
+# identical to an unknown-noun compound; abstain, never
+# corroborate); lexical/structural, not understanding;
+# support refused as truth; sealed canary withheld.
+LY_HOMOGRAPH_ADVERBS={"early","daily","weekly","monthly",
+ "yearly","hourly","nightly","likely"}
+DETERMINERS={"the","a","an","this","that","these","those"}
+def _swap_patterns(raw,adj,arg):
+    pats=set()
+    for i in range(len(raw)-2):
+        x,y,z=raw[i],raw[i+1],raw[i+2]
+        if x==adj and y in DETERMINERS and z==arg: pats.add("front")
+        if x in DETERMINERS and y==arg and z==adj: pats.add("medial")
+        if x in DETERMINERS and y==adj and z==arg: pats.add("inside")
+    return pats
+def _is_fronting_swap(claim_raw,quote_raw,x,y):
+    # exactly one member is the adjunct candidate
+    for adj,arg in ((x,y),(y,x)):
+        if adj in FOCUS_WORDS: continue
+        pats=(_swap_patterns(claim_raw,adj,arg)
+              |_swap_patterns(quote_raw,adj,arg))
+        if "inside" in pats: continue
+        if adj in ADVERB_WORDS or adj in LY_HOMOGRAPH_ADVERBS:
+            return True
+        if len(adj)>=4 and adj.endswith("ly"):
+            if adj in LY_ARGUMENTS: continue  # known noun/adjective
+            # unknown -ly: only determiner-crossing fronting exempts
+            if pats=={"front","medial"}: return True
+    return False
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
     ct={canon(t) for t in token_list(claim) if t not in STOP}
@@ -262,11 +301,13 @@ def semantic_guard(claim,quote):
     # argument swap past the head ("gave Bob book" -> "gave book
     # Bob"). The pivot-crossing pass below excludes nothing, so
     # every token stays an eligible crossing endpoint. Boundaries,
-    # labelled: unlisted non--ly adverb false-rejects; unknown
-    # -ly noun outside LY_ARGUMENTS can walk; symmetric abstain,
+    # labelled: unlisted non--ly adverb false-rejects;
+    # determiner-less unknown -ly fronting flags (swap-context
+    # joint above); symmetric abstain,
     # crafted claim
     # passive in same unit, support-refused-as-truth stand.
     pivot=len(cseq)//2
+    claim_raw=token_list(claim)
     qtoks,bounds=_assertion_unit_bounds(quote)
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
     def unit_of(i):
@@ -277,9 +318,8 @@ def semantic_guard(claim,quote):
                 if cseq[a]==cseq[b]: continue
                 if (b==a+1 and a<=1
                         and ((a<pivot and b<pivot) or (a>pivot and b>pivot))
-                        and {_word_class_at(craw,a,pivot),
-                             _word_class_at(craw,b,pivot)}
-                            =={"adverb","argument"}):
+                        and _is_fronting_swap(claim_raw,qtoks,
+                                              craw[a],craw[b])):
                     continue  # adverb fronting, meaning preserved
                 swapped=list(cseq); swapped[a],swapped[b]=swapped[b],swapped[a]
                 # greedy subsequence match of swapped in qpos
@@ -338,9 +378,8 @@ def semantic_guard(claim,quote):
         qcontent=[t for _,t in qpos]
         for a in (0,1):
             if a+1>=len(cseq) or cseq[a]==cseq[a+1]: continue
-            if {_word_class_at(craw,a,pivot),
-                _word_class_at(craw,a+1,pivot)}!={"argument"}:
-                continue
+            if _is_fronting_swap(claim_raw,qtoks,craw[a],craw[a+1]):
+                continue  # genuine fronting, not a compound reversal
             for j in range(len(qcontent)-1):
                 if (qcontent[j],qcontent[j+1])==(cseq[a+1],cseq[a]) and \
                         unit_of(qpos[j][0])==unit_of(qpos[j+1][0]) and \

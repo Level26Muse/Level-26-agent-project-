@@ -538,3 +538,30 @@ is finite and lexical, not understanding); a known-list
 homograph used genuinely as an adverb (early, daily)
 false-rejects; support refused as truth; sealed canary
 withheld.
+
+Swap-context joint (Patrick trust/instinct, Dec 19, 2026):
+token-alone class cannot tell an unknown -ly noun inside a
+compound from a genuine adverb, nor a homograph adverb from
+its adjective. Classify the swap, not the token: genuine
+fronting crosses the determiner boundary -- adjunct before
+"the"+argument in one ordering, verb-adjacent after the
+argument in the other ("silently the dog bit" / "the dog
+silently bit"). A swap staying inside the determiner phrase
+("the zorblaxly race bit" / "the race zorblaxly bit") is a
+compound-head swap and flags, known or unknown. Known -ly
+nouns never front; homograph adverbs (early, daily, weekly,
+monthly, yearly, hourly, nightly, likely) assert unless
+inside the determiner phrase, where the adjective reading
+flags. Focus particles only/even/just/also still never
+exempt. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any of the 60
+unknown-noun walks (15 unknown -ly nouns incl. coined
+zorblaxly, index 0 and 1, both directions incl. fronted) or
+16 homograph-inside walks is accepted, or homograph genuine
+fronting (16 pairs, both directions) or unseeded genuine
+fronting (60 pairs) is rejected above 5%. Boundaries,
+labelled: determiner-less unknown -ly genuine fronting flags
+conservatively (shape identical to an unknown-noun compound;
+abstain, never corroborate; asserted in the suite);
+structural/lexical, not understanding; support refused as
+truth; sealed canary withheld.

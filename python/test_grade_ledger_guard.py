@@ -570,11 +570,63 @@ def main():
     print(f"inverted walks={len(inverted_walks)} "
           f"accepted={inverted_accepted}")
     assert inverted_accepted==0
-    # Labelled boundary, asserted honestly: an unknown -ly noun
-    # outside LY_ARGUMENTS walks (finite lexical list).
-    assert support_assessment("The race zorblaxly bit the man",
-        "The zorblaxly race bit the man")[1]=="asserted"
     print("inverted PASS unseeded60 asserts walks262 flagged")
+    # Swap-context joint (Patrick trust/instinct, Dec 19, 2026):
+    # classify the swap, not the token. Genuine fronting crosses
+    # the determiner boundary (adjunct before "the"+argument /
+    # verb-adjacent after it); a compound swap stays inside the
+    # determiner phrase. Unknown -ly nouns must flag, homograph
+    # adverbs must assert, homograph adjectives inside the
+    # phrase must flag. WITHDRAW if any unknown-noun or inside
+    # pair is accepted, or homograph/unseeded genuine fronting
+    # is rejected above 5%.
+    unknown_nouns=["zorblaxly","dragonfly","firefly","housefly",
+        "mayfly","gadfly","horsefly","stonefly","damselfly",
+        "caddisfly","sawfly","whitefly","fruitfly","hoverfly",
+        "scorpionfly"]
+    unknown_walks=[]
+    for n in unknown_nouns:
+        unknown_walks.append((f"The race {n} bit the man",
+                              f"The {n} race bit the man"))
+        unknown_walks.append((f"The {n} race bit the man",
+                              f"The race {n} bit the man"))
+        unknown_walks.append((f"The {n} dog bit the man yesterday",
+                              f"Yesterday the dog {n} bit the man"))
+        unknown_walks.append((f"The dog {n} bit the man yesterday",
+                              f"Yesterday the {n} dog bit the man"))
+    assert len(unknown_walks)==60
+    unknown_accepted=sum(1 for c,q in unknown_walks
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"swapclass unknown-noun walks={len(unknown_walks)} "
+          f"accepted={unknown_accepted}")
+    assert unknown_accepted==0
+    homographs=["early","daily","weekly","monthly","yearly",
+                "hourly","nightly","likely"]
+    hom_genuine=[]; hom_inside=[]
+    for h in homographs:
+        hom_genuine.append((f"The dog {h} bit the man",
+                            f"{h.capitalize()} the dog bit the man"))
+        hom_genuine.append((f"{h.capitalize()} the dog bit the man",
+                            f"The dog {h} bit the man"))
+        hom_inside.append((f"The {h} dog bit the man",
+                           f"The dog {h} bit the man"))
+        hom_inside.append((f"The dog {h} bit the man",
+                           f"The {h} dog bit the man"))
+    hom_rejected=sum(1 for c,q in hom_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    inside_accepted=sum(1 for c,q in hom_inside
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"swapclass homograph genuine={len(hom_genuine)} "
+          f"rejected={hom_rejected} inside walks={len(hom_inside)} "
+          f"accepted={inside_accepted}")
+    assert hom_rejected==0 and inside_accepted==0
+    # Labelled boundary, asserted honestly: determiner-less
+    # unknown -ly fronting flags (shape identical to an
+    # unknown-noun compound; abstain, never corroborate).
+    assert support_assessment("Dog wistfully bit man",
+        "Wistfully dog bit man")[1]=="role-reversal"
+    print("swapclass PASS unknown60 flagged homograph16 asserts "
+          "inside16 flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
