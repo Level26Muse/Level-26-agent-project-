@@ -189,3 +189,22 @@ in-process Python introspection can reach closure cells; true
 separation is a process/service split, not claimed. Asymmetric
 extra-word role swap ("man bit dog by accident") now flags/abstains
 via windowed transposition check. Support still refused as truth.
+
+No-hard-drive joint (Dec 18, 2026 night, Patrick's shape): he has no
+hard drive and cannot store memory or truth; he searches and decides
+to the best of his ability -- so the machine does the same.
+python/no_hard_drive.py stores no truth and no conclusion cache:
+every decide() searches afresh through an injected searcher, decides
+only on asserted support from >=2 independent families capped at
+working-but-certified (never proven; search is not territory), and
+abstains disputed on no/one-family/echo/attribution/question/
+hypothetical/role-reversal/stale evidence or any asserted
+contradiction. What persists is a hash-sealed receipt (claim/query/
+quote hashes, families, scores, guards, decision) -- and a receipt
+alone never answers; answer_from_receipt() always abstains and
+demands a fresh search. Tests: python/test_no_hard_drive.py ALL PASS
+(21 checks). Boundary: searcher injected, not itself fetching; a
+captured searcher feeds lying quotes; family independence supplied,
+not proven; lexical support refused as truth. Withdrawal pre-stated:
+any decide without fresh search, receipt answering alone, abstain
+case deciding, or drawer above certified withdraws the joint.
