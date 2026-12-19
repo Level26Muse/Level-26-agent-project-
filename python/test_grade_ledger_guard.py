@@ -203,6 +203,45 @@ def main():
         print(f"walk {sc:.2f} {kind}  {claim} <- {quote}")
         assert kind=="role-reversal",(claim,quote,sc,kind)  # arm (a), or withdraw
     print(f"scoped passive PASS walks={len(walks)}/{len(walks)} flagged")
+    # Fronted/medial adjunct reversal (Qwen predicted walk, Dec 19,
+    # 2026, verified deciding at 474d5cbc before the fix): claim
+    # "dog bit man yesterday" vs quote "yesterday man bit dog" is two
+    # disjoint swaps -- no single transposition is a subsequence.
+    # Pivot-crossing detection flags it; genuine fronted adjunct,
+    # fronted passive, and topicalisation cross on one side only (or
+    # carry structural passive) and must stay asserted. Two-sided
+    # withdrawal: WITHDRAW if any fronted walk below is accepted as
+    # asserted, OR any genuine fronted support below is rejected.
+    fronted_walks=[("The dog bit the man yesterday",
+                    "Yesterday the man bit the dog"),
+                   ("The dog bit the man yesterday",
+                    "The man yesterday bit the dog"),
+                   ("The committee approved the budget yesterday",
+                    "Yesterday the budget approved the committee"),
+                   ("The cat chased the mouse at dawn",
+                    "At dawn the mouse chased the cat"),
+                   ("The dog bit the man yesterday",
+                    "Yesterday the man bit the dog by accident. It was Tuesday.")]
+    for claim,quote in fronted_walks:
+        sc,kind=support_assessment(claim,quote)
+        print(f"fronted walk {sc:.2f} {kind}  {claim} <- {quote}")
+        assert kind=="role-reversal",(claim,quote,sc,kind)
+    fronted_genuine=[("The dog bit the man yesterday",
+                      "Yesterday the dog bit the man"),
+                     ("The dog bit the man yesterday",
+                      "The dog yesterday bit the man"),
+                     ("The dog bit the man yesterday",
+                      "Yesterday the man was bitten by the dog"),
+                     ("The committee approved the budget yesterday",
+                      "Yesterday the budget was approved by the committee"),
+                     ("The dog bit the man yesterday",
+                      "The man, the dog bit yesterday")]
+    for claim,quote in fronted_genuine:
+        sc,kind=support_assessment(claim,quote)
+        print(f"fronted genuine {sc:.2f} {kind}  {claim} <- {quote}")
+        assert kind=="asserted",(claim,quote,sc,kind)
+    print(f"fronted adjunct PASS walks={len(fronted_walks)}/{len(fronted_walks)} "
+          f"flagged genuine={len(fronted_genuine)}/{len(fronted_genuine)} asserted")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

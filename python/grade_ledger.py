@@ -180,6 +180,58 @@ def semantic_guard(claim,quote):
                              for i in range(matched[a],agent)))
                 if not passive:
                     return ("role-reversal",1.0)  # flag, not cap: abstain
+        # Pivot crossing (Qwen predicted walk, Dec 19, 2026): a fronted
+        # or medial adjunct defeats every single transposition --
+        # claim "dog bit man yesterday" vs quote "yesterday man bit
+        # dog" is two disjoint swaps, so no swapped sequence is a
+        # subsequence. Endpoint order around an interior pivot is the
+        # invariant: a claim token from BEFORE the pivot appearing
+        # AFTER it in the quote, while a claim token from AFTER the
+        # pivot appears BEFORE it, same assertion unit. Genuine fronted
+        # adjunct ("yesterday dog bit man") and topicalisation ("man
+        # dog bit yesterday") cross on one side only and do not flag.
+        # Structural passive stays exempt, same local test as above:
+        # "by" immediately before the crossed agent token and a be-verb
+        # between the crossed patient token and that agent.
+        pos={}
+        for i,t in qpos: pos.setdefault(t,[]).append(i)
+        # Units carrying a structural passive of this claim (be-verb,
+        # claim-token participle immediately before the by-phrase,
+        # claim-token agent) do not flag on crossing: fronted passive
+        # ("yesterday man was bitten by dog") crosses around every
+        # pivot, not only the verb. A reversal sharing a unit with a
+        # crafted claim passive remains the labelled lexical boundary.
+        passive_units=set()
+        for agent,t in qpos:
+            if t not in cseq: continue
+            if agent>0 and qtoks[agent-1]=="by": by=agent-1
+            elif agent>=2 and qtoks[agent-2]=="by" and qtoks[agent-1] in {"the","a","an"}: by=agent-2
+            else: continue
+            if by>0 and canon(qtoks[by-1]) in cseq and any(
+                    qtoks[i] in {"was","were","been","be","is","are"}
+                    and unit_of(i)==unit_of(agent) for i in range(by)):
+                passive_units.add(unit_of(agent))
+        for k in range(1,len(cseq)-1):
+            for piv in pos.get(cseq[k],[]):
+                if unit_of(piv) in passive_units: continue
+                for a in range(k):
+                    if cseq[a]==cseq[k]: continue
+                    for agent in pos.get(cseq[a],[]):
+                        if agent<=piv or unit_of(agent)!=unit_of(piv):
+                            continue
+                        for b in range(k+1,len(cseq)):
+                            if cseq[b] in (cseq[k],cseq[a]): continue
+                            for patient in pos.get(cseq[b],[]):
+                                if patient>=piv or unit_of(patient)!=unit_of(piv):
+                                    continue
+                                by_agent=(agent>0 and qtoks[agent-1]=="by") or (
+                                    agent>=2 and qtoks[agent-2]=="by"
+                                    and qtoks[agent-1] in {"the","a","an"})
+                                passive=(by_agent and any(
+                                    qtoks[i] in {"was","were","been","be","is","are"}
+                                    for i in range(patient,agent)))
+                                if not passive:
+                                    return ("role-reversal",1.0)
     return ("semantic-ok",1.0)
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""

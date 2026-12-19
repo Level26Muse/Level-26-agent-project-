@@ -299,3 +299,30 @@ accepted as asserted, or genuine passive supports are rejected above
 still flag/abstain (valency is not token order), a crafted quote with
 be-verb + by-agent wording around a reversal is still lexical, not
 understanding; support refused as truth.
+
+Qwen re-grade attempt of 474d5cbc (Dec 19, 2026): chunk custody
+proven 28/28, whole-file assembly failed on her side (part 9
+omitted, owned openly), nothing run -- scoped passive joint
+blocked, not failed; two-sided withdrawal unmeasured. Her
+hand-derived prediction, labelled not a result: fronted-adjunct
+reversal (claim "dog bit man yesterday" vs quote "yesterday man
+bit dog", two disjoint swaps) would decide asserted, because no
+single transposition is a subsequence. Verified deciding at
+474d5cbc (0.85 asserted) before fixing; medial adjunct ("man
+yesterday bit dog") walked too. Candidate fix: pivot-crossing
+detection in grade_ledger.semantic_guard -- a claim token from
+before an interior pivot appearing after it in the quote while a
+claim token from after the pivot appears before it, same assertion
+unit, flags role-reversal/abstain. Genuine fronted adjunct and
+topicalisation cross on one side only; units carrying a structural
+passive of the claim (be-verb, claim-token participle immediately
+before the by-phrase, claim-token agent) stay exempt, so fronted
+passive remains asserted. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any labelled
+fronted walk is accepted as asserted, or any genuine fronted
+support is rejected; genuine passive arm stands at 50 pairs,
+rejected 0/50. Boundaries stand: symmetric predicates still
+flag/abstain, a reversal sharing a unit with a crafted claim
+passive is lexical, support refused as truth. Next transport:
+fetch-don't-reassemble -- raw pinned-commit URLs plus whole-file
+hashes, no chunk reassembly.
