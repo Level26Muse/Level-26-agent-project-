@@ -266,7 +266,8 @@ DETERMINERS={"the","a","an","this","that","these","those",
 def _is_det(t):
     return t in DETERMINERS or t.endswith("'s")
 _BARE_PLURALS={"children","men","women","people","sheep","deer",
- "feet","teeth","geese","mice","oxen"}
+ "feet","teeth","geese","mice","oxen","they","alumni","cacti",
+ "fungi","nuclei","syllabi","criteria","phenomena"}
 # Honest plural (hoist-evidence joint, Dec 19, 2026): an s-final
 # token is plural EVIDENCE, not proof -- known singular s-final
 # nouns (news, lens, series, physics...) never supply it, so a
@@ -287,10 +288,54 @@ _SINGULAR_S={"news","lens","series","species","gas","atlas","chaos",
  "summons","means","gallows","headquarters","crossroads",
  "whereabouts","innings","molasses","shambles","herpes",
  "biceps","triceps","forceps","hers","yours","ours","theirs"}
+# Positive-plural-only joint (Patrick trust/instinct, Dec 19,
+# 2026): s-spelling alone is not plural evidence -- singular
+# corps/kudos/bathos/logos/mythos/topos and proper James/Wales/
+# Athens/Brussels/Naples/Barbados borrowed it exactly as dogs
+# did. Bare evidence is now POSITIVE only: an irregular plural,
+# plural agreement after the pair, a plural quantifier/numeral
+# in the phrase, or regular plural morphology deriving from a
+# known singular stem (dog->dogs, wolf->wolves, box->boxes,
+# city->cities). An unseeded/coined plural (zorblaxes) flags
+# conservatively -- abstain, never corroborate -- labelled.
+_PLURAL_STEMS={
+ "dog","cat","pond","gate","table","tree","bird","book","road",
+ "house","field","flower","star","cloud","wind","wave","stone",
+ "wolf","leaf","life","wife","knife","shelf","calf","half","loaf",
+ "thief","box","watch","bush","class","fox","bus","city","baby",
+ "family","story","party","body","country","company","day","way",
+ "boy","girl","key","monkey","donkey","potato","tomato","hero",
+ "echo","photo","piano","radio","studio","zoo","kangaroo","shoe",
+ "bee","ant","goat","horse","cow","pig","duck","frog","bear",
+ "lion","tiger","friend","worker","farmer","teacher","student",
+ "child","man","woman","foot","tooth","mouse","goose","person",
+ "thing","place","name","word","hand","eye","door","room","wall",
+ "window","garden","river","lake","mountain","forest","island",
+ "village","town","street","bridge","market","school","office",
+ "letter","paper","song","game","idea","question","answer",
+ "problem","example","result","reason","change","morning",
+ "evening","night","week","month","year","hour","minute","group",
+ "point","fact","case","part","side","kind","head","face","mother",
+ "father","sister","brother","son","daughter","king","queen",
+ "boat","ship","train","car","plane","wheel","fire","light",
+ "sound","voice","animal","plant","seed","root","branch","egg",
+ "fish","snake","spider","butterfly","bee","cat","dog"}
+_PLURAL_QUANTIFIERS={"many","few","several","both","all","two",
+ "three","four","five","six","seven","eight","nine","ten"}
+def _plural_stem_candidates(t):
+    cands=set()
+    if t.endswith("ies") and len(t)>4: cands.add(t[:-3]+"y")
+    if t.endswith("ves") and len(t)>4:
+        cands.add(t[:-3]+"f"); cands.add(t[:-3]+"fe")
+    if t.endswith(("ses","xes","zes","ches","shes")) and len(t)>4:
+        cands.add(t[:-2])
+    if t.endswith("oes") and len(t)>4: cands.add(t[:-2])
+    if t.endswith("s") and len(t)>3: cands.add(t[:-1])
+    return cands
 def _bare_plural(t):
+    if t in _SINGULAR_S: return False
     if t in _BARE_PLURALS: return True
-    return (len(t)>3 and t.endswith("s") and t not in _SINGULAR_S
-        and not t.endswith(("ss","us","is","ics","ness")))
+    return bool(_plural_stem_candidates(t)&_PLURAL_STEMS)
 def _swap_patterns(raw,adj,arg):
     pats=set()
     for i in range(len(raw)-2):
@@ -298,20 +343,31 @@ def _swap_patterns(raw,adj,arg):
         if x==adj and _is_det(y) and z==arg: pats.add("front")
         if _is_det(x) and y==arg and z==adj: pats.add("medial")
         if _is_det(x) and y==adj and z==arg: pats.add("inside")
-    # Bare-plural subject evidence, head positions only, and
-    # POSITIVE (subject-evidence joint): regular plural
-    # morphology minus known singulars, or plural agreement
-    # (are/were/have/do) immediately after the head pair;
-    # singular agreement (is/was/has/does) vetoes the bare
-    # pattern in that ordering, so an s-final singular
-    # subject ("zorblaxly summons was issued") cannot borrow
-    # plural evidence from its spelling.
-    if len(raw)>=3 and raw[2] not in {"is","was","has","does"}:
-        plural=_bare_plural(arg) or raw[2] in {"are","were","have","do"}
-        if plural and raw[0]==adj and raw[1]==arg:
-            pats.add("bare-front")
-        if plural and raw[0]==arg and raw[1]==adj:
-            pats.add("bare-medial")
+        # plural quantifier/numeral phrase: positive plural
+        # evidence in the phrase itself, at any position
+        if y in _PLURAL_QUANTIFIERS or (y.isdigit() and int(y)>1):
+            if x==adj and z==arg: pats.add("bare-front")
+            if x==arg and z==adj: pats.add("bare-medial")
+    # Bare-plural evidence at ANY position (position gate
+    # removed, Dec 19, 2026): the pair need not sit at the
+    # claim head -- "yesterday dogs wistfully watched" /
+    # "yesterday wistfully dogs watched" is the same fronting
+    # one token in, and false-rejected 20/20 behind the head
+    # gate. Positive plural only: irregular/known-stem plural,
+    # or plural agreement immediately after the pair; singular
+    # agreement vetoes that ordering, and a known singular
+    # s-final argument never borrows evidence from agreement
+    # spelling either.
+    for i in range(len(raw)-1):
+        pair=(raw[i],raw[i+1])
+        if pair not in {(adj,arg),(arg,adj)}: continue
+        nxt=raw[i+2] if i+2<len(raw) else None
+        if nxt in {"is","was","has","does"}: continue
+        plural=_bare_plural(arg) or (
+            nxt in {"are","were","have","do"}
+            and arg not in _SINGULAR_S)
+        if not plural: continue
+        pats.add("bare-front" if pair==(adj,arg) else "bare-medial")
     return pats
 def _content_argument(t):
     # The argument member must be a content argument, not a
@@ -402,10 +458,11 @@ def semantic_guard(claim,quote):
     # fronting medially false-rejected 15/15. One word needed two
     # answers ("swiftly" exempt fronted, not exempt in a reversal);
     # a lookup cannot see the difference, the operation's shape can.
-    # Exemption: an adjacent swap at the claim head (a<=1) is
-    # meaning-preserving fronting only when BOTH swapped tokens lie
-    # on the same side of the claim's pivot (middle content token)
-    # AND exactly one is adverb-class (word-class joint above):
+    # Exemption: an adjacent swap is meaning-preserving fronting
+    # only when _is_fronting_swap proves positive fronting
+    # evidence (position gate removed Dec 19, 2026: head/pivot
+    # position false-rejected genuine non-head adjunct fronting;
+    # evidence, not position, is the gate):
     # "dog silently chased mouse" -> "silently dog chased mouse"
     # swaps argument+adverb pre-pivot. Two arguments ("dog owner"
     # -> "owner dog") flag/abstain -- compound-head swap changes
@@ -429,8 +486,7 @@ def semantic_guard(claim,quote):
         for a in range(len(cseq)):
             for b in range(a+1,len(cseq)):
                 if cseq[a]==cseq[b]: continue
-                if (b==a+1 and a<=1
-                        and ((a<pivot and b<pivot) or (a>pivot and b>pivot))
+                if (b==a+1
                         and _is_fronting_swap(claim_raw,qtoks,
                                               craw[a],craw[b])):
                     continue  # adverb fronting, meaning preserved

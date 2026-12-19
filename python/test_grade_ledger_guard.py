@@ -856,6 +856,79 @@ def main():
     assert subj_accepted==0
     print("subject PASS genuine56 asserts walks54 flagged "
           "content-ly possessive-STOP positive-plural")
+    # Position-plural joint (Patrick trust/instinct, Dec 19,
+    # 2026): (1) position gate removed -- bare-plural evidence
+    # and the fronting exemption no longer require the pair at
+    # the claim head / same side of the pivot, so genuine
+    # non-head adjunct fronting ("yesterday dogs wistfully
+    # watched" / "yesterday wistfully dogs watched") asserts;
+    # evidence, not position, is the gate. (2) positive plural
+    # only -- s-spelling alone grants nothing: singular
+    # corps/kudos/bathos/logos/mythos/topos and proper
+    # James/Wales/Athens/Brussels/Naples/Barbados flag, as does
+    # a coined zorblaxes; irregular plural, plural agreement,
+    # quantifier/numeral phrase, or known-stem regular plural
+    # (dogs/wolves/boxes/cities/leaves) grants it. WITHDRAW if
+    # any singular12 pair is accepted, or adjunct20 genuine
+    # fronting is rejected above 5%.
+    adjunct20=[]
+    for adv in ["wistfully","silently","warmly","swiftly","gently",
+                "happily","quietly","quickly","carefully","bravely"]:
+        adjunct20.append((f"Yesterday dogs {adv} watched gate",
+                          f"Yesterday {adv} dogs watched gate"))
+        adjunct20.append((f"Yesterday {adv} dogs watched gate",
+                          f"Yesterday dogs {adv} watched gate"))
+    assert len(adjunct20)==20
+    adjunct_rejected=sum(1 for c,q in adjunct20
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"position adjunct genuine={len(adjunct20)} "
+          f"rejected={adjunct_rejected} non-head both directions")
+    assert adjunct_rejected==0
+    singular12=["corps","kudos","bathos","logos","mythos","topos",
+                "james","wales","athens","brussels","naples","barbados"]
+    singular_walks=[]
+    for sing in singular12:
+        singular_walks.append((f"Wistfully {sing} flooded field",
+                               f"{sing.capitalize()} wistfully flooded field"))
+        singular_walks.append((f"{sing.capitalize()} wistfully flooded field",
+                               f"Wistfully {sing} flooded field"))
+    assert len(singular_walks)==24
+    singular_accepted=sum(1 for c,q in singular_walks
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"position singular12 walks={len(singular_walks)} "
+          f"accepted={singular_accepted} both directions")
+    assert singular_accepted==0
+    plural_genuine=[]
+    for arg in ["wolves","boxes","cities","leaves","knives",
+                "potatoes","children","people"]:
+        plural_genuine.append((f"Wistfully {arg} watched gate",
+                               f"{arg.capitalize()} wistfully watched gate"))
+        plural_genuine.append((f"{arg.capitalize()} wistfully watched gate",
+                               f"Wistfully {arg} watched gate"))
+    plural_genuine += [
+        ("Silently many dogs watched gate","Many dogs silently watched gate"),
+        ("Many dogs silently watched gate","Silently many dogs watched gate"),
+        ("Silently two dogs watched gate","Two dogs silently watched gate"),
+        ("Two dogs silently watched gate","Silently two dogs watched gate"),
+        ("Old brown dogs silently watched gate",
+         "Old brown silently dogs watched gate"),
+        ("Old brown silently dogs watched gate",
+         "Old brown dogs silently watched gate")]
+    plural_rejected=sum(1 for c,q in plural_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"position positive-plural genuine={len(plural_genuine)} "
+          f"rejected={plural_rejected}")
+    assert plural_rejected==0
+    # Labelled boundaries, asserted honestly: coined/unseeded
+    # plural flags (positive evidence only; abstain, never
+    # corroborate), and a known singular cannot borrow plural
+    # agreement spelling.
+    assert support_assessment("Wistfully zorblaxes flooded field",
+        "Zorblaxes wistfully flooded field")[1]=="role-reversal"
+    assert support_assessment("Zorblaxly summons were issued",
+        "Summons zorblaxly were issued")[1]=="role-reversal"
+    print("position PASS adjunct20 asserts singular12 flagged "
+          "positive-plural-only")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

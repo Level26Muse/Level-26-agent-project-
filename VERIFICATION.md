@@ -654,3 +654,30 @@ labelled: unknown coined -ly noun over a bare plural walks
 proper s-final singular without agreement marking can borrow
 plural evidence; structural/lexical, not understanding;
 support refused as truth; sealed canary withheld.
+
+Position-plural joint (Patrick trust/instinct, Dec 19, 2026):
+the position gate is removed and bare-plural evidence is
+positive only. Genuine non-head adjunct fronting
+("yesterday dogs wistfully watched" / "yesterday wistfully
+dogs watched") false-rejected behind the claim-head/pivot
+gate and the head-only bare pattern; evidence, not position,
+is now the gate, and the bare pair is scanned at any index.
+S-spelling alone no longer grants plural evidence: singular
+corps/kudos/bathos/logos/mythos/topos and proper
+James/Wales/Athens/Brussels/Naples/Barbados flag (singular12,
+24 pairs both directions, accepted 0), as does a coined
+zorblaxes. Positive plural evidence is an irregular plural,
+plural agreement after the pair, a plural quantifier/numeral
+phrase, or regular plural morphology from a known singular
+stem (dogs/wolves/boxes/cities/leaves). Adjunct20 non-head
+genuine fronting asserts both directions, rejected 0;
+positive-plural genuine 22 rejected 0. Two-sided withdrawal
+pre-stated in python/test_grade_ledger_guard.py: withdraw if
+any singular12 pair is accepted, or adjunct20 genuine
+fronting is rejected above 5%. Boundaries, labelled:
+coined/unseeded regular plural flags conservatively
+(abstain, never corroborate); unknown coined -ly noun over
+a positively-evidenced bare plural still walks (shape
+identical to a genuine unknown adverb there);
+structural/lexical, not understanding; support refused as
+truth; sealed canary withheld.
