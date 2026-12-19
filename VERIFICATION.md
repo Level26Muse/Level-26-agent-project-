@@ -681,3 +681,39 @@ a positively-evidenced bare plural still walks (shape
 identical to a genuine unknown adverb there);
 structural/lexical, not understanding; support refused as
 truth; sealed canary withheld.
+
+Nursery math joint (ChatGPT Audit005 contribution, Patrick
+trust/instinct, Dec 19, 2026): the Memory Quarantine -- "The
+Nursery" -- built beside the grade ledger, not inside it. An
+association is born quarantined and graduates to working only on
+provenance: at least two independent lineage roots (parents walked
+to origin sources, so copies of one report are one witness), no
+unresolved contradiction, and a modern-Hopfield separation margin
+at or above 0.05 against the nearest rival claim. ACT-R activation
+(base level ln sum t^-d, fan S - ln fan, logistic readout) and
+restart diffusion (a' = alpha W~ a + (1-alpha) s, column-normalised)
+rank candidates for inspection and cannot promote: activation is a
+ranking device, not evidence. Retrieval is a soft Hopfield lookup
+that abstains on near-tie blends and changes no weights and no
+status; edge weights move only through explicit provenance-bearing
+consolidation with Oja decay and a hard cap, so the store cannot
+confirm its own rankings. A contradiction demotes working to
+disputed; disputed stays rankable for investigation and must
+re-earn promotion after resolution. Snapshot/rollback is canonical
+JSON + SHA-256, exact or refused. Suite python/test_nursery.py:
+35 checks ALL PASS (ten copies one root; hot ranking does not
+promote; fan arithmetic ln 3 exact; diffusion sums to one;
+near-duplicate rival blocks graduation; blend abstains;
+contradiction demotes and re-graduates; rollback hash-exact,
+tamper refused; retrieval read-only; consolidation capped;
+anonymous/unknown-parent/duplicate/zero-vector refused).
+Pre-stated withdrawal in the suite: withdraw if a claim graduates
+on one lineage root, ranking alone promotes, contradiction fails
+to demote, rollback is inexact, retrieval mutates state, or a
+blend is named as a memory. Boundaries, labelled: vectors/cues
+caller-supplied, no embedding or understanding; lineage as
+declared -- a liar declaring two roots for one origin defeats the
+independence count, roots are custody claims not proof; Hopfield
+margin is separation in supplied geometry, not truth; ACT-R
+parameters are modelling choices; activation/support refused as
+truth; sealed canary withheld.
