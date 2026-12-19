@@ -350,3 +350,21 @@ is accepted as asserted, or genuine supports are rejected above
 medial-adjunct fronting, fronted adjunct, topicalisation).
 Boundaries stand: symmetric abstain, crafted claim passive in
 same unit lexical, support refused as truth.
+
+Qwen re-grade of 30f550f3 (Dec 19, 2026, fetch): manifest and
+grade_ledger.py byte custody proven, module self_test ALL PASS,
+medial-adjunct fronting asserted, ten walks plus by-door/by-gate
+flagged, genuine passive/fronted/topicalisation asserted on
+probes, symmetric abstain. Six suites not fetched that round
+(blocked, not failed); >=50-pair arm unmeasured there. New break,
+run: the -ly suffix adjunct test treated family/Italy/rally/ally
+as adjuncts, so fronted reversals with -ly-final arguments
+asserted corroborating -- withdrawal arm fired. Fix: closed
+adjunct lexicon, no suffix rule; -ly-final arguments stay eligible
+crossing endpoints. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any labelled walk
+(including the -ly walks) is accepted as asserted, or genuine
+supports are rejected above 5% on the labelled >=50-pair set.
+Boundaries stand: symmetric abstain, crafted claim passive in
+same unit lexical, support refused as truth; adjuncts outside the
+closed lexicon fronting medially may false-reject (conservative).

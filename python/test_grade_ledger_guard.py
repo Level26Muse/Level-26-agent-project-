@@ -285,6 +285,30 @@ def main():
         "Alice gave the book Bob")[1]=="role-reversal"
     assert support_assessment("The dog bit the man",
         "The man bit the dog")[1]=="role-reversal"
+    # -ly-final arguments are arguments (Qwen re-grade of 30f550f3,
+    # Dec 19, 2026, run): family/Italy/rally/ally fronted reversals
+    # asserted under the old -ly suffix adjunct test. Closed lexicon
+    # now; all four must flag, medial fronting above stays asserted.
+    ly_walks=[("The dog bit the family yesterday",
+               "Yesterday the family bit the dog"),
+              ("The dog bit Italy yesterday",
+               "Yesterday Italy bit the dog"),
+              ("The dog bit the rally yesterday",
+               "Yesterday the rally bit the dog"),
+              ("The dog bit the ally yesterday",
+               "Yesterday the ally bit the dog"),
+              ("The dog bit the supply yesterday",
+               "Yesterday the supply bit the dog"),
+              ("The dog bit the jelly yesterday",
+               "Yesterday the jelly bit the dog")]
+    for claim,quote in ly_walks:
+        sc,kind=support_assessment(claim,quote)
+        print(f"ly-walk {sc:.2f} {kind}  {claim} <- {quote}")
+        assert kind=="role-reversal",(claim,quote,sc,kind)
+    # genuine support with -ly-final argument stays asserted
+    assert support_assessment("The dog bit the family yesterday",
+        "Yesterday the dog bit the family")==(0.85,"asserted")
+    print(f"ly-argument PASS walks={len(ly_walks)}/{len(ly_walks)} flagged")
     print("medial-fronting PASS genuine arm within 5%, walks still flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).

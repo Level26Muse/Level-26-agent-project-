@@ -162,11 +162,24 @@ def semantic_guard(claim,quote):
     # an adjacent swap at the claim head involving an adjunct token;
     # endpoint swaps across the verb ("man bit dog") and adjacent
     # argument swaps ("gave book Bob" for "gave Bob book") still flag.
+    # Closed adjunct lexicon ONLY (Qwen re-grade of 30f550f3, Dec 19,
+    # 2026): the old -ly suffix test treated family/Italy/rally/ally
+    # as adjuncts, so fronted reversals with -ly-final arguments
+    # asserted. Morphology is not syntax. No suffix rule: a token is
+    # an adjunct only if listed here; every other token -- including
+    # -ly-final arguments -- stays an eligible crossing endpoint.
     def _adjunct(t):
-        return (len(t)>3 and t.endswith("ly")) or t in {
+        return t in {
             "yesterday","today","tomorrow","tonight","now","then",
             "here","there","often","already","still","just","also",
-            "soon","early","late","daily","again","once","twice"}
+            "soon","early","late","daily","again","once","twice",
+            "quickly","slowly","carefully","quietly","loudly","gently",
+            "suddenly","finally","recently","usually","always","never",
+            "sometimes","rarely","frequently","occasionally","hardly",
+            "nearly","almost","really","truly","clearly","exactly",
+            "probably","certainly","possibly","perhaps","maybe","well",
+            "fast","hard","together","apart","away","back","forward",
+            "upstairs","downstairs","outside","inside","abroad","home"}
     qtoks,bounds=_assertion_unit_bounds(quote)
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
     def unit_of(i):
