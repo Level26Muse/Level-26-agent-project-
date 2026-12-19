@@ -154,6 +154,19 @@ def semantic_guard(claim,quote):
     # (any "by" + any be-verb anywhere in the quote) let "man bit dog
     # by accident. It was Tuesday." decide -- Qwen's walk, Dec 19.
     cseq=[canon(t) for t in token_list(claim) if t not in STOP]
+    # Adjunct tokens (manner -ly adverbs, time words) move freely:
+    # fronting a medial adjunct ("dog quickly bit man" -> "quickly
+    # dog bit man") is meaning-preserving, but it is a single adjacent
+    # transposition, so the detector below false-rejected it (Qwen
+    # re-grade of 2d7484a7, Dec 19, 2026: two run cases). Exempt ONLY
+    # an adjacent swap at the claim head involving an adjunct token;
+    # endpoint swaps across the verb ("man bit dog") and adjacent
+    # argument swaps ("gave book Bob" for "gave Bob book") still flag.
+    def _adjunct(t):
+        return (len(t)>3 and t.endswith("ly")) or t in {
+            "yesterday","today","tomorrow","tonight","now","then",
+            "here","there","often","already","still","just","also",
+            "soon","early","late","daily","again","once","twice"}
     qtoks,bounds=_assertion_unit_bounds(quote)
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
     def unit_of(i):
@@ -162,6 +175,8 @@ def semantic_guard(claim,quote):
         for a in range(len(cseq)):
             for b in range(a+1,len(cseq)):
                 if cseq[a]==cseq[b]: continue
+                if b==a+1 and a<=1 and (_adjunct(cseq[a]) or _adjunct(cseq[b])):
+                    continue  # medial-adjunct fronting, meaning preserved
                 swapped=list(cseq); swapped[a],swapped[b]=swapped[b],swapped[a]
                 # greedy subsequence match of swapped in qpos
                 matched=[]; need=0
@@ -215,12 +230,13 @@ def semantic_guard(claim,quote):
             for piv in pos.get(cseq[k],[]):
                 if unit_of(piv) in passive_units: continue
                 for a in range(k):
-                    if cseq[a]==cseq[k]: continue
+                    if cseq[a]==cseq[k] or _adjunct(cseq[a]): continue
                     for agent in pos.get(cseq[a],[]):
                         if agent<=piv or unit_of(agent)!=unit_of(piv):
                             continue
                         for b in range(k+1,len(cseq)):
-                            if cseq[b] in (cseq[k],cseq[a]): continue
+                            if cseq[b] in (cseq[k],cseq[a]) or _adjunct(cseq[b]):
+                                continue  # adjunct movement is not crossing
                             for patient in pos.get(cseq[b],[]):
                                 if patient>=piv or unit_of(patient)!=unit_of(piv):
                                     continue

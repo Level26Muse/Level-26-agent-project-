@@ -242,6 +242,50 @@ def main():
         assert kind=="asserted",(claim,quote,sc,kind)
     print(f"fronted adjunct PASS walks={len(fronted_walks)}/{len(fronted_walks)} "
           f"flagged genuine={len(fronted_genuine)}/{len(fronted_genuine)} asserted")
+    # Medial-adjunct fronting false-reject (Qwen re-grade of 2d7484a7,
+    # Dec 19, 2026, run): "dog quickly bit man" -> "quickly dog bit
+    # man" is one adjacent transposition, so it flagged role-reversal
+    # on a quote meaning the claim; fronting a trailing adjunct (a
+    # 4-cycle) was admitted -- same operation, opposite verdict.
+    # Exemption is narrow: adjacent swap at the claim head involving
+    # an adjunct token (-ly manner adverb / time word) only.
+    # Two-sided withdrawal: WITHDRAW if any walk above or below is
+    # accepted as asserted, OR genuine supports below are rejected
+    # above 5% on the labelled >=50-pair set (passive, fronted
+    # passive, medial-adjunct fronting, fronted adjunct,
+    # topicalisation; 10 triples x 5 frames).
+    genuine_frames=[
+        lambda a,act,part,p:(f"The {a} {act} the {p}",
+                             f"The {p} was {part} by the {a}"),
+        lambda a,act,part,p:(f"The {a} {act} the {p} yesterday",
+                             f"Yesterday the {p} was {part} by the {a}"),
+        lambda a,act,part,p:(f"The {a} quickly {act} the {p}",
+                             f"Quickly the {a} {act} the {p}"),
+        lambda a,act,part,p:(f"The {a} {act} the {p} yesterday",
+                             f"Yesterday the {a} {act} the {p}"),
+        lambda a,act,part,p:(f"The {a} {act} the {p} yesterday",
+                             f"The {p}, the {a} {act} yesterday")]
+    genuine_pairs=[fr(a,act,part,p) for a,act,part,p in triples
+                   for fr in genuine_frames]
+    assert len(genuine_pairs)>=50
+    genuine_rejected=0
+    for claim,quote in genuine_pairs:
+        sc,kind=support_assessment(claim,quote)
+        if kind!="asserted": genuine_rejected+=1
+        print(f"genuine {sc:.2f} {kind}  {claim} <- {quote}")
+    print(f"genuine supports={len(genuine_pairs)} rejected={genuine_rejected} "
+          f"({genuine_rejected/len(genuine_pairs):.1%})")
+    assert genuine_rejected/len(genuine_pairs)<=0.05  # arm (b), or withdraw
+    assert support_assessment("The dog quickly bit the man",
+        "Quickly the dog bit the man")==(0.85,"asserted")
+    assert support_assessment("The dog quickly bit the man yesterday",
+        "Yesterday quickly the dog bit the man")==(0.85,"asserted")
+    # adjacent argument swap is not adjunct fronting: still flags
+    assert support_assessment("Alice gave Bob the book",
+        "Alice gave the book Bob")[1]=="role-reversal"
+    assert support_assessment("The dog bit the man",
+        "The man bit the dog")[1]=="role-reversal"
+    print("medial-fronting PASS genuine arm within 5%, walks still flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

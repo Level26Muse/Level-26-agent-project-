@@ -326,3 +326,27 @@ flag/abstain, a reversal sharing a unit with a crafted claim
 passive is lexical, support refused as truth. Next transport:
 fetch-don't-reassemble -- raw pinned-commit URLs plus whole-file
 hashes, no chunk reassembly.
+
+Qwen re-grade of 2d7484a7 (Dec 19, 2026, fetch-don't-reassemble):
+grade_ledger.py byte custody proven (fetched, hash matched packet
+and manifest); ten walks closed -- stray by-door/by-gate, by-accident
+plus trailing be-verb, adverb-between-endpoints, fronted/medial
+adjunct reversal all abstain role-reversal; genuine passive and
+fronted adjunct/topicalisation asserted on probes; symmetric
+predicates abstain. Suites not run that round (blocked, not
+failed); genuine-passive 5% bound unmeasured there. New break,
+run: medial-adjunct fronting false-rejected -- "dog quickly bit
+man" -> "quickly dog bit man" is a single adjacent transposition,
+flagged role-reversal, while fronting a trailing adjunct (4-cycle)
+was admitted. Fix: narrow adjunct exemption in semantic_guard --
+an adjacent swap at the claim head involving an adjunct token
+(-ly manner adverb / time word) does not flag, and adjunct
+endpoints do not count as pivot crossing. Endpoint swaps across
+the verb and adjacent argument swaps ("gave book Bob") still
+flag. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any labelled walk
+is accepted as asserted, or genuine supports are rejected above
+5% on the labelled >=50-pair set (passive, fronted passive,
+medial-adjunct fronting, fronted adjunct, topicalisation).
+Boundaries stand: symmetric abstain, crafted claim passive in
+same unit lexical, support refused as truth.
