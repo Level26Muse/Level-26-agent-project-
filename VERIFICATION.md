@@ -745,3 +745,29 @@ modifier and lexical-verb lists are finite; mass nouns under
 unknown coined -ly noun over a positively-marked plural
 still walks; structural/lexical, not understanding; support
 refused as truth; sealed canary withheld.
+
+Grok eight-invariants joint (Patrick trust/instinct, Dec 19, 2026):
+applied to the Nursery -- (1) canonical: order-independent
+canonical_hash over state+config, arrival history excluded;
+(2) supersession: superseded claims are retained tombstones,
+never promotable, accepting no observations, excluded from rank/
+retrieve/diffusion, canonical_head follows the chain, cycles and
+double supersession refused; (3) consuming: promotion consumes
+the root set it used, a check consumes nothing, re-promotion after
+demotion requires a fresh root, re-promoting working is idempotent;
+(4) promotion gate: roots/fresh/consumed/contradictions/margin/
+superseded terms all shown, all required, ranking/retrieval/
+consolidation cannot bypass; (5) bounds: every parameter and
+input finite and range-checked, stable logistic probability in
+[0,1], diffusion mass conserved incl. isolated nodes; (6) echo:
+same-root repeats and parent-chain copies add no roots, repeated
+retrieval leaves the snapshot hash unchanged; (7) hash: snapshot
+version 2 carries config, rollback into different gate parameters
+refused, structurally inconsistent states refused even with a
+recomputed hash; (8) decay: ACT-R activation decays with age,
+edge decay is explicit, provenance-bearing, bounded and
+status-neutral, full decay prunes. Nursery suite 68 checks ALL
+PASS. Boundaries, labelled: lineage as declared (roots are custody
+claims, not proof of independence); margin is separation, not
+truth; ACT-R parameters modelling choices; activation/support
+refused as truth; sealed canary withheld.

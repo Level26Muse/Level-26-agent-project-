@@ -122,8 +122,12 @@ check("disputed still rankable",
 check("disputed cannot promote", not n8.promote("alpha")["eligible"])
 n8.resolve("alpha", "c1")
 check("resolved returns to quarantine", n8.status("alpha") == "quarantine")
+check("consuming gate: spent roots cannot re-graduate",
+      not n8.promote("alpha")["eligible"])
+n8.observe("a3", "alpha", "alpha", "root-fresh", observed_at=2.0,
+           vector=(0.99, 0.01), cues=("alpha-cue",))
 n8.promote("alpha")
-check("re-graduates on same evidence", n8.status("alpha") == "working")
+check("re-graduates on a fresh root", n8.status("alpha") == "working")
 
 # 9. Rollback is exact; tampered snapshots refused.
 snap = n8.snapshot()
@@ -133,8 +137,9 @@ n8.observe("b2", "beta", "beta copy", "root-y", parents=("b1",),
 check("rollback restores hash", n8.rollback(snap) == snap["sha256"])
 check("rollback restores status", n8.status("alpha") == "working")
 check("rollback removes later observation", "b2" not in n8.observations)
-tampered = {"sha256": snap["sha256"],
-            "state": {**snap["state"], "retrievals": 999}}
+import copy
+tampered = copy.deepcopy(snap)
+tampered["state"]["associations"]["alpha"]["status"] = "quarantine"
 try:
     n8.rollback(tampered)
     check("tampered snapshot refused", False)
@@ -170,5 +175,130 @@ for name, fn in [
         check(name, False)
     except ValueError:
         check(name, True)
+
+
+# 12. Grok eight invariants.
+# (1) Canonical: arrival order does not change the canonical hash.
+def build(order):
+    n = Nursery()
+    rows = [("o1", "alpha", "root-a", (1.0, 0.0)),
+            ("o2", "beta", "root-b", (0.0, 1.0)),
+            ("o3", "alpha", "root-z", (0.99, 0.01))]
+    for i in order:
+        oid, key, root, vec = rows[i]
+        n.observe(oid, key, key, root, observed_at=float(i),
+                  vector=vec, cues=("c",))
+    return n
+check("canonical hash order-independent",
+      build([0, 1, 2]).canonical_hash() == build([2, 1, 0]).canonical_hash())
+# (2) Supersession: tombstone retained, head canonical, no promotion.
+ns = seeded()
+ns.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01))
+ns.promote("alpha")
+ns.observe("a9", "alpha-v2", "alpha revised", "root-a", vector=(1.0, 0.0))
+ns.supersede("alpha", "alpha-v2", source_id="keeper")
+check("superseded tombstone retained",
+      ns.status("alpha") == "superseded" and "a1" in ns.observations)
+check("canonical head follows supersession",
+      ns.canonical_head("alpha") == "alpha-v2")
+check("tombstone cannot promote", not ns.promote("alpha")["eligible"])
+check("tombstone excluded from rank",
+      all(r["claim_key"] != "alpha" for r in ns.rank([], now=1.0)))
+for name, fn in [
+        ("observe into tombstone refused",
+         lambda: ns.observe("ax", "alpha", "x", "r")),
+        ("double supersession refused",
+         lambda: ns.supersede("alpha", "beta", source_id="k")),
+        ("supersede into tombstone refused",
+         lambda: ns.supersede("beta", "alpha", source_id="k")),
+        ("self supersession refused",
+         lambda: ns.supersede("beta", "beta", source_id="k"))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+# (3) Consuming: check consumes nothing; promote consumes; idempotent.
+nc = seeded()
+nc.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01))
+for _ in range(5):
+    nc.promotion_check("alpha")
+check("check consumes nothing", nc.promote("alpha")["eligible"])
+promotions = nc.associations["alpha"].promotions
+nc.promote("alpha")
+check("re-promote working is idempotent",
+      nc.associations["alpha"].promotions == promotions)
+# (4) Gate terms shown, all required.
+gate = seeded().promotion_check("alpha")
+check("gate shows roots/fresh/consumed/margin",
+      {"roots", "fresh_roots", "consumed_roots", "hopfield", "reasons"}
+      <= set(gate) and gate["reasons"])
+# (5) Bounds enforced everywhere.
+for name, fn in [
+        ("alpha bound", lambda: Nursery(alpha=1.0)),
+        ("beta bound", lambda: Nursery(beta=0)),
+        ("decay bound", lambda: Nursery(decay=3)),
+        ("min_roots bound", lambda: Nursery(min_roots=0)),
+        ("margin bound", lambda: Nursery(margin_threshold=3)),
+        ("eta bound", lambda: Nursery(oja_eta=2)),
+        ("observed_at bound",
+         lambda: seeded().observe("z", "z", "z", "r", observed_at=-1)),
+        ("strength bound",
+         lambda: seeded().consolidate("alpha", "beta", source_id="k",
+                                      strength=2)),
+        ("decay rate bound",
+         lambda: seeded().decay_edges(2, source_id="k"))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+_extreme = Nursery(tau=20, noise=0.01)
+_extreme.observe("o", "c", "c", "r", observed_at=0.0)
+check("probability bounded at extremes",
+      0.0 <= _extreme.actr_activation("c", [], now=1e6)["probability"]
+      <= 1.0)
+nx = seeded()
+check("diffusion mass conserved with isolated node",
+      abs(sum(nx.diffusion(["alpha"]).values()) - 1.0) < 1e-9)
+# (6) Echo: same-root repeats and retrieval add nothing.
+ne = seeded()
+before = ne.canonical_hash()
+for i in range(20):
+    ne.observe(f"e{i}", "alpha", "alpha", "root-a",
+               parents=("a1",), vector=(1.0, 0.0))
+check("echo copies add no roots",
+      ne.roots_for("alpha") == frozenset({"root-a"}))
+check("echo cannot promote", not ne.promote("alpha")["eligible"])
+snap_e = ne.snapshot()
+for _ in range(50):
+    ne.retrieve((1.0, 0.0)); ne.rank(["shared"], now=10.0)
+check("retrieval echo leaves snapshot hash unchanged",
+      ne.snapshot()["sha256"] == snap_e["sha256"])
+# (7) Hash covers config; structural inconsistency refused.
+other = Nursery(beta=9.0)
+try:
+    other.rollback(snap_e); check("config-mismatch rollback refused", False)
+except ValueError:
+    check("config-mismatch rollback refused", True)
+import hashlib as _h, json as _j
+bad = copy.deepcopy(snap_e)
+bad["state"]["associations"]["alpha"]["consumed_roots"] = ["ghost"]
+bad["sha256"] = _h.sha256(_j.dumps(bad["state"], sort_keys=True)
+                          .encode()).hexdigest()
+try:
+    ne.rollback(bad); check("rehashed inconsistency refused", False)
+except ValueError:
+    check("rehashed inconsistency refused", True)
+# (8) Decay: activation falls with age; edge decay is status-neutral.
+nd = seeded()
+young = nd.actr_activation("alpha", [], now=10.0)["activation"]
+old = nd.actr_activation("alpha", [], now=1000.0)["activation"]
+check("activation decays with age", old < young)
+nd.consolidate("alpha", "beta", source_id="keeper")
+status_before = nd.status("alpha")
+shrunk = nd.decay_edges(0.5, source_id="keeper")
+check("edge decay halves weight",
+      abs(list(shrunk.values())[0] - 0.05) < 1e-12)
+check("decay changes no status", nd.status("alpha") == status_before)
+check("full decay prunes edges", nd.decay_edges(1.0, source_id="k") == {})
 
 print(f"nursery suite ALL PASS ({PASS} checks)")

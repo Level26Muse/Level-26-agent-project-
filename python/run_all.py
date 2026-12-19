@@ -45,7 +45,7 @@ ENTRIES = [
     ("nursery.py", ["nursery.py"], 0,
      "memory quarantine self-test; lineage gates promotion", {}),
     ("test_nursery.py", ["test_nursery.py"], 0,
-     "35 falsifiable checks; activation ranks, never promotes", {}),
+     "68 falsifiable checks; Grok eight invariants, activation ranks, never promotes", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,
      "self-test assertions pass", {}),
     ("grok/feeding_system_v11.py", ["grok/feeding_system_v11.py"], 1,

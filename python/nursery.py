@@ -23,6 +23,25 @@ only through an explicit, provenance-bearing consolidation event, with
 Oja-style decay and a hard cap. Every state can be snapshotted to a
 canonical hash and rolled back exactly.
 
+Grok eight invariants (Dec 19, 2026), applied as falsifiable rules:
+(1) canonical -- an order-independent canonical projection hashes the
+same however observations arrived; (2) supersession -- a superseded
+claim is a retained tombstone, never deleted, never promotable, and
+only the canonical head accepts new observations; (3) consuming --
+promotion consumes the root set it used, so re-promotion after a
+demotion needs a fresh root, and a mere check consumes nothing;
+(4) promotion gate -- every term (roots, fresh root, contradiction,
+margin, not superseded) is shown and all must pass; ranking,
+retrieval and consolidation cannot bypass it; (5) bounds -- every
+parameter and input is finite and range-checked, probabilities stay
+in (0, 1), diffusion mass is conserved; (6) echo -- copies, parent
+chains and repeated retrieval add no roots and strengthen nothing;
+(7) hash -- snapshots carry version + config and roll back exact or
+refused, structurally inconsistent states refused even with a
+recomputed hash; (8) decay -- activation decays with age and edges
+decay only by explicit provenance-bearing event, and decay never
+promotes or demotes by itself.
+
 Boundaries, labelled: vectors and cues are supplied by the caller --
 this module does not embed, parse, or understand content. Lineage is
 as declared; a liar who declares two roots for one origin defeats the
@@ -39,19 +58,37 @@ import json
 import math
 from dataclasses import dataclass, field
 
-STATUSES = ("quarantine", "working", "disputed")
+STATUSES = ("quarantine", "working", "disputed", "superseded")
+SNAPSHOT_VERSION = 2
+
+
+def _bounded(value, lo, hi, name, *, lo_open=False, hi_open=False):
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be finite")
+    if value < lo or (lo_open and value == lo):
+        raise ValueError(f"{name} out of bounds")
+    if value > hi or (hi_open and value == hi):
+        raise ValueError(f"{name} out of bounds")
+    return value
+
+
+def _label(value, name):
+    if not isinstance(value, str) or not value.strip() or len(value) > 128:
+        raise ValueError(f"{name} must be a non-empty label <= 128 chars")
+    return value
 
 
 def _finite_vector(vector, name="vector"):
     values = tuple(float(v) for v in vector)
-    if not values:
-        raise ValueError(f"{name} must be non-empty")
+    if not values or len(values) > 1024:
+        raise ValueError(f"{name} must be non-empty and <= 1024 dims")
     if not all(math.isfinite(v) for v in values):
         raise ValueError(f"{name} must be finite")
     norm = math.sqrt(sum(v * v for v in values))
     if norm == 0.0:
         raise ValueError(f"{name} must be non-zero")
-    return tuple(v / norm for v in values)
+    return tuple((v / norm) + 0.0 for v in values)  # -0.0 -> 0.0 canonical
 
 
 @dataclass
@@ -75,6 +112,9 @@ class Association:
     contradictions: dict = field(default_factory=dict)  # id -> reason
     promotions: int = 0
     demotions: int = 0
+    superseded_by: str = ""
+    supersedes: list = field(default_factory=list)
+    consumed_roots: frozenset = frozenset()
 
 
 class Nursery:
@@ -83,22 +123,23 @@ class Nursery:
     def __init__(self, *, min_roots=2, margin_threshold=0.05, beta=8.0,
                  decay=0.5, fan_strength=2.0, alpha=0.5, tau=0.0,
                  noise=0.4, edge_cap=1.0, oja_eta=0.1):
-        if min_roots < 1:
-            raise ValueError("min_roots must be >= 1")
-        if not 0.0 < alpha < 1.0:
-            raise ValueError("alpha must be in (0, 1)")
-        if beta <= 0 or noise <= 0 or edge_cap <= 0:
-            raise ValueError("beta, noise, edge_cap must be positive")
-        self.min_roots = min_roots
-        self.margin_threshold = margin_threshold
-        self.beta = beta
-        self.decay = decay
-        self.fan_strength = fan_strength
-        self.alpha = alpha
-        self.tau = tau
-        self.noise = noise
-        self.edge_cap = edge_cap
-        self.oja_eta = oja_eta
+        if int(min_roots) != min_roots or not 1 <= min_roots <= 16:
+            raise ValueError("min_roots must be an int in [1, 16]")
+        self.min_roots = int(min_roots)
+        self.margin_threshold = _bounded(margin_threshold, 0.0, 2.0,
+                                         "margin_threshold")
+        self.beta = _bounded(beta, 0.0, 100.0, "beta", lo_open=True)
+        self.decay = _bounded(decay, 0.0, 2.0, "decay")
+        self.fan_strength = _bounded(fan_strength, 0.0, 10.0,
+                                     "fan_strength")
+        self.alpha = _bounded(alpha, 0.0, 1.0, "alpha",
+                              lo_open=True, hi_open=True)
+        self.tau = _bounded(tau, -20.0, 20.0, "tau")
+        self.noise = _bounded(noise, 0.0, 5.0, "noise", lo_open=True)
+        self.edge_cap = _bounded(edge_cap, 0.0, 10.0, "edge_cap",
+                                 lo_open=True)
+        self.oja_eta = _bounded(oja_eta, 0.0, 1.0, "oja_eta",
+                                lo_open=True)
         self.observations = {}       # obs_id -> Observation
         self.associations = {}       # claim_key -> Association
         self.edges = {}              # (a, b) sorted -> weight
@@ -109,11 +150,21 @@ class Nursery:
     def observe(self, obs_id, claim_key, content, source_id, *,
                 parents=(), observed_at=0.0, vector=(), cues=()):
         """Record one observation. Born quarantined, always."""
+        _label(obs_id, "obs_id"); _label(claim_key, "claim_key")
+        _label(source_id, "source_id")
+        if not isinstance(content, str) or len(content) > 10000:
+            raise ValueError("content must be a string <= 10000 chars")
+        observed_at = _bounded(observed_at, 0.0, 1e12, "observed_at")
         if obs_id in self.observations:
             raise ValueError(f"duplicate observation {obs_id!r}")
-        if not source_id:
-            raise ValueError("source_id is required: no anonymous memory")
-        parents = tuple(parents)
+        existing = self.associations.get(claim_key)
+        if existing is not None and existing.status == "superseded":
+            raise ValueError(
+                f"{claim_key!r} is superseded by "
+                f"{existing.superseded_by!r}: observe the canonical head")
+        if len(set(parents)) != len(parents):
+            raise ValueError("duplicate parents")
+        parents = tuple(sorted(parents))
         roots = set()
         for parent in parents:
             if parent not in self.observations:
@@ -126,7 +177,8 @@ class Nursery:
             source_id=source_id, parents=parents,
             observed_at=float(observed_at),
             vector=_finite_vector(vector) if vector else (),
-            cues=tuple(cues), roots=frozenset(roots))
+            cues=tuple(sorted({_label(c, "cue") for c in cues})),
+            roots=frozenset(roots))
         self.observations[obs_id] = obs
         assoc = self.associations.setdefault(claim_key, Association(claim_key))
         assoc.observation_ids.append(obs_id)
@@ -142,6 +194,49 @@ class Nursery:
     def status(self, claim_key):
         return self.associations[claim_key].status
 
+    def canonical_head(self, claim_key):
+        """Follow supersession to the live head; cycles are refused."""
+        seen = set()
+        key = claim_key
+        while self.associations[key].superseded_by:
+            if key in seen:
+                raise ValueError("supersession cycle")
+            seen.add(key)
+            key = self.associations[key].superseded_by
+        return key
+
+    def _active(self):
+        return [k for k, a in self.associations.items()
+                if a.status != "superseded"]
+
+    def supersede(self, old_key, new_key, *, source_id, reason=""):
+        """Retire old_key as a tombstone pointing at its replacement.
+
+        Nothing is deleted: observations, contradictions and history
+        stay readable. The old claim can never promote again and
+        accepts no new observations; the new claim must itself be a
+        live head, so chains are canonical and acyclic.
+        """
+        _label(source_id, "source_id")
+        if old_key == new_key:
+            raise ValueError("a claim cannot supersede itself")
+        old = self.associations[old_key]
+        new = self.associations[new_key]
+        if old.status == "superseded":
+            raise ValueError(f"{old_key!r} already superseded by "
+                             f"{old.superseded_by!r}")
+        if new.status == "superseded":
+            raise ValueError(f"{new_key!r} is superseded; supersede "
+                             "into the canonical head "
+                             f"{self.canonical_head(new_key)!r}")
+        if old_key in new.supersedes or new_key in old.supersedes:
+            raise ValueError("supersession cycle")
+        old.status = "superseded"
+        old.superseded_by = new_key
+        new.supersedes.append(old_key)
+        self.events.append(("supersede", old_key, new_key, source_id))
+        return new_key
+
     # -- Hopfield margin -------------------------------------------------
     def hopfield_margin(self, claim_key):
         """Separation of this claim's centroid from its nearest rival.
@@ -154,7 +249,8 @@ class Nursery:
         of a rival is not separation evidence.
         """
         centroids = {}
-        for key, assoc in self.associations.items():
+        for key in self._active():
+            assoc = self.associations[key]
             vectors = [self.observations[i].vector
                        for i in assoc.observation_ids
                        if self.observations[i].vector]
@@ -192,7 +288,7 @@ class Nursery:
         threshold = (self.margin_threshold if margin_threshold is None
                      else margin_threshold)
         ranked = []
-        for key in self.associations:
+        for key in self._active():
             info = self.hopfield_margin(key)
             # score cue against this claim via its margin machinery's
             # centroid: recompute directly for clarity
@@ -230,6 +326,7 @@ class Nursery:
     # -- ACT-R activation + diffusion (ranking only) ---------------------
     def actr_activation(self, claim_key, cue_elements, *, now):
         """A_i = B_i + sum_j W_j * (S - ln fan_j). Ranks; never promotes."""
+        now = _bounded(now, 0.0, 1e12, "now")
         assoc = self.associations[claim_key]
         ages = [max(now - self.observations[i].observed_at, 1e-9)
                 for i in assoc.observation_ids]
@@ -248,8 +345,9 @@ class Nursery:
                     assoc_term += weight * (self.fan_strength
                                             - math.log(fan))
         activation = base + assoc_term
-        probability = 1.0 / (1.0 + math.exp(
-            -(activation - self.tau) / self.noise))
+        z = (activation - self.tau) / self.noise
+        probability = (1.0 / (1.0 + math.exp(-z)) if z >= 0
+                       else math.exp(z) / (1.0 + math.exp(z)))
         return {"base_level": base, "association": assoc_term,
                 "activation": activation, "probability": probability}
 
@@ -260,7 +358,7 @@ class Nursery:
         shared-cue links. Column-normalised, so a hub splits its mass
         (fan dilution). Returns the fixed-point ranking.
         """
-        nodes = sorted(self.associations)
+        nodes = sorted(self._active())
         if not nodes:
             return {}
         index = {node: i for i, node in enumerate(nodes)}
@@ -270,7 +368,8 @@ class Nursery:
                 adjacency[a][b] = adjacency[a].get(b, 0.0) + weight
                 adjacency[b][a] = adjacency[b].get(a, 0.0) + weight
         cue_claims = {}
-        for key, assoc in self.associations.items():
+        for key in nodes:
+            assoc = self.associations[key]
             for obs_id in assoc.observation_ids:
                 for cue in self.observations[obs_id].cues:
                     cue_claims.setdefault(cue, set()).add(key)
@@ -292,6 +391,7 @@ class Nursery:
                 out = adjacency[node]
                 total = sum(out.values())
                 if not total:
+                    nxt[index[node]] += self.alpha * activation[index[node]]
                     continue
                 share = self.alpha * activation[index[node]] / total
                 for neighbour, weight in out.items():
@@ -306,7 +406,7 @@ class Nursery:
         """Combined ranking with the decomposition kept visible."""
         diffusion = self.diffusion(seed_claims) if seed_claims else {}
         rows = []
-        for key in self.associations:
+        for key in self._active():
             actr = self.actr_activation(key, cue_elements, now=now)
             rows.append({
                 "claim_key": key, "status": self.status(key),
@@ -324,6 +424,14 @@ class Nursery:
         roots = self.roots_for(claim_key)
         hopfield = self.hopfield_margin(claim_key)
         reasons = []
+        if assoc.status == "superseded":
+            reasons.append(f"superseded by {assoc.superseded_by!r}: "
+                           "tombstones never graduate")
+        fresh = roots - assoc.consumed_roots
+        if assoc.consumed_roots and not fresh:
+            reasons.append("promotion gate is consuming: the root set "
+                           "was already spent; a fresh root is required "
+                           "to re-graduate")
         if len(roots) < self.min_roots:
             reasons.append(
                 f"lineage roots {len(roots)} < {self.min_roots}: "
@@ -340,7 +448,9 @@ class Nursery:
                 f"{self.margin_threshold}: too close to rival "
                 f"{hopfield['rival']!r} to graduate")
         return {"claim_key": claim_key, "eligible": not reasons,
-                "roots": sorted(roots), "hopfield": hopfield,
+                "roots": sorted(roots), "fresh_roots": sorted(fresh),
+                "consumed_roots": sorted(assoc.consumed_roots),
+                "hopfield": hopfield,
                 "contradictions": dict(assoc.contradictions),
                 "reasons": reasons}
 
@@ -350,11 +460,16 @@ class Nursery:
         if check["eligible"] and assoc.status != "working":
             assoc.status = "working"
             assoc.promotions += 1
+            assoc.consumed_roots = frozenset(check["roots"])
             self.events.append(("promote", claim_key))
         return check
 
     def contradict(self, claim_key, contradiction_id, reason):
+        _label(contradiction_id, "contradiction_id")
         assoc = self.associations[claim_key]
+        if assoc.status == "superseded":
+            raise ValueError("superseded tombstone: contradict the head "
+                             f"{self.canonical_head(claim_key)!r}")
         assoc.contradictions[contradiction_id] = reason
         if assoc.status == "working":
             assoc.status = "disputed"
@@ -380,8 +495,11 @@ class Nursery:
         """
         if claim_a == claim_b:
             raise ValueError("no self-edges")
-        if not source_id:
-            raise ValueError("consolidation needs a source")
+        _label(source_id, "source_id")
+        strength = _bounded(strength, -1.0, 1.0, "strength")
+        for key in (claim_a, claim_b):
+            if self.associations[key].status == "superseded":
+                raise ValueError("no edges to a superseded tombstone")
         key = tuple(sorted((claim_a, claim_b)))
         old = self.edges.get(key, 0.0)
         updated = old + self.oja_eta * strength * (1.0 - old)
@@ -390,9 +508,37 @@ class Nursery:
         self.events.append(("consolidate", claim_a, claim_b, source_id))
         return self.edges[key]
 
+    def decay_edges(self, rate, *, source_id):
+        """Explicit edge decay: provenance-bearing, status-neutral.
+
+        Decay shrinks ranking glue only; it never promotes, demotes,
+        or deletes a claim. Rate is bounded in [0, 1]; edges that
+        decay below 1e-12 are pruned and the event is logged.
+        """
+        _label(source_id, "source_id")
+        rate = _bounded(rate, 0.0, 1.0, "rate")
+        kept = {}
+        for key, weight in self.edges.items():
+            shrunk = weight * (1.0 - rate)
+            if abs(shrunk) >= 1e-12:
+                kept[key] = shrunk
+        self.edges = kept
+        self.events.append(("decay_edges", str(rate), source_id))
+        return dict(self.edges)
+
     # -- snapshot / rollback ---------------------------------------------
+    def _config(self):
+        return {"min_roots": self.min_roots,
+                "margin_threshold": self.margin_threshold,
+                "beta": self.beta, "decay": self.decay,
+                "fan_strength": self.fan_strength, "alpha": self.alpha,
+                "tau": self.tau, "noise": self.noise,
+                "edge_cap": self.edge_cap, "oja_eta": self.oja_eta}
+
     def _canonical_state(self):
         return {
+            "version": SNAPSHOT_VERSION,
+            "config": self._config(),
             "observations": {
                 obs_id: {
                     "claim_key": o.claim_key, "content": o.content,
@@ -403,15 +549,31 @@ class Nursery:
                 } for obs_id, o in sorted(self.observations.items())},
             "associations": {
                 key: {"status": a.status,
-                      "observation_ids": list(a.observation_ids),
-                      "contradictions": dict(a.contradictions),
+                      "observation_ids": sorted(a.observation_ids),
+                      "contradictions": dict(sorted(
+                          a.contradictions.items())),
                       "promotions": a.promotions,
-                      "demotions": a.demotions}
+                      "demotions": a.demotions,
+                      "superseded_by": a.superseded_by,
+                      "supersedes": sorted(a.supersedes),
+                      "consumed_roots": sorted(a.consumed_roots)}
                 for key, a in sorted(self.associations.items())},
             "edges": [[a, b, w] for (a, b), w in sorted(self.edges.items())],
             "events": [list(e) for e in self.events],
-            "retrievals": self.retrievals,
         }
+
+    def canonical_hash(self):
+        """Order-independent hash of the memory, not of its arrival.
+
+        Events and retrieval counts are history, not state, so they
+        are excluded: the same observations, statuses, edges and
+        config hash identically however they arrived. The snapshot
+        hash (below) covers history too and is the rollback guard.
+        """
+        state = self._canonical_state()
+        state.pop("events")
+        blob = json.dumps(state, sort_keys=True).encode()
+        return hashlib.sha256(blob).hexdigest()
 
     def snapshot(self):
         state = self._canonical_state()
@@ -423,6 +585,31 @@ class Nursery:
         if hashlib.sha256(blob).hexdigest() != snapshot["sha256"]:
             raise ValueError("snapshot hash mismatch: refusing rollback")
         state = snapshot["state"]
+        if state.get("version") != SNAPSHOT_VERSION:
+            raise ValueError("snapshot version mismatch: refusing")
+        if state.get("config") != self._config():
+            raise ValueError("snapshot config mismatch: refusing rollback "
+                             "into different gate parameters")
+        obs_ids = set(state["observations"])
+        for key, a in state["associations"].items():
+            if a["status"] not in STATUSES:
+                raise ValueError(f"unknown status {a['status']!r}")
+            if not set(a["observation_ids"]) <= obs_ids:
+                raise ValueError("association references unknown "
+                                 "observation: structurally inconsistent")
+            if a["status"] == "superseded" and not a["superseded_by"]:
+                raise ValueError("superseded without a head: inconsistent")
+            if a["superseded_by"] and a["superseded_by"] not in \
+                    state["associations"]:
+                raise ValueError("superseded_by unknown claim")
+            roots = set()
+            for oid in a["observation_ids"]:
+                roots |= set(state["observations"][oid]["roots"])
+            if not set(a["consumed_roots"]) <= roots:
+                raise ValueError("consumed roots not among lineage roots")
+        for o in state["observations"].values():
+            if not set(o["parents"]) <= obs_ids:
+                raise ValueError("observation parent unknown: inconsistent")
         self.observations = {
             obs_id: Observation(
                 obs_id=obs_id, claim_key=o["claim_key"],
@@ -437,11 +624,13 @@ class Nursery:
                 claim_key=key, status=a["status"],
                 observation_ids=list(a["observation_ids"]),
                 contradictions=dict(a["contradictions"]),
-                promotions=a["promotions"], demotions=a["demotions"])
+                promotions=a["promotions"], demotions=a["demotions"],
+                superseded_by=a["superseded_by"],
+                supersedes=list(a["supersedes"]),
+                consumed_roots=frozenset(a["consumed_roots"]))
             for key, a in state["associations"].items()}
         self.edges = {(a, b): w for a, b, w in state["edges"]}
         self.events = [tuple(e) for e in state["events"]]
-        self.retrievals = state["retrievals"]
         return self.snapshot()["sha256"]
 
 
