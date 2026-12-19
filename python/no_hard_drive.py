@@ -13,57 +13,108 @@ So this joint stores NO truth and NO conclusion cache:
              sources changed, the decision can change. Nothing here
              answers from yesterday.
   decide  -> grade each fresh quote with grade_ledger's guards.
-             Decide only on asserted support from >=2 independent
-             evidence families, and even then the drawer caps at
-             working-but-certified -- never proven, because a search
-             result is not territory.
+             Decide only on asserted (not hedged) support from >=2
+             independent evidence families, and even then the drawer
+             caps at working-but-certified -- never proven, because a
+             search result is not territory. Independence is counted,
+             not assumed from labels alone: the same normalised quote
+             under two family labels, the same source id, or a
+             case-variant family label is one witness, not two.
   abstain -> no sources, one family only, attribution/question/
-             hypothetical only, role-reversal flag, stale sources, or
-             any asserted contradiction: decision=abstain,
-             drawer=disputed. Abstaining is a result, not a failure.
+             hypothetical/hedge only, stale sources, or any veto --
+             asserted contradiction OR a role-reversal flag anywhere
+             in the fresh search, even beside asserting families:
+             decision=abstain, drawer=disputed. Abstaining is a
+             result, not a failure.
+  stale   -> when a max age is set the gate fails CLOSED: missing,
+             unparseable, timezone-naive/non-comparable, or
+             future-dated observed_at/searched_at is stale (recorded,
+             never counted), and age is exact seconds, not whole
+             days. No max age set means no staleness gate is claimed.
   receipt -> what persists is a receipt, not truth: claim/query
              hashes, source ids/families/quote hashes, scores, guard
              kinds, decision, and the caller-supplied search time.
              A receipt alone cannot answer a later question --
              answer_from_receipt() always abstains and demands a
-             fresh search. Receipts are hash-sealed so tampering
-             with the record of what was searched is detectable.
+             fresh search. Receipts are HMAC-sealed with a key held
+             OUTSIDE the receipt (constructor hmac_key= or env
+             NO_HARD_DRIVE_HMAC_KEY, never stored in the receipt):
+             an unkeyed plain-hash seal is forgeable by anyone, so
+             without a key verify() fails closed and authenticity
+             is refused, not implied. A key holder can mint receipts;
+             that is the named boundary, as with grade_ledger.
+
+Thresholds are invariants, not dials: min_families < 2 or
+min_support < 0.8 is refused at construction, and the instance is
+frozen -- assigning _min_families (or a cache) after construction
+raises. (In-process introspection can still reach private state,
+as everywhere in this repo; a process/service split is the real
+boundary and is not claimed.)
 
 Boundary, plainly: the searcher is injected; this module does not
 itself fetch the web, and a lying or captured searcher feeds it
-lying quotes. Family labels are supplied, not proven independent.
-Support scoring is lexical (grade_ledger) and refused as a truth
-measure. What is proven here is only the discipline: no cache, no
-stored truth, fresh search or abstain.
+lying quotes. Family labels are supplied, not proven independent --
+dedup catches identical quotes/ids/labels, not coordinated sources
+paraphrasing one origin. Support scoring is lexical (grade_ledger)
+and refused as a truth measure. What is proven here is only the
+discipline: no cache, no stored truth, fresh search or abstain.
 
 Withdrawal rule (pre-stated): withdraw this joint if any test shows
 a decide() answered without searching, a receipt answering alone,
-an abstain case deciding, or a decision above working-but-certified.
+an abstain case deciding (veto, hedge, stale, duplicate-quote
+independence included), a forged/unkeyed receipt verifying, a
+threshold lowered after construction, or a decision above
+working-but-certified.
 """
 import hashlib
+import hmac
 import json
-from dataclasses import dataclass, field
+import os
+import re
+from dataclasses import dataclass
+from datetime import datetime
 
 try:  # same-dir import when run as a script / from python/
-    from grade_ledger import CORROBORATING, guard_fired, support_assessment
+    from grade_ledger import guard_fired, support_assessment
 except ImportError:  # package-style import
-    from python.grade_ledger import CORROBORATING, guard_fired, support_assessment
+    from python.grade_ledger import guard_fired, support_assessment
 
 DECIDE_MIN_FAMILIES = 2
 DECIDE_MIN_SUPPORT = 0.8
 CONTRADICTION_KINDS = {"strong", "semantic-negation", "antonym-contradiction"}
+# Veto set: any of these in the fresh search abstains the whole
+# decision, regardless of asserting families beside it. Role-reversal
+# is a flag/abstain in grade_ledger; here it vetoes, it does not
+# merely fail to support.
+VETO_KINDS = CONTRADICTION_KINDS | {"role-reversal"}
+# Only unhedged assertion decides. Hedge (0.8075 for "Maybe ...")
+# corroborates in grade_ledger's ledger sense; it does not decide
+# here -- a maybe from two families is still a maybe.
+DECIDING_KINDS = {"asserted", "double-negation"}
 
 
 def _sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _key_bytes(key):
+    if key is None:
+        key = os.environ.get("NO_HARD_DRIVE_HMAC_KEY") or None
+    if key is None:
+        return None
+    return key.encode() if isinstance(key, str) else bytes(key)
+
+
+def _norm_quote(quote):
+    return re.sub(r"\s+", " ", quote.casefold()).strip(" .!?\t\r\n")
+
+
 @dataclass(frozen=True)
 class Source:
     """One fresh search result. observed_at is caller/searcher time
-    (ISO string); staleness is judged only when both times parse as
-    comparable ISO strings of the same shape -- else treated fresh
-    and the receipt says so via the recorded times."""
+    (ISO string). When a max age is set it must parse timezone-aware
+    and not lie in the future, else the source is stale (fail
+    closed); see NoHardDrive._stale."""
     source_id: str
     family: str
     quote: str
@@ -80,50 +131,97 @@ class Receipt:
     reason: str
     families: tuple          # supporting families, sorted
     entries: tuple           # (source_id, family, quote_hash, support, guard_kind)
-    receipt_hash: str = ""
+    receipt_hash: str = ""   # HMAC-SHA256 hex, key held outside receipt
 
-    def sealed(self):
-        body = {k: getattr(self, k) for k in
+    def _body(self):
+        return {k: getattr(self, k) for k in
                 ("claim_hash", "query_hash", "searched_at", "decision",
                  "drawer", "reason", "families", "entries")}
-        digest = _sha(json.dumps(body, sort_keys=True, default=list))
+
+    def sealed(self, hmac_key=None):
+        """Seal with an external key. Without a key the receipt is
+        left unsealed (receipt_hash="") -- a plain hash anyone can
+        recompute proves nothing, so it is not dressed as a seal."""
+        body = self._body()
+        key = _key_bytes(hmac_key)
+        digest = ""
+        if key is not None:
+            msg = json.dumps(body, sort_keys=True, default=list).encode()
+            digest = hmac.new(key, msg, hashlib.sha256).hexdigest()
         return Receipt(**{**body, "families": tuple(self.families),
                           "entries": tuple(tuple(e) for e in self.entries),
                           "receipt_hash": digest})
 
-    def verify(self):
-        return bool(self.receipt_hash) and self.sealed().receipt_hash == self.receipt_hash
+    def verify(self, hmac_key=None):
+        """True only for an HMAC seal under the supplied/env key.
+        Unkeyed, wrong-key, and tampered receipts all fail closed."""
+        key = _key_bytes(hmac_key)
+        if key is None or not self.receipt_hash:
+            return False
+        return hmac.compare_digest(
+            self.sealed(key).receipt_hash, self.receipt_hash)
 
 
 class NoHardDrive:
     """Search/decide/abstain with no truth store.
 
-    __slots__ holds only the searcher and thresholds. There is no
-    cache attribute to leak yesterday's answer from, and attaching
-    one is blocked. (In-process introspection limits apply as
-    everywhere in this repo; the discipline, not a vault.)
+    __slots__ holds only the searcher, thresholds, and receipt key;
+    the instance is frozen after construction, so thresholds cannot
+    be lowered and no cache can be attached. There is no cache
+    attribute to leak yesterday's answer from.
     """
-    __slots__ = ("_searcher", "_min_families", "_min_support", "_max_age_days")
+    __slots__ = ("_searcher", "_min_families", "_min_support",
+                 "_max_age_days", "_hmac_key")
+
+    def __setattr__(self, name, value):
+        raise AttributeError(
+            "NoHardDrive is frozen: thresholds are invariants, "
+            "no cache attaches")
 
     def __init__(self, searcher, min_families=DECIDE_MIN_FAMILIES,
-                 min_support=DECIDE_MIN_SUPPORT, max_age_days=None):
+                 min_support=DECIDE_MIN_SUPPORT, max_age_days=None,
+                 hmac_key=None):
         if not callable(searcher):
             raise TypeError("searcher must be callable: query -> [Source]")
-        self._searcher = searcher
-        self._min_families = min_families
-        self._min_support = min_support
-        self._max_age_days = max_age_days
+        if min_families < DECIDE_MIN_FAMILIES:
+            raise ValueError(
+                f"min_families {min_families} < {DECIDE_MIN_FAMILIES}: "
+                "one family deciding is refused")
+        if not DECIDE_MIN_SUPPORT <= min_support <= 0.95:
+            raise ValueError(
+                f"min_support {min_support} outside "
+                f"[{DECIDE_MIN_SUPPORT}, 0.95]")
+        if max_age_days is not None and max_age_days < 0:
+            raise ValueError("max_age_days must be >= 0 or None")
+        object.__setattr__(self, "_searcher", searcher)
+        object.__setattr__(self, "_min_families", min_families)
+        object.__setattr__(self, "_min_support", min_support)
+        object.__setattr__(self, "_max_age_days", max_age_days)
+        object.__setattr__(self, "_hmac_key", _key_bytes(hmac_key))
+
+    @staticmethod
+    def _parse_aware(text):
+        """Timezone-aware datetime or None (naive/unparseable)."""
+        if not text:
+            return None
+        try:
+            parsed = datetime.fromisoformat(
+                str(text).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return None
+        return parsed if parsed.tzinfo is not None else None
 
     def _stale(self, source, searched_at):
-        if self._max_age_days is None or not source.observed_at or not searched_at:
-            return False
-        try:
-            from datetime import datetime
-            seen = datetime.fromisoformat(source.observed_at.replace("Z", "+00:00"))
-            now = datetime.fromisoformat(searched_at.replace("Z", "+00:00"))
-        except ValueError:
-            return False
-        return (now - seen).days > self._max_age_days
+        if self._max_age_days is None:
+            return False  # no gate set, none claimed
+        seen = self._parse_aware(source.observed_at)
+        now = self._parse_aware(searched_at)
+        if seen is None or now is None:
+            return True  # fail closed: unparseable/naive/missing
+        age_seconds = (now - seen).total_seconds()
+        if age_seconds < 0:
+            return True  # future-dated source is not fresh evidence
+        return age_seconds > self._max_age_days * 86400
 
     def decide(self, claim, query=None, searched_at=""):
         """Fresh search, then decide or abstain. Returns a Receipt.
@@ -133,7 +231,8 @@ class NoHardDrive:
         """
         query = query or claim
         sources = list(self._searcher(query))  # ALWAYS search; no cache
-        entries, supporting, contradictions = [], set(), 0
+        entries, supporting, vetoes = [], set(), []
+        seen_quotes, seen_ids = set(), set()
         for src in sources:
             support, kind = support_assessment(claim, src.quote)
             fired = {k for k, _ in guard_fired(claim, src.quote)}
@@ -141,13 +240,23 @@ class NoHardDrive:
                             support, kind))
             if self._stale(src, searched_at):
                 continue  # stale evidence is recorded, never counted
-            if fired & CONTRADICTION_KINDS and support == 0.0:
-                contradictions += 1
-            elif kind in CORROBORATING and support >= self._min_support:
-                supporting.add(src.family)
-        if contradictions:
+            if fired & VETO_KINDS and (support == 0.0
+                                       or "role-reversal" in fired):
+                vetoes.append(sorted(fired & VETO_KINDS)[0])
+                continue
+            if kind in DECIDING_KINDS and support >= self._min_support:
+                # Independence counted: identical normalised quote,
+                # same source id, or case-variant family = one witness.
+                qkey = _sha(_norm_quote(src.quote))
+                if qkey in seen_quotes or src.source_id in seen_ids:
+                    continue
+                seen_quotes.add(qkey)
+                seen_ids.add(src.source_id)
+                supporting.add(src.family.strip().casefold())
+        if vetoes:
             decision, drawer, reason = "abstain", "disputed", \
-                f"asserted contradiction in fresh search ({contradictions})"
+                f"veto in fresh search ({', '.join(sorted(set(vetoes)))}); " \
+                "abstain regardless of asserting families"
         elif len(supporting) >= self._min_families:
             decision, drawer, reason = "decide", "working-but-certified", \
                 f"{len(supporting)} independent families assert; " \
@@ -161,12 +270,13 @@ class NoHardDrive:
                 "no asserted support in fresh search"
         return Receipt(_sha(claim), _sha(query), searched_at, decision,
                        drawer, reason, tuple(sorted(supporting)),
-                       tuple(entries)).sealed()
+                       tuple(entries)).sealed(self._hmac_key)
 
     def answer_from_receipt(self, receipt):
         """A receipt is provenance, not truth. It never answers."""
-        if not receipt.verify():
-            return ("abstain", "disputed", "receipt hash does not verify; re-search")
+        if not receipt.verify(self._hmac_key):
+            return ("abstain", "disputed",
+                    "receipt does not verify under key; re-search")
         return ("abstain", "disputed",
                 "receipt records a past search; truth is not stored -- re-search")
 
@@ -178,17 +288,22 @@ def self_test():
     def searcher(q):
         calls.append(q)
         return world.get("sky", [])
-    mind = NoHardDrive(searcher)
+    mind = NoHardDrive(searcher, hmac_key="self-test-key")
     r = mind.decide("The sky is blue", searched_at="2026-12-18T22:53:00Z")
     assert r.decision == "decide" and r.drawer == "working-but-certified", r
-    assert r.verify() and len(calls) == 1
-    print("decide on 2 families, capped certified PASS", r.families)
+    assert r.verify("self-test-key") and len(calls) == 1
+    assert not r.verify() and not r.verify("wrong-key")
+    print("decide on 2 families, capped certified, HMAC verifies PASS",
+          r.families)
     world["sky"] = [Source("a", "weather", "The sky is not blue today")]
     r2 = mind.decide("The sky is blue", searched_at="2026-12-18T22:54:00Z")
     assert len(calls) == 2 and r2.decision == "abstain", r2
     print("re-search changed answer, contradiction abstains PASS")
     assert mind.answer_from_receipt(r)[0] == "abstain"
-    print("receipt alone never answers PASS")
+    forged = Receipt(r.claim_hash, r.query_hash, r.searched_at, "decide",
+                     "proven", r.reason, r.families, r.entries).sealed()
+    assert not forged.verify("self-test-key")
+    print("receipt alone never answers; unkeyed forged seal refused PASS")
     print("no-hard-drive self-test ALL PASS")
 
 

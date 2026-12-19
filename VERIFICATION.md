@@ -208,3 +208,23 @@ captured searcher feeds lying quotes; family independence supplied,
 not proven; lexical support refused as truth. Withdrawal pre-stated:
 any decide without fresh search, receipt answering alone, abstain
 case deciding, or drawer above certified withdraws the joint.
+
+Qwen re-grade of 252e1ea6 (Dec 18, 2026 night) cuts, fixed same
+night: stale gate failed open (unparseable/future read fresh,
+naive/aware TypeError, .days made 30d gate 31d) -- now fail-closed,
+timezone-aware required, future refused, exact seconds; role-reversal
+was not a veto beside asserting families -- now VETO_KINDS abstains
+regardless; hedge-only decided at 0.8075 -- hedge no longer decides,
+only asserted/double-negation; receipt seal was unkeyed plain SHA-256,
+forged proven verified -- now HMAC with key held outside receipt
+(hmac_key=/NO_HARD_DRIVE_HMAC_KEY), unkeyed/wrong-key verify fails
+closed, authenticity refused without key; identical quote under two
+family labels decided -- normalised-quote/source-id/case-variant-family
+dedup, one witness; _min_families=1 assignment decided on one family
+-- thresholds validated at construction (min_families>=2,
+0.8<=min_support<=0.95) and instance frozen. Tests:
+python/test_no_hard_drive.py ALL PASS (52 checks). Boundaries stand:
+injected/captured searcher, coordinated paraphrase of one origin not
+caught by dedup, key holder can mint receipts, in-process
+introspection reaches private state (process split not claimed),
+lexical support refused as truth.
