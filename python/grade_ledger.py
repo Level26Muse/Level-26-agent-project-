@@ -44,9 +44,56 @@ ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
  "according","suggests","suggested","speculates","rumoured","rumored"}
 HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically","would"}
 STOP={"the","a","an","is","are","was","were","be","been","being","of","to","in",
- "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from"}
+ "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from","during"}
 CLAUSE_WORDS={"but","however","yet","although","though","whereas","while"}
 NEG=STRONG_NEG
+# Semantic slice (Dec 18, 2026): lexical-semantic paraphrase support.
+# Canonicalisation = irregular forms + light stemming + a small curated
+# synonym table. A quote whose canonical content tokens cover the claim's
+# earns a paraphrase base (0.85, below exact containment 0.95); antonym
+# contradiction and numeric mismatch cap support regardless of overlap.
+# This is still lexical, not understanding: finite tables, no word-sense
+# disambiguation, no entailment. Support remains refused as a truth
+# measure; the slice only stops genuine paraphrases scoring near zero
+# and contradictions scoring as partial support.
+IRREGULAR={"froze":"freeze","frozen":"freeze","slept":"sleep","bought":"buy",
+ "children":"child","men":"man","women":"woman","feet":"foot","teeth":"tooth",
+ "mice":"mouse","geese":"goose","went":"go","gone":"go","better":"good",
+ "took":"take","gave":"give","made":"make","saw":"see","ran":"run"}
+SYN_GROUPS=[{"cat","feline"},{"dog","canine"},{"sleep","nap","slumber","asleep"},
+ {"day","daytime"},{"night","nighttime"},{"child","kid"},{"buy","purchase"},
+ {"large","huge","big"},{"small","tiny"},{"car","automobile"},
+ {"quick","rapid","fast"},{"jump","leap"},{"collect","gather"},
+ {"begin","start","commence"},{"end","finish","conclude"},
+ {"close","shut"},{"open","opened"},{"happy","glad"},{"sad","unhappy"},
+ {"show","demonstrate"},{"ask","inquire"},{"answer","reply","respond"},
+ {"house","home"},{"road","street"},{"ill","sick"},{"tired","exhausted"}]
+def _stem(t):
+    if t in IRREGULAR: t=IRREGULAR[t]
+    if len(t)>4 and t.endswith("ies"): t=t[:-3]+"y"
+    elif len(t)>5 and t.endswith("ing"):
+        t=t[:-3]
+        if len(t)>2 and t[-1]==t[-2]: t=t[:-1]
+    elif len(t)>4 and t.endswith("ed"):
+        t=t[:-2]
+        if len(t)>2 and t[-1]==t[-2]: t=t[:-1]
+    elif len(t)>3 and t.endswith("es"): t=t[:-2]
+    elif len(t)>3 and t.endswith("s") and not t.endswith("ss"): t=t[:-1]
+    if len(t)>4 and t.endswith("e"): t=t[:-1]
+    return t
+_SYN={}
+for _g in SYN_GROUPS:
+    _canon=_stem(sorted(_g)[0])
+    for _w in _g: _SYN[_stem(_w)]=_canon
+def canon(t):
+    s=_stem(t); return _SYN.get(s,s)
+ANTONYMS=[("hot","cold"),("warm","cool"),("large","small"),("fast","slow"),
+ ("up","down"),("alive","dead"),("increase","decrease"),("rise","fall"),
+ ("before","after"),("more","less"),("first","last"),("day","night"),
+ ("awake","sleep"),("open","shut"),("happy","sad"),("true","false"),
+ ("always","never"),("all","none"),("win","lose"),("love","hate")]
+_ANT={canon(a):canon(b) for a,b in ANTONYMS}
+_ANT.update({canon(b):canon(a) for a,b in ANTONYMS})
 def norm(s): return " ".join(re.findall(r"[a-z0-9']+",s.lower()))
 def token_list(s): return norm(s).split()
 def tokens(s): return set(token_list(s))
@@ -65,11 +112,31 @@ def relatedness(a,b):
     A,B=tokens(a),tokens(b)
     return round(len(A&B)/len(A|B),4) if A|B else 0.0
 def _span(claim_t,quote_t):
-    n=len(claim_t)
-    for i in range(len(quote_t)-n+1):
-        if quote_t[i:i+n]==claim_t: return i,i+n-1
-    pos=[i for i,t in enumerate(quote_t) if t in set(claim_t)]
+    # canonical comparison: a negated/attributed paraphrase must still
+    # locate its span, or the guards above it never fire
+    ct=[canon(t) for t in claim_t]; qt=[canon(t) for t in quote_t]
+    n=len(ct)
+    for i in range(len(qt)-n+1):
+        if qt[i:i+n]==ct: return i,i+n-1
+    pos=[i for i,t in enumerate(qt) if t in set(ct)]
     return (min(pos),max(pos)) if pos else None
+def semantic_coverage(claim,quote):
+    ct={canon(t) for t in token_list(claim) if t not in STOP}
+    if not ct: return 0.0
+    qt={canon(t) for t in token_list(quote)}
+    return len(ct&qt)/len(ct)
+def semantic_guard(claim,quote):
+    """(kind, cap): contradiction caps support however much overlaps."""
+    ct={canon(t) for t in token_list(claim) if t not in STOP}
+    qt={canon(t) for t in token_list(quote)}
+    claim_nums={t for t in token_list(claim) if t.isdigit()}
+    quote_nums={t for t in token_list(quote) if t.isdigit()}
+    if claim_nums and quote_nums and not claim_nums<=quote_nums:
+        return ("numeric-mismatch",0.25)
+    for t in ct:
+        if t not in qt and _ANT.get(t) in qt:
+            return ("antonym-contradiction",0.0)
+    return ("semantic-ok",1.0)
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
@@ -116,7 +183,8 @@ def assertion_guard(claim,quote):
     if "?" in quote:
         # question sentence containing claim tokens is not an assertion
         for sent in re.split(r"(?<=[.!])\s+",quote):
-            if "?" in sent and set(token_list(sent))&set(ct): return ("question",0.0)
+            if "?" in sent and {canon(t) for t in token_list(sent)}&{canon(t) for t in ct}:
+                return ("question",0.0)
     if set(before)&ATTRIBUTION and not (set(before)&{"confirmed","proved","proven","verified"}):
         return ("attribution",0.30)
     if set(before)&HYPOTHETICAL and not (set(ct)&HYPOTHETICAL):
@@ -128,8 +196,7 @@ def content_floor(claim,quote):
     """(kind, cap): a proposition needs >=2 content tokens, mostly present."""
     ct=[t for t in token_list(claim) if t not in STOP]
     if len(ct)<2: return ("thin-claim",0.35)
-    present=sum(1 for t in set(ct) if t in tokens(quote))
-    coverage=present/len(set(ct))
+    coverage=semantic_coverage(claim,quote)
     if coverage<0.6: return ("content-missing",0.25)
     if coverage<1.0: return ("content-partial",round(0.6*coverage,4))
     return ("content-ok",1.0)
@@ -139,9 +206,13 @@ def support_score(claim,quote):
     if norm(claim) and norm(claim) in norm(quote): base=0.95
     elif subseq: base=0.90  # claim in order, intervening words (e.g. double neg)
     else: base=min(0.85, relatedness(claim,quote))  # never 1.0
+    if semantic_coverage(claim,quote)>=1.0 and \
+       len([t for t in ct if t not in STOP])>=2:
+        base=max(base,0.85)  # full canonical paraphrase, below exact 0.95
     kind,factor=negation_assessment(claim,quote)
     score=base*factor
-    for _k,cap in (assertion_guard(claim,quote),content_floor(claim,quote)):
+    for _k,cap in (assertion_guard(claim,quote),content_floor(claim,quote),
+                   semantic_guard(claim,quote)):
         score=min(score,cap)
     return round(score,4)
 

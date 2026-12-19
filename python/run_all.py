@@ -34,6 +34,8 @@ ENTRIES = [
      "ALL PASS; negation + Qwen six assertion-guard probes", {}),
     ("test_grade_ledger_guard.py", ["test_grade_ledger_guard.py"], 0,
      "60 varied cases; support-0 drawer exclusion", {}),
+    ("test_grade_ledger_semantic.py", ["test_grade_ledger_semantic.py"], 0,
+     "12 paraphrases mean 0.85 (baseline 0.555); antonym/numeric caps", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,
      "self-test assertions pass", {}),
     ("grok/feeding_system_v11.py", ["grok/feeding_system_v11.py"], 1,

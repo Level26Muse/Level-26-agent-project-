@@ -116,3 +116,16 @@ over. `docs/outside-reviews-2026-12-18.md` updated through commit
 outside hand has re-graded the fixes yet. A smoke test pins the
 public preregistration hash cited in the canary README to the
 shipped file, so the note cannot silently go stale.
+
+Dec 18, 2026 late — semantic-support slice.
+`grade_ledger.py` canonicalises tokens (irregular forms, light
+stemming, small curated synonym table) before span/content checks, so
+genuine paraphrases earn a 0.85 base (below exact containment 0.95)
+and negated/attributed/question paraphrases still hit the assertion
+guard. Antonym contradiction caps support at 0 and numeric mismatch
+at 0.25, however much else overlaps. Measured on the suite's 12
+paraphrase pairs: mean 0.555 -> 0.850, min 0.111 -> 0.850, with a
+pre-stated withdrawal rule in `python/test_grade_ledger_semantic.py`.
+Boundary: still lexical, not understanding — finite tables, no
+word-sense disambiguation, no entailment; support score remains
+refused as a truth measure.
