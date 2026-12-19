@@ -15,16 +15,29 @@ def uid(prefix):
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
 class AuthorizationError(PermissionError):
     pass
 
 class Community:
-    def __init__(self, db_path="community.db", keeper_token=None, worker_tokens=None):
+    def __init__(self, db_path="community.db", keeper_token=None,
+                 worker_tokens=None, execution_token=None):
         keeper_token = keeper_token or os.environ.get("COMMUNITY_KEEPER_TOKEN")
         if not keeper_token:
             raise ValueError("Provide keeper_token or COMMUNITY_KEEPER_TOKEN")
+        execution_token = (execution_token or
+                           os.environ.get("COMMUNITY_EXECUTION_TOKEN"))
         self.keeper_hash = digest(keeper_token)
         self.worker_hashes = {digest(t) for t in (worker_tokens or [])}
+        # Separate capability: only the execution service may mint events.
+        # Without it, issuance is disabled and no receipt can verify.
+        self.execution_hash = digest(execution_token) if execution_token else None
+        self._execution_key = (hashlib.sha256(
+            ("execution-event:" + execution_token).encode()).digest()
+            if execution_token else None)
         self.db = sqlite3.connect(db_path)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
@@ -38,6 +51,11 @@ class Community:
         CREATE TABLE IF NOT EXISTS investigations(
           id TEXT PRIMARY KEY, claim_id TEXT NOT NULL, question TEXT NOT NULL,
           events TEXT NOT NULL, result TEXT NOT NULL, created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS execution_events(
+          id TEXT PRIMARY KEY, claim_id TEXT NOT NULL, kind TEXT NOT NULL,
+          detail TEXT NOT NULL, created TEXT NOT NULL,
+          content_hash TEXT NOT NULL, signature TEXT NOT NULL,
+          investigation_id TEXT UNIQUE);
         """)
         self.db.commit()
 
@@ -49,6 +67,8 @@ class Community:
             return "keeper"
         if any(hmac.compare_digest(value, x) for x in self.worker_hashes):
             return "worker"
+        if self.execution_hash and hmac.compare_digest(value, self.execution_hash):
+            return "execution"
         return None
 
     def _authorize(self, token, roles):
@@ -94,22 +114,112 @@ class Community:
             raise KeyError(f"Unknown claim: {claim_id}")
         self.db.commit()
 
+    def _event_payload(self, row):
+        return {
+            "event_id": row["id"],
+            "claim_id": row["claim_id"],
+            "kind": row["kind"],
+            "detail": json.loads(row["detail"]),
+            "created": row["created"],
+            "content_hash": row["content_hash"],
+            "signature": row["signature"],
+        }
+
+    def _sign_event(self, unsigned):
+        return hmac.new(self._execution_key, canonical(unsigned).encode(),
+                        hashlib.sha256).hexdigest()
+
+    def record_execution_event(self, claim_id, kind, detail, actor_token):
+        """Mint an authentic execution event.
+
+        Only the separate execution capability may call this. The returned
+        payload is claim-bound, content-hashed and HMAC-signed; a receipt
+        later accepts that exact payload once. This proves issuance by the
+        execution capability, not that an external act truly happened.
+        """
+        self._authorize(actor_token, {"execution"})
+        if not isinstance(kind, str) or not kind.strip():
+            raise ValueError("Execution event kind is required")
+        try:
+            detail_json = canonical(detail)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Execution event detail must be JSON data") from exc
+        if self.db.execute("SELECT 1 FROM claims WHERE id=?",
+                           (claim_id,)).fetchone() is None:
+            raise KeyError(f"Unknown claim: {claim_id}")
+        unsigned = {
+            "event_id": uid("event"),
+            "claim_id": claim_id,
+            "kind": kind,
+            "detail": json.loads(detail_json),
+            "created": now(),
+        }
+        unsigned["content_hash"] = hashlib.sha256(
+            canonical(unsigned).encode()).hexdigest()
+        event = dict(unsigned, signature=self._sign_event(unsigned))
+        self.db.execute(
+            "INSERT INTO execution_events VALUES(?,?,?,?,?,?,?,NULL)",
+            (event["event_id"], claim_id, kind, detail_json,
+             event["created"], event["content_hash"], event["signature"]))
+        self.db.commit()
+        return event
+
     def record_investigation(self, claim_id, question, events, result, actor_token):
         self._authorize(actor_token, {"keeper"})
         if not events:
             raise ValueError("No execution events: investigation unverified")
-        ids = []
+        if self.db.execute("SELECT 1 FROM claims WHERE id=?",
+                           (claim_id,)).fetchone() is None:
+            raise KeyError(f"Unknown claim: {claim_id}")
+        supplied_ids = [event.get("event_id") if isinstance(event, dict)
+                        else None for event in events]
+        if len(supplied_ids) != len(set(supplied_ids)):
+            raise ValueError("Duplicate execution event IDs")
+        ids, canonical_events = [], []
         for event in events:
             if not isinstance(event, dict) or not event.get("event_id"):
                 raise ValueError("Each event needs an event_id")
-            ids.append(event["event_id"])
-        if len(ids) != len(set(ids)):
-            raise ValueError("Duplicate execution event IDs")
-        if self.db.execute("SELECT 1 FROM claims WHERE id=?", (claim_id,)).fetchone() is None:
-            raise KeyError(f"Unknown claim: {claim_id}")
+            event_id = event["event_id"]
+            ids.append(event_id)
+            row = self.db.execute(
+                "SELECT * FROM execution_events WHERE id=?",
+                (event_id,)).fetchone()
+            if row is None:
+                raise ValueError(f"Invented execution event: {event_id}")
+            if row["claim_id"] != claim_id:
+                raise ValueError(
+                    f"Cross-claim execution event: {event_id}")
+            if row["investigation_id"] is not None:
+                raise ValueError(
+                    f"Execution event already bound: {event_id}")
+            registered = self._event_payload(row)
+            unsigned = {k: registered[k] for k in
+                        ("event_id", "claim_id", "kind", "detail",
+                         "created", "content_hash")}
+            if (not self._execution_key or
+                    not hmac.compare_digest(
+                        registered["signature"], self._sign_event(unsigned))):
+                raise ValueError(
+                    f"Unauthentic execution event: {event_id}")
+            if event != registered:
+                raise ValueError(f"Altered execution event: {event_id}")
+            canonical_events.append(registered)
         inv = uid("inv")
-        self.db.execute("INSERT INTO investigations VALUES(?,?,?,?,?,?)",
-                        (inv, claim_id, question, json.dumps(events), result, now()))
+        try:
+            self.db.execute("INSERT INTO investigations VALUES(?,?,?,?,?,?)",
+                            (inv, claim_id, question,
+                             canonical(canonical_events), result, now()))
+            for event_id in ids:
+                cur = self.db.execute(
+                    "UPDATE execution_events SET investigation_id=? "
+                    "WHERE id=? AND investigation_id IS NULL",
+                    (inv, event_id))
+                if cur.rowcount != 1:
+                    raise ValueError(
+                        f"Execution event already bound: {event_id}")
+        except Exception:
+            self.db.rollback()
+            raise
         self.db.commit()
         return inv
 
@@ -156,7 +266,8 @@ class Community:
 if __name__ == "__main__":
     keeper = os.environ["COMMUNITY_KEEPER_TOKEN"]
     worker = os.environ["COMMUNITY_WORKER_TOKEN"]
-    app = Community("community.db", keeper, [worker])
+    execution = os.environ["COMMUNITY_EXECUTION_TOKEN"]
+    app = Community("community.db", keeper, [worker], execution)
     claim = app.create_claim("Example proposition", worker)
     e1 = app.record_evidence(claim, "researcher", "Original", worker,
                              source_id="source-A")
@@ -164,6 +275,11 @@ if __name__ == "__main__":
                              parent_ids=[e1])
     e3 = app.record_evidence(claim, "worker-C", "Paraphrase again", worker,
                              parent_ids=[e2])
+    event = app.record_execution_event(
+        claim, "search", {"query": "example proposition"}, execution)
+    inv = app.record_investigation(
+        claim, "Was it searched?", [event], "unresolved", keeper)
     print("Claim:", claim, app.claim(claim)["drawer"])
     print("Families:", app.evidence_families([e1, e2, e3]))
+    print("Investigation:", inv, "bound event:", event["event_id"])
     app.close()

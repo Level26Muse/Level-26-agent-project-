@@ -6,7 +6,8 @@ class V02Tests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.app = Community(str(Path(self.tmp.name)/"test.db"),
-                             "keeper-secret", ["worker-secret"])
+                             "keeper-secret", ["worker-secret"],
+                             "execution-secret")
         self.claim = self.app.create_claim("Test proposition", "worker-secret")
 
     def tearDown(self):
@@ -48,17 +49,76 @@ class V02Tests(unittest.TestCase):
             self.app.record_investigation(self.claim, "Question", [], "unresolved",
                                           "keeper-secret")
 
-    def test_7_receipt_requires_keeper_and_event_ids(self):
-        events = [{"event_id":"event-1","kind":"search"}]
+    def test_7_receipt_requires_keeper_and_authentic_event(self):
+        event = self.app.record_execution_event(
+            self.claim, "search", {"query": "Q"}, "execution-secret")
         with self.assertRaises(AuthorizationError):
-            self.app.record_investigation(self.claim, "Q", events, "unresolved",
-                                          "worker-secret")
+            self.app.record_investigation(self.claim, "Q", [event],
+                                          "unresolved", "worker-secret")
         with self.assertRaises(ValueError):
             self.app.record_investigation(self.claim, "Q", [{"kind":"search"}],
                                           "unresolved", "keeper-secret")
-        inv = self.app.record_investigation(self.claim, "Q", events, "unresolved",
-                                            "keeper-secret")
+        inv = self.app.record_investigation(self.claim, "Q", [event],
+                                            "unresolved", "keeper-secret")
         self.assertTrue(inv.startswith("inv-"))
+
+    def test_9_only_execution_capability_mints_events(self):
+        for token in ("keeper-secret", "worker-secret", "bad-token"):
+            with self.assertRaises(AuthorizationError):
+                self.app.record_execution_event(
+                    self.claim, "search", {"query": "Q"}, token)
+
+    def test_10_invented_event_rejected(self):
+        forged = {"event_id": "event-invented", "claim_id": self.claim,
+                  "kind": "search", "detail": {"query": "Q"},
+                  "created": "2026-12-18T00:00:00+00:00",
+                  "content_hash": "0" * 64, "signature": "0" * 64}
+        with self.assertRaisesRegex(ValueError, "Invented"):
+            self.app.record_investigation(self.claim, "Q", [forged],
+                                          "unresolved", "keeper-secret")
+
+    def test_11_cross_claim_event_rejected(self):
+        other = self.app.create_claim("Other", "worker-secret")
+        event = self.app.record_execution_event(
+            other, "search", {"query": "Q"}, "execution-secret")
+        with self.assertRaisesRegex(ValueError, "Cross-claim"):
+            self.app.record_investigation(self.claim, "Q", [event],
+                                          "unresolved", "keeper-secret")
+
+    def test_12_altered_event_rejected(self):
+        event = self.app.record_execution_event(
+            self.claim, "search", {"query": "Q"}, "execution-secret")
+        for field, value in (("kind", "fetch"),
+                             ("detail", {"query": "changed"}),
+                             ("created", "2026-12-18T00:00:00+00:00"),
+                             ("content_hash", "0" * 64),
+                             ("signature", "0" * 64)):
+            altered = dict(event, **{field: value})
+            with self.assertRaisesRegex(ValueError, "Altered"):
+                self.app.record_investigation(
+                    self.claim, "Q", [altered], "unresolved",
+                    "keeper-secret")
+
+    def test_13_event_cannot_be_replayed_across_investigations(self):
+        event = self.app.record_execution_event(
+            self.claim, "search", {"query": "Q"}, "execution-secret")
+        self.app.record_investigation(self.claim, "Q", [event],
+                                      "unresolved", "keeper-secret")
+        with self.assertRaisesRegex(ValueError, "already bound"):
+            self.app.record_investigation(self.claim, "Q again", [event],
+                                          "unresolved", "keeper-secret")
+
+    def test_14_registry_tamper_breaks_signature(self):
+        event = self.app.record_execution_event(
+            self.claim, "search", {"query": "Q"}, "execution-secret")
+        self.app.db.execute(
+            "UPDATE execution_events SET detail=? WHERE id=?",
+            ('{"query":"tampered"}', event["event_id"]))
+        self.app.db.commit()
+        tampered = dict(event, detail={"query": "tampered"})
+        with self.assertRaisesRegex(ValueError, "Unauthentic"):
+            self.app.record_investigation(self.claim, "Q", [tampered],
+                                          "unresolved", "keeper-secret")
 
     def test_8_invalid_or_cross_claim_parent_rejected(self):
         other = self.app.create_claim("Other", "worker-secret")
