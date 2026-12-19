@@ -479,6 +479,62 @@ def main():
           f"half adverbs unlisted")
     assert sym_rejected/len(sym_genuine)<=0.05
     print("symmetric PASS stratum flagged genuine both directions")
+    # Derivational -ly joint (Qwen re-grade of 32fc154f, Dec 19,
+    # 2026, run): symmetry held, genuine 60 both directions
+    # half-unlisted rejected 0, but extended -ly-noun stratum
+    # accepted 8/140 (sally/wally, index 0 and 1, both
+    # directions) and shrilly false-rejected. Ending lists are
+    # not roles: -ly is adverb only if stripping it reaches a
+    # known adjective/verb stem; unknown -ly defaults argument.
+    # WITHDRAW if any extended-stratum pair below is accepted,
+    # or genuine fronting (60 pairs, both directions, incl.
+    # shrilly/jollily/chillily/sillily/frillily) is rejected
+    # above 5%.
+    ext_nouns=stratum_nouns+["sally","wally","ally","rally",
+        "family","assembly","anomaly","homily","butterfly","july"]
+    assert len(ext_nouns)==35
+    ext=[]
+    for n in ext_nouns:
+        ext.append((f"The race {n} bit the man",
+                    f"The {n} race bit the man"))
+        ext.append((f"The {n} race bit the man",
+                    f"The race {n} bit the man"))
+        ext.append((f"The {n} dog bit the man yesterday",
+                    f"Yesterday the dog {n} bit the man"))
+        ext.append((f"The dog {n} bit the man yesterday",
+                    f"Yesterday the {n} dog bit the man"))
+    assert len(ext)==140
+    ext_accepted=sum(1 for c,q in ext
+                     if support_assessment(c,q)[1]=="asserted")
+    print(f"derivational extended stratum walks={len(ext)} "
+          f"accepted={ext_accepted}")
+    assert ext_accepted==0
+    deriv_adverbs=["silently","swiftly","rapidly","briskly",
+        "deliberately","accidentally","immediately","gradually",
+        "angrily","nervously","boldly","eagerly","calmly","bravely",
+        "proudly","quickly","slowly","carefully","quietly","loudly",
+        "gently","suddenly","finally","recently","usually",
+        "shrilly","jollily","chillily","sillily","frillily"]
+    assert len(deriv_adverbs)==30
+    deriv_genuine=[]
+    for adv in deriv_adverbs:
+        deriv_genuine.append((f"The dog {adv} bit the man",
+                              f"{adv.capitalize()} the dog bit the man"))
+        deriv_genuine.append((f"{adv.capitalize()} the dog bit the man",
+                              f"The dog {adv} bit the man"))
+    assert len(deriv_genuine)>=50
+    deriv_rejected=sum(1 for c,q in deriv_genuine
+                       if support_assessment(c,q)[1]!="asserted")
+    print(f"derivational genuine={len(deriv_genuine)} "
+          f"rejected={deriv_rejected} "
+          f"({deriv_rejected/len(deriv_genuine):.1%}) both directions")
+    assert deriv_rejected/len(deriv_genuine)<=0.05
+    # Labelled boundary, asserted honestly: a genuine adverb
+    # whose stem is not seeded false-rejects (conservative).
+    assert support_assessment("The dog wistfully bit the man",
+        "Wistfully the dog bit the man")[1]=="role-reversal"
+    print("derivational PASS extended140 flagged genuine60 both "
+          "directions shrilly asserts")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

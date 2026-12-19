@@ -483,3 +483,34 @@ ending outside the list can still walk; a genuine adverb with
 noun-shaped ending outside the exceptions false-rejects;
 lexical word class, not understanding; support refused as
 truth; sealed canary withheld.
+
+Derivational -ly joint (Qwen re-grade of 32fc154f, Dec 19,
+2026, run): custody proven 5 files one session, guard/semantic/
+reader/self-test exit 0, symmetry held (20/20 reverse fronting
+assert), genuine 60 both directions half-unlisted rejected 0,
+76 labelled walks flagged; but walk arm FIRED on the extended
+stratum -- sally/wally accepted 8/140 at index 0 and 1, both
+directions, because -ally was not ending-blocked and neither
+noun was listed -- and shrilly, a genuine manner adverb,
+false-rejected as noun-shaped (labelled boundary). A list of
+endings is not a list of roles. Fix: -ly counts as adverb only
+on positive derivational evidence -- stripping -ly, with the
+regular spelling restorations (angri->angry, shril->shrill,
+gent->gentle, possi->possible), must reach a stem the code
+already knows as an adjective/verb seed (silent->silently,
+swift->swiftly, shrill->shrilly, silly->sillily). The noun
+list, ending blocklist and adverb exceptions are replaced by
+that one rule; unknown -ly defaults to argument, symmetrically,
+at any index/direction, so sally, wally, filly, belly, family,
+friendly and orderly never exempt. Focus particles
+only/even/just/also still never exempt. Two-sided withdrawal
+pre-stated in python/test_grade_ledger_guard.py: withdraw if
+any of the 140 extended-stratum pairs (35 -ly nouns, index 0
+and 1, both directions incl. fronted) is accepted, or genuine
+fronting (60 pairs, both directions, incl. shrilly, jollily,
+chillily, sillily, frillily) is rejected above 5%.
+Boundaries, labelled: a genuine adverb whose stem is not in
+the seed set false-rejects (wistfully, asserted in the suite);
+a noun/adjective homograph whose stem is seeded can walk;
+lexical word class, not understanding; support refused as
+truth; sealed canary withheld.
