@@ -31,14 +31,16 @@ CONTROLS=[  # (name, claim, quote, ceiling)
  ("negated-paraphrase","Cats sleep during the day",
   "Felines do not nap in the daytime",0.0),
  ("attributed-paraphrase","Cats sleep during the day",
-  "She claims felines nap in the daytime",0.30),
+  "She claims felines nap in the daytime",0.20),
  ("question-paraphrase","Cats sleep during the day",
   "Do felines nap in the daytime?",0.0),
  ("entity-swap","Paris is in France","London is in France",0.25),
  ("unrelated","Cats sleep during the day",
   "Bananas cure all known diseases overnight",0.25),
  ("hypothetical-paraphrase","Cats sleep during the day",
-  "If felines nap in the daytime, we will celebrate",0.30),
+  "If felines nap in the daytime, we will celebrate",0.20),
+ ("role-reversal","The dog bit the man","The man bit the dog",0.25),
+ ("role-reversal-2","The cat chased the dog","The dog chased the cat",0.25),
 ]
 def main():
     scores=[]

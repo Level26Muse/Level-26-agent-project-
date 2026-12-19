@@ -129,3 +129,27 @@ pre-stated withdrawal rule in `python/test_grade_ledger_semantic.py`.
 Boundary: still lexical, not understanding — finite tables, no
 word-sense disambiguation, no entailment; support score remains
 refused as a truth measure.
+
+Dec 18, 2026 late — guard-kind gate (Qwen re-grade of 2e5abecb).
+Qwen fetched/hashed/ran the artefact: transport and support-0 fix
+proven; guard disputed (reported/truncated above her original
+ceilings); corroboration refused as migrated — attribution rows at
+0.30 still counted because only support>0 was checked and the guard
+kind was never stored; semantic first lie found: role reversal
+("dog bit man" / "man bit dog") scored 0.85. This change stores
+guard_kind on every ledger row (most restrictive guard wins) and
+gates corroboration on it regardless of score: attribution,
+hypothetical, truncated, question, content-missing/partial,
+thin-claim, numeric-mismatch, negation kinds, antonym and
+role-reversal never corroborate; only asserted/hedge/double-negation
+rows count, and only when their entry hash verifies, so a direct-SQL
+forged row cannot mint corroboration. Attribution/hypothetical/
+truncated caps lowered 0.30 -> 0.20 (reported and truncated now
+0.20). Role reversal caps at 0.25. Withdrawal rule is now two-sided
+in the guard suite: false rejection of genuine supports >5% OR any
+false acceptance of labelled non-assertions withdraws the guard.
+Measured: 60 varied cases, false rejection 0.0%, false acceptance
+0/50; paraphrase mean still 0.850. Boundary unchanged: lexical, not
+understanding; support refused as a truth measure; receipts/saj/CI/
+canary were blocked-not-graded in Qwen's re-grade and remain owed
+an outside grade.

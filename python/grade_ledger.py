@@ -136,6 +136,18 @@ def semantic_guard(claim,quote):
     for t in ct:
         if t not in qt and _ANT.get(t) in qt:
             return ("antonym-contradiction",0.0)
+    # Role reversal (Qwen re-grade Dec 18, 2026): same canonical content
+    # multiset, endpoints swapped around a shared middle ("dog bit man"
+    # vs "man bit dog") is contradiction wearing paraphrase coverage.
+    # Passive ("approved by the committee") and fronting are exempt:
+    # they reorder without swapping subject/object endpoints.
+    cseq=[canon(t) for t in token_list(claim) if t not in STOP]
+    qseq=[canon(t) for t in token_list(quote) if t not in STOP]
+    if (len(cseq)>=3 and sorted(cseq)==sorted(qseq) and cseq!=qseq
+        and cseq[0]==qseq[-1] and cseq[-1]==qseq[0]
+        and set(cseq[1:-1])&set(qseq[1:-1])
+        and "by" not in token_list(quote)):
+        return ("role-reversal",0.25)
     return ("semantic-ok",1.0)
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
@@ -186,11 +198,11 @@ def assertion_guard(claim,quote):
             if "?" in sent and {canon(t) for t in token_list(sent)}&{canon(t) for t in ct}:
                 return ("question",0.0)
     if set(before)&ATTRIBUTION and not (set(before)&{"confirmed","proved","proven","verified"}):
-        return ("attribution",0.30)
+        return ("attribution",0.20)
     if set(before)&HYPOTHETICAL and not (set(ct)&HYPOTHETICAL):
-        return ("hypothetical",0.30)
+        return ("hypothetical",0.20)
     if "..." in quote or "\u2026" in quote or (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}):
-        return ("truncated",0.30)
+        return ("truncated",0.20)
     return ("asserted",1.0)
 def content_floor(claim,quote):
     """(kind, cap): a proposition needs >=2 content tokens, mostly present."""
@@ -200,6 +212,29 @@ def content_floor(claim,quote):
     if coverage<0.6: return ("content-missing",0.25)
     if coverage<1.0: return ("content-partial",round(0.6*coverage,4))
     return ("content-ok",1.0)
+# Guard-kind gate (Qwen re-grade Dec 18, 2026): the score alone migrated
+# the bypass -- attribution rows at 0.30 still corroborated because only
+# support>0 was checked and the guard kind was never stored. Now the
+# most restrictive guard kind is stored on the row, and corroboration
+# gates on it regardless of score.
+NON_CORROBORATING={"attribution","hypothetical","truncated","question",
+ "content-missing","content-partial","thin-claim","numeric-mismatch",
+ "semantic-negation","strong","weak","distant","antonym-contradiction",
+ "role-reversal","absent"}
+CORROBORATING={"asserted","hedge","double-negation"}
+def support_assessment(claim,quote):
+    """(score, guard_kind): most restrictive guard wins; ties favour
+    the non-corroborating kind so the stored kind never flatters."""
+    score=support_score(claim,quote)
+    cands=[]
+    k,f=negation_assessment(claim,quote); cands.append((f,k))
+    for k,cap in (assertion_guard(claim,quote),content_floor(claim,quote),
+                  semantic_guard(claim,quote)):
+        cands.append((cap,k))
+    cands=[c for c in cands if c[1] not in ("none","asserted","content-ok","semantic-ok")]
+    if not cands: return (score,"asserted")
+    cands.sort(key=lambda c:(c[0],c[1] in CORROBORATING))
+    return (score,cands[0][1])
 def support_score(claim,quote):
     ct,qt=token_list(claim),token_list(quote); it=iter(qt)
     subseq=all(any(t==q for q in it) for t in ct) if ct else False
@@ -223,14 +258,17 @@ class GradeLedger:
         seq INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, claim_id TEXT,
         claim_text TEXT, source_uri TEXT, source_hash TEXT,
         evidence_family TEXT, grader TEXT, rubric TEXT, verdict TEXT,
-        support REAL, relatedness REAL, relation TEXT,
+        support REAL, guard_kind TEXT, relatedness REAL, relation TEXT,
         prev_hash TEXT, entry_hash TEXT UNIQUE)""")
+        cols=[r[1] for r in self.db.execute("PRAGMA table_info(grade_ledger)")]
+        if "guard_kind" not in cols:  # legacy ledger: fail-closed NULLs
+            self.db.execute("ALTER TABLE grade_ledger ADD COLUMN guard_kind TEXT")
         self.db.execute("CREATE TRIGGER IF NOT EXISTS no_update BEFORE UPDATE ON grade_ledger BEGIN SELECT RAISE(ABORT,'append-only'); END")
         self.db.execute("CREATE TRIGGER IF NOT EXISTS no_delete BEFORE DELETE ON grade_ledger BEGIN SELECT RAISE(ABORT,'append-only'); END")
     def append(self,token,**e):
         if token!=self.writer_token: raise PermissionError("feeding system is sole writer")
         if e["verdict"] not in VERDICTS: raise ValueError(e["verdict"])
-        e["support"]=support_score(e["claim_text"],e.pop("quote"))
+        e["support"],e["guard_kind"]=support_assessment(e["claim_text"],e.pop("quote"))
         e["relatedness"]=relatedness(e["claim_text"],e.get("related_to",""))
         if e["support"]==0.0 and e["verdict"] in ("proven","working-but-certified"): e["verdict"]="disputed"
         dup=self.db.execute("SELECT 1 FROM grade_ledger WHERE claim_id=? AND source_hash=? AND grader=?",(e["claim_id"],e["source_hash"],e["grader"])).fetchone()
@@ -242,7 +280,18 @@ class GradeLedger:
         cols=list(e); self.db.execute(f"INSERT INTO grade_ledger({','.join(cols)}) VALUES({','.join('?'*len(cols))})",[e[c] for c in cols]); self.db.commit()
         return e
     def corroboration(self,claim_id):
-        return self.db.execute("SELECT COUNT(DISTINCT evidence_family) FROM grade_ledger WHERE claim_id=? AND verdict IN ('proven','working-but-certified') AND support>0",(claim_id,)).fetchone()[0]
+        # Gate on stored guard_kind regardless of score (attribution at
+        # 0.20 must not corroborate), and only count hash-verifying rows
+        # so a direct-SQL forged row cannot mint corroboration.
+        cols=[c[0] for c in self.db.execute("SELECT * FROM grade_ledger LIMIT 0").description]
+        fams=set()
+        for row in self.db.execute("SELECT * FROM grade_ledger WHERE claim_id=? AND verdict IN ('proven','working-but-certified') AND support>0",(claim_id,)):
+            d=dict(zip(cols,row))
+            if d.get("guard_kind") not in CORROBORATING: continue
+            h=d.pop("entry_hash"); d.pop("seq")
+            if hashlib.sha256(json.dumps(d,sort_keys=True).encode()).hexdigest()!=h: continue
+            fams.add(d["evidence_family"])
+        return len(fams)
     def reorder(self,claim_ids):  # Dot/birds: read-only salience reorder
         return sorted(claim_ids,key=lambda c:-self.corroboration(c))
     def verify_chain(self):
@@ -293,8 +342,9 @@ def self_test():
     print("negation probes PASS (no false zero on hedging)")
     # Qwen six breaks (claim "The sky is blue"): ceilings, not exact scores
     qwen=[("semantic-negator","It is false that the sky is blue",0.0),
-          ("attribution","He claims the sky is blue",0.30),
-          ("truncated","The sky is blue and...",0.30),
+          ("attribution","He claims the sky is blue",0.20),
+          ("reported","It was reported that the sky is blue",0.20),
+          ("truncated","The sky is blue and...",0.20),
           ("question","Is the sky blue?",0.0),
           ("other-clause","Rain is not falling, but the sky is blue",None)]
     for name,q,ceil in qwen:

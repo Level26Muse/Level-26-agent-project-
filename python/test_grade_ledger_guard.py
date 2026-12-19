@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Assertion-guard suite: Qwen six + 60 varied + support-0 drawer exclusion.
-Withdrawal rule (pre-stated): if genuine supports are falsely rejected
-(score<0.5) at >5%, or any non-assertion exceeds its ceiling, this guard
-fails and must be withdrawn/reworked, not tuned quietly."""
+"""Assertion-guard suite: Qwen six + 60 varied + guard-kind gate.
+Two-sided withdrawal rule (pre-stated, Qwen re-grade Dec 18, 2026 -- a
+one-sided false-rejection rule is gameable by accepting everything):
+WITHDRAW if EITHER arm fails: (acceptance) genuine supports falsely
+rejected (score<0.5 or non-corroborating guard_kind) at >5%, OR
+(rejection) non-assertions falsely accepted (score above ceiling, or
+corroborating in the ledger) at >0 of the labelled set. Both arms are
+measured on the same labelled cases below, every run."""
 import sqlite3, sys, tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-from grade_ledger import GradeLedger, support_score
+from grade_ledger import GradeLedger, support_score, support_assessment, CORROBORATING
 
 CLAIMS=[
  ("The sky is blue","The sky is not blue"),
@@ -21,28 +25,36 @@ CLAIMS=[
  ("The committee approved the budget","The committee did not approve the budget"),
 ]
 def main():
-    genuine=[]; cases=0
+    genuine=[]; cases=0; nonassert=[]; false_acc=0
     for claim,neg in CLAIMS:
         low=claim[0].lower()+claim[1:]
         checks=[("genuine",claim+" today.",0.9,None),
                 ("negated",neg,None,0.35),
                 ("semantic",f"It is false that {low}",None,0.0),
-                ("attribution",f"She claims {low}",None,0.30),
+                ("attribution",f"She claims {low}",None,0.20),
                 ("question",f"Is it true that {low}?",None,0.0),
-                ("hypothetical",f"If {low}, we will celebrate",None,0.30)]
+                ("hypothetical",f"If {low}, we will celebrate",None,0.20)]
         for name,quote,floor,ceil in checks:
             s=support_score(claim,quote); cases+=1
             print(f"{name:12} {s:.4f}  {claim}  <-  {quote}")
             if floor is not None:
                 genuine.append(s); assert s>=floor,(name,claim,s)
-            if ceil is not None: assert s<=ceil,(name,claim,s,ceil)
+                assert support_assessment(claim,quote)[1] in CORROBORATING,(name,claim)
+            if ceil is not None:
+                nonassert.append(s)
+                if s>ceil: false_acc+=1
+                assert s<=ceil,(name,claim,s,ceil)
     false_rej=sum(1 for s in genuine if s<0.5)/len(genuine)
-    print(f"varied cases={cases} genuine={len(genuine)} false_rejection={false_rej:.1%}")
-    assert false_rej<=0.05
+    print(f"varied cases={cases} genuine={len(genuine)} false_rejection={false_rej:.1%} "
+          f"nonassertions={len(nonassert)} false_acceptance={false_acc}/{len(nonassert)}")
+    assert false_rej<=0.05 and false_acc==0  # both arms, or withdraw
     # content floor / thin claim
     assert support_score("blue","The sky is blue")<=0.35
     assert support_score("The sky is blue","The sky is")<=0.25
-    assert support_score("The sky is blue","The sky is blue and...")<=0.30
+    assert support_score("The sky is blue","The sky is blue and...")<=0.20
+    # Qwen original-six ceilings (re-grade): reported + truncated
+    assert support_assessment("The sky is blue","It was reported that the sky is blue")==(0.2,"attribution")
+    assert support_assessment("The sky is blue","The sky is blue and...")==(0.2,"truncated")
     # support-0 drawer exclusion: both drawers, plus direct-SQL defence
     with tempfile.TemporaryDirectory() as td:
         L=GradeLedger(str(Path(td)/"g.db"),"tok")
@@ -60,5 +72,46 @@ def main():
                                 verdict="working-but-certified",quote="The sky is blue"))
         assert e["support"]>0 and L.corroboration("c1")==1
     print("support-0 exclusion PASS (both drawers + direct SQL)")
+    # guard-kind gate: every non-corroborating kind, regardless of score.
+    # Qwen's migrated bypass: attribution rows scored 0.30 and counted.
+    with tempfile.TemporaryDirectory() as td:
+        L=GradeLedger(str(Path(td)/"g.db"),"tok")
+        base=dict(ts="2026-12-18T00:00:00Z",claim_id="c1",claim_text="The sky is blue",
+                  source_uri="x://a",grader="g",rubric="v1",relation="supports",
+                  verdict="working-but-certified")
+        bad=[("attribution","He claims the sky is blue"),
+             ("attribution","It was reported that the sky is blue"),
+             ("hypothetical","If the sky is blue, we celebrate"),
+             ("truncated","The sky is blue and..."),
+             ("question","Is the sky blue?"),
+             ("content-missing","The sky"),
+             ("numeric-mismatch","The bridge opened in 2021")]
+        for i,(kind,quote) in enumerate(bad):
+            claim="The bridge opened in 2020" if kind=="numeric-mismatch" else "The sky is blue"
+            e=L.append("tok",**dict(base,claim_text=claim,source_hash=f"b{i}",
+                                    evidence_family=f"bad{i}",quote=quote))
+            assert e["guard_kind"]==kind,(kind,e)
+            print(f"gate {kind:18} score={e['support']} corroboration={L.corroboration('c1')}")
+        assert L.corroboration("c1")==0  # none counted, any score
+        # thin claim + role reversal kinds stored and gated
+        e=L.append("tok",**dict(base,claim_id="c2",claim_text="blue",source_hash="t1",
+                                evidence_family="thin",quote="The sky is blue"))
+        assert e["guard_kind"]=="thin-claim" and L.corroboration("c2")==0,e
+        e=L.append("tok",**dict(base,claim_id="c3",claim_text="The dog bit the man",
+                                source_hash="r1",evidence_family="role",
+                                quote="The man bit the dog"))
+        assert e["guard_kind"]=="role-reversal" and e["support"]<=0.25,e
+        assert L.corroboration("c3")==0
+        # forged direct-SQL row claiming asserted/high support: hash fails
+        L.db.execute("INSERT INTO grade_ledger(claim_id,evidence_family,verdict,support,guard_kind,entry_hash) VALUES('c1','forged','proven',0.95,'asserted','deadbeef')")
+        L.db.commit(); assert L.corroboration("c1")==0
+        # genuine asserted rows still corroborate, per family
+        for i,fam in enumerate(["f1","f2"]):
+            e=L.append("tok",**dict(base,source_hash=f"g{i}",evidence_family=fam,
+                                    quote="The sky is blue on clear days"))
+            assert e["guard_kind"]=="asserted",e
+        assert L.corroboration("c1")==2
+        assert not L.verify_chain()  # forged insertion breaks chain: detected
+    print("guard-kind gate PASS (all excluded kinds + forged + genuine)")
     print("ALL PASS")
 if __name__=="__main__": main()
