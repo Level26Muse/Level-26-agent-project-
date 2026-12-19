@@ -331,6 +331,45 @@ def main():
     print(f"homograph PASS walks={len(homograph_walks)}/"
           f"{len(homograph_walks)} flagged")
     print("medial-fronting PASS genuine arm within 5%, walks still flagged")
+    # Shape, not word identity (Qwen re-grade of 94c8c004, Dec 19,
+    # 2026, run): whitelist failed both directions -- inside/
+    # outside/upstairs walks asserted, unlisted-adverb medial
+    # fronting rejected 15/15. Fix: same-side-of-pivot head
+    # exemption, no adjunct exclusion in crossing, no lexicon.
+    # WITHDRAW if any walk below asserts, or genuine supports are
+    # rejected above 5% on the >=50-pair set below, half of whose
+    # adverbs sit outside the old lexicon.
+    unlisted=["silently","swiftly","rapidly","briskly","deliberately",
+              "accidentally","immediately","gradually","angrily",
+              "nervously","boldly","eagerly","calmly","bravely","proudly"]
+    for adv in unlisted:
+        assert support_assessment(f"The cat {adv} chased the mouse",
+            f"{adv.capitalize()} the cat chased the mouse")==(0.85,"asserted"),adv
+    shape_walks=[(f"The dog bit the {w} yesterday",
+                  f"Yesterday the {w} bit the dog")
+                 for w in ("inside","outside","upstairs","downstairs")]
+    for claim,quote in shape_walks:
+        sc,kind=support_assessment(claim,quote)
+        print(f"shape-walk {sc:.2f} {kind}  {claim} <- {quote}")
+        assert kind=="role-reversal",(claim,quote,sc,kind)
+    listed=["quickly","slowly","carefully","quietly","loudly","gently",
+            "suddenly","finally","recently","usually","often","already",
+            "soon","again","today"]
+    shape_genuine=[]
+    for i,adv in enumerate(unlisted+listed):
+        a,act,part,pat=triples[i%len(triples)]
+        shape_genuine.append((f"The {a} {adv} {act} the {pat}",
+                              f"{adv.capitalize()} the {a} {act} the {pat}"))
+        shape_genuine.append((f"The {a} {act} the {pat} yesterday",
+                              f"Yesterday the {a} {act} the {pat}"))
+    assert len(shape_genuine)>=50
+    shape_rejected=sum(1 for c,q in shape_genuine
+                       if support_assessment(c,q)[1]!="asserted")
+    print(f"shape genuine={len(shape_genuine)} rejected={shape_rejected} "
+          f"({shape_rejected/len(shape_genuine):.1%}) half adverbs unlisted")
+    assert shape_rejected/len(shape_genuine)<=0.05
+    print(f"shape PASS unlisted={len(unlisted)}/{len(unlisted)} asserted "
+          f"walks={len(shape_walks)}/{len(shape_walks)} flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

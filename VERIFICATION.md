@@ -388,3 +388,25 @@ lexical, support refused as truth; pruned homographs fronting
 medially as genuine adjuncts may false-reject (conservative).
 Qwen sandbox was down for suite fetch this round (blocked, not
 failed); suites stand on house + CI + box runs.
+
+Qwen re-grade of 94c8c004 (Dec 19, 2026, fetch, sandbox back):
+manifest and grade_ledger.py byte custody proven, self_test ALL
+PASS, homograph/-ly/medial/genuine probes held; six suites not
+fetched that round (blocked, not failed). Whitelist refused as a
+class, both arms fired: inside/outside/upstairs fronted reversals
+asserted (still in lexicon, still nouns), and unlisted-adverb
+medial fronting rejected 15/15. Fix by shape, not word identity:
+adjacent-head exemption only when both swapped tokens lie on the
+same side of the claim pivot; adjunct exclusion removed from the
+pivot-crossing pass; no adjunct lexicon consulted anywhere.
+Trailing-token fronting crosses on the tail token only and stays
+asserted; a pure reversal with that token is caught by
+transposition. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any labelled walk
+(including inside/outside/upstairs/downstairs) is accepted as
+asserted, or genuine supports are rejected above 5% on the
+60-pair set, half of whose adverbs sit outside the old lexicon.
+Boundaries stand: symmetric abstain, crafted claim passive in
+same unit lexical, support refused as truth; a head swap of two
+pre-pivot arguments is lexically indistinguishable from adjunct
+fronting and is exempt, labelled.
