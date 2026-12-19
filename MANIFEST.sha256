@@ -45,8 +45,9 @@ fb902645fd013f1021df19f0f4b19557cbbae4e5d3e9bd5074ba4a072116b985  ./python/keepe
 2600e63f96e47d46a1fe6d73bfd01c40bc75d40bcfe2356b3222f88cea3f20c6  ./python/keeper/test_source_ledger.py
 5139ddc82357e2ed3a8283980d568675435ea4fc002696f45cdc176bca34f5b5  ./python/keeper/verify_gate.py
 26e09e31ff6729371040c46f78538eeae8d764e69cc0999bc0ccd489e1ae8859  ./python/qwen/hive.py
-1a61b7039676cd06ca355e7e0f1db210975bd232196125b4557350fb17d45b1f  ./python/qwen/saj.py
+8dcce819d56d6dce3c7db1bbda5e1f76100933d81ea59a43c43365f5b38fdffa  ./python/qwen/saj.py
 1bccdbdd84555f271bf415ca7fb914347e9da426324dbf84bf6014109e226744  ./python/qwen/source_ledger.py
 cd0fafe140ee2e782d621c933c037801e2ce8c19f605655b467f12daa8b0dbc4  ./python/qwen/tadj.py
-d6a5e31809888fb1a27400bcedbf7a37683a53c4dc18f129b3efe1334ac7384d  ./python/run_all.py
+9855490b65c666fb0aebfdde99e0fac52705804bbe715ee520a852f7eac020c6  ./python/qwen/test_saj_exit.py
+8ef41048121ddc894cb3e9d4e492e09330470755bf51792f10ebc5d7e1d72b78  ./python/run_all.py
 56904cae583229c31cfbd07b055ce2cff356f143b4b77d6f0d3c10235054501a  ./python/test_grade_ledger_guard.py

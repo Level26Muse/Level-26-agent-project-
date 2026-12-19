@@ -6,6 +6,9 @@ Fixes: claim-binding; hard quarantine; gated/deduped/claim-bound events;
 near-mirror independence; sticky contradiction (no rehab by waiting);
 re-hash on every certify; hash/path validation; min quote length;
 ledger-assigned timestamps; no self-credit; bounded correction.
+Exit integrity (Dec 18, 2026): _check records failures; self-test
+prints n/n PASS and exits nonzero on any FAIL (Qwen: printed PASS
+with exit 0 regardless made return-code success vacuous).
 """
 import json, re, time, math, hashlib
 from pathlib import Path
@@ -171,9 +174,15 @@ def _reset():
     if SNAPS.exists():
         for p in SNAPS.iterdir(): p.unlink()
         SNAPS.rmdir()
-def _check(name, cond): print(f'{"PASS" if cond else "FAIL"}  {name}')
+_FAILURES = []
+_CHECKS = 0
+def _check(name, cond):
+    global _CHECKS
+    _CHECKS += 1
+    if not cond: _FAILURES.append(name)
+    print(f'{"PASS" if cond else "FAIL"}  {name}')
 
-if __name__ == "__main__":
+def _self_test():
     _reset()
     sci = "The hive stores quotes before claims and verifies them against the original record."
     spo = "The team won the match on Sunday with a late goal in extra time."
@@ -207,3 +216,11 @@ if __name__ == "__main__":
     prior = PRIOR[0] / (PRIOR[0] + PRIOR[1])
     _check("contradicted stays below prior (no rehab by waiting)", reliability("bad") < prior)
     print(f'     bad={reliability("bad"):.4f} prior={prior:.4f} anon={reliability("anon"):.4f}')
+    print(f"saj self-test: {_CHECKS - len(_FAILURES)}/{_CHECKS} PASS")
+    if _FAILURES:
+        print("FAILURES:", "; ".join(_FAILURES))
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(_self_test())
