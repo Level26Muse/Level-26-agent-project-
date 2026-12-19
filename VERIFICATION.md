@@ -717,3 +717,31 @@ independence count, roots are custody claims not proof; Hopfield
 margin is separation in supplied geometry, not truth; ACT-R
 parameters are modelling choices; activation/support refused as
 truth; sealed canary withheld.
+
+Plural-number joint (Patrick trust/instinct, Dec 19, 2026):
+number marking, not s-spelling, carries plural evidence.
+A coined plural (zorblaxes) asserts when a plural determiner
+(these/those, with modifiers), quantifier/numeral
+(many/few/several/both/two/2/zero), or plural verb agreement
+(are/were/have/do, negative auxiliaries aren't/weren't/
+haven't/don't, lexical base forms, verb-medial "dogs are
+wistfully watching") marks it plural; unmarked with a past
+verb ("zorblaxes watched") it abstains. Invariant nouns
+(sheep, corps, series) take number from their marking.
+A number mismatch -- singular marker over a plural argument
+(this/each/one dogs), plural marker over a known singular
+(these/many dog, these James), singular verb over a plural
+(dogs is), plural verb over a singular (dog/James are) --
+vetoes the exemption and flags, even when quantifier
+movement defeats single-transposition detection. Genuine
+singular determiner fronting still asserts. Guard suite:
+plural72 genuine rejected 0, singular-flag walks 48
+accepted 0, unmarked walks 8 accepted 0, singular genuine
+8 rejected 0; all prior strata stand (walks262, compound24,
+adjunct20, singular12). Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py. Boundaries, labelled:
+modifier and lexical-verb lists are finite; mass nouns under
+"all" and noun/verb homographs (watch) are lexical calls;
+unknown coined -ly noun over a positively-marked plural
+still walks; structural/lexical, not understanding; support
+refused as truth; sealed canary withheld.

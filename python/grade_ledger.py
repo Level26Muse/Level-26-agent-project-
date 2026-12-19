@@ -321,7 +321,36 @@ _PLURAL_STEMS={
  "sound","voice","animal","plant","seed","root","branch","egg",
  "fish","snake","spider","butterfly","bee","cat","dog"}
 _PLURAL_QUANTIFIERS={"many","few","several","both","all","two",
- "three","four","five","six","seven","eight","nine","ten"}
+ "three","four","five","six","seven","eight","nine","ten",
+ "eleven","twelve","dozen","zero"}
+_SINGULAR_MARKERS={"this","that","a","an","each","every","either",
+ "neither","one"}
+_PLURAL_MARKERS={"these","those"}|_PLURAL_QUANTIFIERS
+_PLURAL_VERBS={"are","were","have","do","aren't","weren't",
+ "haven't","don't"}
+_SINGULAR_VERBS={"is","was","has","does","isn't","wasn't",
+ "hasn't","doesn't"}
+# Lexical agreement is positive evidence only for a known verb
+# stem in subject-verb position: plural/base "dogs watch" vs
+# singular "dog watches". Past forms (watched) are number-
+# unmarked and grant nothing by themselves.
+_VERB_STEMS={"watch","chase","seem","look","remain","run","bark",
+ "sleep","eat","drink","stand","sit","wait","work","play","walk",
+ "talk","smile","laugh","cry","shine","glow","flood","bite",
+ "guard","follow","cross","enter","leave","reach","visit"}
+# Invariant nouns take their number from the determiner/verb
+# around them; unmarked, they abstain. Other singular s-final
+# and proper singular arguments never borrow plural marking.
+_PHRASE_MODIFIERS={"old","young","new","big","small","large",
+ "little","great","good","bad","first","last","other","same",
+ "own","black","white","brown","red","blue","green","long",
+ "short","high","low","dark","bright","quiet","loud","happy",
+ "sad","wild","tame","full","empty","open","closed","free",
+ "busy","ready","able","sure","certain","main","whole"}
+_AMBIGUOUS_NUMBER={"sheep","deer","fish","corps","series",
+ "species","aircraft"}
+_SINGULAR_NUMBER={"kudos","bathos","logos","mythos","topos",
+ "james","wales","athens","brussels","naples","barbados"}
 def _plural_stem_candidates(t):
     cands=set()
     if t.endswith("ies") and len(t)>4: cands.add(t[:-3]+"y")
@@ -336,38 +365,107 @@ def _bare_plural(t):
     if t in _SINGULAR_S: return False
     if t in _BARE_PLURALS: return True
     return bool(_plural_stem_candidates(t)&_PLURAL_STEMS)
+def _arg_number(t):
+    # Plural-number joint (Patrick trust/instinct, Dec 19,
+    # 2026): number is read from marking, not spelling alone.
+    # A coined s-final argument (zorblaxes) is unknown until a
+    # plural determiner/quantifier/numeral or plural verb marks
+    # it; unmarked it abstains. Invariant nouns (sheep, corps,
+    # series) are ambiguous and take either marking. Known
+    # singulars (kudos, James, news) stay singular however they
+    # are dressed, and a number mismatch vetoes the exemption.
+    if t in _AMBIGUOUS_NUMBER: return "ambiguous"
+    if t in _BARE_PLURALS: return "plural"
+    if t in _SINGULAR_S or t in _SINGULAR_NUMBER: return "singular"
+    if _plural_stem_candidates(t)&_PLURAL_STEMS: return "plural"
+    if t.endswith("s"): return "unknown"
+    return "singular"
+def _marker_number(t):
+    if t in _PLURAL_MARKERS or (t.isdigit() and int(t)!=1):
+        return "plural"
+    if t in _SINGULAR_MARKERS or t=="1": return "singular"
+    return None  # the / possessive: number-unmarked
+def _verb_number(t):
+    if t in _PLURAL_VERBS or t in _VERB_STEMS: return "plural"
+    if t in _SINGULAR_VERBS: return "singular"
+    if _plural_stem_candidates(t)&_VERB_STEMS: return "singular"
+    return None  # past / unmarked verb forms
+def _number_compatible(marker,arg):
+    if marker is None: return True
+    number=_arg_number(arg)
+    if number=="ambiguous": return True
+    if number=="unknown": return marker=="plural"
+    return marker==number
 def _swap_patterns(raw,adj,arg):
     pats=set()
-    for i in range(len(raw)-2):
-        x,y,z=raw[i],raw[i+1],raw[i+2]
-        if x==adj and _is_det(y) and z==arg: pats.add("front")
-        if _is_det(x) and y==arg and z==adj: pats.add("medial")
-        if _is_det(x) and y==adj and z==arg: pats.add("inside")
-        # plural quantifier/numeral phrase: positive plural
-        # evidence in the phrase itself, at any position
-        if y in _PLURAL_QUANTIFIERS or (y.isdigit() and int(y)>1):
-            if x==adj and z==arg: pats.add("bare-front")
-            if x==arg and z==adj: pats.add("bare-medial")
-    # Bare-plural evidence at ANY position (position gate
-    # removed, Dec 19, 2026): the pair need not sit at the
-    # claim head -- "yesterday dogs wistfully watched" /
-    # "yesterday wistfully dogs watched" is the same fronting
-    # one token in, and false-rejected 20/20 behind the head
-    # gate. Positive plural only: irregular/known-stem plural,
-    # or plural agreement immediately after the pair; singular
-    # agreement vetoes that ordering, and a known singular
-    # s-final argument never borrows evidence from agreement
-    # spelling either.
+    # Determiner/quantifier/numeral phrase, with up to three
+    # modifiers between marker and argument ("wistfully these
+    # old zorblaxes watched" / "these old zorblaxes wistfully
+    # watched"). The marker's number must agree with the
+    # argument's: "these dog", "this dogs", "many dog" and
+    # "two dog" are mismatches and veto, however clean the
+    # crossing shape. An adjunct between marker and argument
+    # is inside the phrase and vetoes, as before.
+    for i,marker in enumerate(raw):
+        if not (_is_det(marker) or _marker_number(marker)):
+            continue
+        for j in range(i+1,min(len(raw),i+5)):
+            if raw[j]!=arg: continue
+            between=raw[i+1:j]
+            if any(t!=adj and t not in _PHRASE_MODIFIERS
+                   and t not in _PLURAL_STEMS for t in between):
+                continue
+            if adj in between:
+                pats.add("inside"); continue
+            if not _number_compatible(_marker_number(marker),arg):
+                pats.add("number-mismatch"); continue
+            if i>0 and raw[i-1]==adj: pats.add("front")
+            if j+1<len(raw) and raw[j+1]==adj: pats.add("medial")
+            # verb-medial: "these dogs are wistfully watching"
+            if (j+2<len(raw) and raw[j+2]==adj
+                    and _verb_number(raw[j+1])):
+                if _number_compatible(_verb_number(raw[j+1]),arg):
+                    pats.add("medial")
+                else:
+                    pats.add("number-mismatch")
+            # a number-marked verb right after the phrase must
+            # agree too: "these dogs is ..." vetoes
+            if (j+1<len(raw) and _verb_number(raw[j+1])
+                    and not _number_compatible(
+                        _verb_number(raw[j+1]),arg)):
+                pats.add("number-mismatch")
+    # Bare pair at ANY position (position gate removed, Dec 19,
+    # 2026). Positive plural only: irregular/known-stem plural,
+    # or plural verb agreement (auxiliary, negative auxiliary,
+    # or lexical base form) marking the argument plural --
+    # "zorblaxes aren't watching" and "zorblaxes watch" assert,
+    # coined and unseeded. Singular agreement never grants bare
+    # evidence (determiner-less singular frames abstain, shape
+    # identical to a compound), and any number mismatch --
+    # plural verb over a known singular, singular verb over a
+    # plural/unknown s-final argument -- vetoes. Unmarked
+    # coined plurals ("zorblaxes watched", past verb) abstain.
     for i in range(len(raw)-1):
         pair=(raw[i],raw[i+1])
-        if pair not in {(adj,arg),(arg,adj)}: continue
-        nxt=raw[i+2] if i+2<len(raw) else None
-        if nxt in {"is","was","has","does"}: continue
-        plural=_bare_plural(arg) or (
-            nxt in {"are","were","have","do"}
-            and arg not in _SINGULAR_S)
-        if not plural: continue
-        pats.add("bare-front" if pair==(adj,arg) else "bare-medial")
+        if pair==(arg,adj) or pair==(adj,arg):
+            nxt=raw[i+2] if i+2<len(raw) else None
+            verb=_verb_number(nxt) if nxt else None
+            if verb and not _number_compatible(verb,arg):
+                pats.add("number-mismatch"); continue
+            if verb=="singular": continue
+            plural=(_arg_number(arg)=="plural"
+                    or verb=="plural")
+            if plural:
+                pats.add("bare-front" if pair==(adj,arg)
+                         else "bare-medial")
+        # verb-medial bare: "dogs are wistfully watching"
+        if (raw[i]==arg and i+2<len(raw) and raw[i+2]==adj
+                and _verb_number(raw[i+1])):
+            verb=_verb_number(raw[i+1])
+            if not _number_compatible(verb,arg):
+                pats.add("number-mismatch")
+            elif verb=="plural":
+                pats.add("bare-medial")
     return pats
 def _content_argument(t):
     # The argument member must be a content argument, not a
@@ -379,6 +477,7 @@ def _content_argument(t):
     # bit"), so a content -ly subject asserts; a bare -ly
     # argument still cannot supply the argument side.
     return (t not in FOCUS_WORDS and t not in ADVERB_WORDS
+        and t not in _PLURAL_VERBS and t not in _SINGULAR_VERBS
         and not _is_det(t))
 def _is_fronting_swap(claim_raw,quote_raw,x,y):
     # Hoist-evidence joint (Patrick trust/instinct, Dec 19,
@@ -410,7 +509,8 @@ def _is_fronting_swap(claim_raw,quote_raw,x,y):
             continue
         pats=(_swap_patterns(claim_raw,adj,arg)
               |_swap_patterns(quote_raw,adj,arg))
-        if "inside" in pats: continue
+        if "inside" in pats or "number-mismatch" in pats:
+            continue
         # content -ly subject: only determiner/possessive
         # crossing (arg after the determiner in both
         # orderings) proves the -ly argument's role; bare
@@ -418,8 +518,31 @@ def _is_fronting_swap(claim_raw,quote_raw,x,y):
         # second adjunct cannot supply the argument side.
         if arg.endswith("ly") and pats!={"front","medial"}:
             continue
-        if pats=={"front","medial"}: return True
-        if pats=={"bare-front","bare-medial"}: return True
+        if pats & {"front","bare-front"} and \
+                pats & {"medial","bare-medial"}:
+            return True
+    return False
+def _number_mismatch(claim_raw,quote_raw,craw):
+    # A number mismatch vetoes even when the reordering is not
+    # a single transposition ("wistfully each dogs watched" /
+    # "each dogs wistfully watched" moves the quantifier too,
+    # so no swapped sequence matches and the walk asserted).
+    # Scan every adjunct candidate against every content
+    # argument in the claim; mismatch in either ordering
+    # abstains. Conservative by design: mismatched evidence
+    # never corroborates.
+    for adj in craw:
+        if adj in FOCUS_WORDS: continue
+        if adj in LY_ARGUMENTS and adj not in LY_HOMOGRAPH_ADVERBS:
+            continue
+        if not (adj in ADVERB_WORDS or adj in LY_HOMOGRAPH_ADVERBS
+                or (len(adj)>=4 and adj.endswith("ly"))):
+            continue
+        for arg in craw:
+            if arg==adj or not _content_argument(arg): continue
+            pats=(_swap_patterns(claim_raw,adj,arg)
+                  |_swap_patterns(quote_raw,adj,arg))
+            if "number-mismatch" in pats: return True
     return False
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
@@ -479,6 +602,8 @@ def semantic_guard(claim,quote):
     pivot=len(cseq)//2
     claim_raw=token_list(claim)
     qtoks,bounds=_assertion_unit_bounds(quote)
+    if _number_mismatch(claim_raw,qtoks,craw):
+        return ("role-reversal",1.0)  # number mismatch: abstain
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
     def unit_of(i):
         return max(b for b in bounds if b<=i)

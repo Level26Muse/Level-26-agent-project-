@@ -929,6 +929,114 @@ def main():
         "Summons zorblaxly were issued")[1]=="role-reversal"
     print("position PASS adjunct20 asserts singular12 flagged "
           "positive-plural-only")
+    # Plural-number joint (Patrick trust/instinct, Dec 19,
+    # 2026): number marking, not s-spelling, carries plural
+    # evidence. A coined plural (zorblaxes) asserts when a
+    # plural determiner/quantifier/numeral or plural verb
+    # (auxiliary, negative auxiliary, lexical base form, or
+    # verb-medial agreement) marks it plural; unmarked with a
+    # past verb it abstains. Invariant nouns (sheep, corps,
+    # series) take number from their marking. A mismatch --
+    # singular marker over a plural argument, plural marker
+    # over a known singular, singular verb over a plural, or
+    # plural verb over a singular -- vetoes the exemption and
+    # flags. Genuine singular determiner fronting still
+    # asserts: singular is not blanket-flagged. WITHDRAW if
+    # any plural72 pair is rejected, any singular-flag or
+    # unmarked pair is accepted, or genuine singular fronting
+    # is rejected above 5%.
+    plural72=[]
+    for marker in ["these","those"]:
+        for arg in ["zorblaxes","dogs","children","sheep",
+                    "corps","series"]:
+            plural72.append((f"Wistfully {marker} {arg} watched gate",
+                             f"{marker.capitalize()} {arg} wistfully watched gate"))
+            plural72.append((f"{marker.capitalize()} {arg} wistfully watched gate",
+                             f"Wistfully {marker} {arg} watched gate"))
+    for marker in ["many","few","several","both","two","three",
+                   "2","zero"]:
+        plural72.append((f"Wistfully {marker} zorblaxes watched gate",
+                         f"{marker.capitalize()} zorblaxes wistfully watched gate"))
+        plural72.append((f"{marker.capitalize()} zorblaxes wistfully watched gate",
+                         f"Wistfully {marker} zorblaxes watched gate"))
+    for verb in ["are watching","were watching","have watched",
+                 "do watch","aren't watching","weren't watching",
+                 "haven't watched","don't watch"]:
+        plural72.append((f"Wistfully zorblaxes {verb} gate",
+                         f"Zorblaxes wistfully {verb} gate"))
+        plural72.append((f"Zorblaxes wistfully {verb} gate",
+                         f"Wistfully zorblaxes {verb} gate"))
+    for verb,rest in [("are","watching"),("were","watching"),
+                      ("have","watched"),("do","watch")]:
+        plural72.append((f"Wistfully dogs {verb} {rest} gate",
+                         f"Dogs {verb} wistfully {rest} gate"))
+        plural72.append((f"Dogs {verb} wistfully {rest} gate",
+                         f"Wistfully dogs {verb} {rest} gate"))
+    for verb in ["watch","chase","guard","follow"]:
+        plural72.append((f"Wistfully zorblaxes {verb} gate",
+                         f"Zorblaxes wistfully {verb} gate"))
+        plural72.append((f"Zorblaxes wistfully {verb} gate",
+                         f"Wistfully zorblaxes {verb} gate"))
+    assert len(plural72)==72
+    plural72_rejected=sum(1 for c,q in plural72
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"plural-number genuine={len(plural72)} "
+          f"rejected={plural72_rejected} determiner quantifier verb")
+    assert plural72_rejected==0
+    singular_flag=[]
+    for marker in ["this","that","a","each","every","one"]:
+        singular_flag.append((f"Wistfully {marker} dogs watched gate",
+                              f"{marker.capitalize()} dogs wistfully watched gate"))
+        singular_flag.append((f"{marker.capitalize()} dogs wistfully watched gate",
+                              f"Wistfully {marker} dogs watched gate"))
+    for marker in ["these","those","many"]:
+        for arg in ["dog","james"]:
+            singular_flag.append((f"Wistfully {marker} {arg} watched gate",
+                                  f"{marker.capitalize()} {arg} wistfully watched gate"))
+            singular_flag.append((f"{marker.capitalize()} {arg} wistfully watched gate",
+                                  f"Wistfully {marker} {arg} watched gate"))
+    for verb in ["is watching","was watching","has watched"]:
+        for arg in ["dogs","zorblaxes"]:
+            singular_flag.append((f"Wistfully {arg} {verb} gate",
+                                  f"{arg.capitalize()} wistfully {verb} gate"))
+            singular_flag.append((f"{arg.capitalize()} wistfully {verb} gate",
+                                  f"Wistfully {arg} {verb} gate"))
+    for verb in ["are watching","were watching","have watched"]:
+        for arg in ["dog","james"]:
+            singular_flag.append((f"Wistfully {arg} {verb} gate",
+                                  f"{arg.capitalize()} wistfully {verb} gate"))
+            singular_flag.append((f"{arg.capitalize()} wistfully {verb} gate",
+                                  f"Wistfully {arg} {verb} gate"))
+    assert len(singular_flag)==48
+    singular_accepted=sum(1 for c,q in singular_flag
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"plural-number singular-flag walks={len(singular_flag)} "
+          f"accepted={singular_accepted} mismatch both directions")
+    assert singular_accepted==0
+    unmarked=[]
+    for arg in ["zorblaxes","quibbles","snorples","tribaxes"]:
+        unmarked.append((f"Wistfully {arg} watched gate",
+                         f"{arg.capitalize()} wistfully watched gate"))
+        unmarked.append((f"{arg.capitalize()} wistfully watched gate",
+                         f"Wistfully {arg} watched gate"))
+    unmarked_accepted=sum(1 for c,q in unmarked
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"plural-number unmarked walks={len(unmarked)} "
+          f"accepted={unmarked_accepted} abstain past verb")
+    assert unmarked_accepted==0
+    singular_genuine=[]
+    for marker in ["this","that","a","each"]:
+        singular_genuine.append((f"Wistfully {marker} dog watched gate",
+                                 f"{marker.capitalize()} dog wistfully watched gate"))
+        singular_genuine.append((f"{marker.capitalize()} dog wistfully watched gate",
+                                 f"Wistfully {marker} dog watched gate"))
+    singular_rejected=sum(1 for c,q in singular_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"plural-number singular genuine={len(singular_genuine)} "
+          f"rejected={singular_rejected}")
+    assert singular_rejected==0
+    print("plural-number PASS plural72 asserts singular48 flagged "
+          "unmarked8 abstain singular genuine asserts")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
