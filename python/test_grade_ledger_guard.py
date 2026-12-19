@@ -439,6 +439,46 @@ def main():
     print(f"positional walks={len(positional)} accepted={pos_accepted}")
     assert pos_accepted==0
     print("positional PASS 7 -ly + 4 focus flagged both directions")
+    # Symmetric-positional joint (Qwen re-grade of 90531266,
+    # Dec 19, 2026, run): positional rule guarded index 0 only;
+    # unknown -ly noun at index 1 walked 10/25, genuine reverse
+    # fronting rejected 20/20. Class now token-alone symmetric:
+    # noun-shaped -ly endings argument at any index, focus never
+    # exempt, exemption direction-symmetric. WITHDRAW if any
+    # stratum pair below is accepted, or genuine (both fronting
+    # directions, >=50, half unlisted) rejected above 5%.
+    stratum_nouns=["filly","telly","billy","holly","molly","dolly",
+                   "gully","belly","tally","welly","jelly","folly",
+                   "bully","silly","medley","valley","alley","barley",
+                   "parsley","volley","trolley","pulley","monopoly",
+                   "melancholy","supply"]
+    assert len(stratum_nouns)>=20
+    stratum=[]
+    for n in stratum_nouns:
+        stratum.append((f"The race {n} bit the man",
+                        f"The {n} race bit the man"))
+        stratum.append((f"The {n} race bit the man",
+                        f"The race {n} bit the man"))
+    stratum_accepted=sum(1 for c,q in stratum
+                         if support_assessment(c,q)[1]=="asserted")
+    print(f"symmetric stratum walks={len(stratum)} "
+          f"accepted={stratum_accepted}")
+    assert stratum_accepted==0
+    sym_genuine=[]
+    for i,adv in enumerate(unlisted+listed):
+        a,act,part,pat=triples[i%len(triples)]
+        sym_genuine.append((f"The {a} {adv} {act} the {pat}",
+                            f"{adv.capitalize()} the {a} {act} the {pat}"))
+        sym_genuine.append((f"{adv.capitalize()} the {a} {act} the {pat}",
+                            f"The {a} {adv} {act} the {pat}"))
+    assert len(sym_genuine)>=50
+    sym_rejected=sum(1 for c,q in sym_genuine
+                     if support_assessment(c,q)[1]!="asserted")
+    print(f"symmetric genuine={len(sym_genuine)} rejected={sym_rejected} "
+          f"({sym_rejected/len(sym_genuine):.1%}) both directions "
+          f"half adverbs unlisted")
+    assert sym_rejected/len(sym_genuine)<=0.05
+    print("symmetric PASS stratum flagged genuine both directions")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

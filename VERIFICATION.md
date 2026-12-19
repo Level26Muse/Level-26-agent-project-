@@ -455,3 +455,31 @@ man" for "dog silently bit man") now flags conservatively;
 -ly noun outside the exception list in medial position can
 still walk; lexical word class, not understanding; support
 refused as truth.
+
+Symmetric-positional joint (Qwen re-grade of 90531266, Dec 19,
+2026, run): custody proven 5 files one session, guard/semantic/
+reader/self-test exit 0, 76 labelled walks flagged, compound 24
+and genuine 60+60 held, symmetric abstain 5/5; but both arms
+FIRED outside the corpus -- unknown -ly noun at index 1
+("race filly" -> "filly race") accepted 10/25, and genuine
+reverse fronting ("silently dog bit man" for "dog silently bit
+man") rejected 20/20. The positional fix guarded index 0 only;
+it moved the hole. Fix: word class judged on the token alone,
+symmetrically, both members of a swapped pair, either
+direction, any index. Noun-shaped -ly endings are argument
+everywhere: -illy/-elly/-olly/-ully (filly, belly,
+holly; -ally adverbs like accidentally/gradually exempt;
+exceptions fully, wholly, coolly, dully), -ley (medley, valley, trolley), -oly
+(monopoly, melancholy), -upply (supply, reply, apply), known
+-ly nouns and -ly adjectives (friendly, lonely, deadly) in
+the exception list; focus particles only/even/just/also never
+exempt. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any of the
+50 stratum pairs (25 -ly nouns, index 0 and 1, both
+directions) is accepted, or genuine fronting (60 pairs, both
+directions, half unlisted adverbs) is rejected above 5%.
+Boundaries, labelled: a -ly noun/adjective with adverb-shaped
+ending outside the list can still walk; a genuine adverb with
+noun-shaped ending outside the exceptions false-rejects;
+lexical word class, not understanding; support refused as
+truth; sealed canary withheld.

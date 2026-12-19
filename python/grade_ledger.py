@@ -140,11 +140,25 @@ def semantic_coverage(claim,quote):
 # (only/even/just/also) are scope-bearing, not manner adverbs --
 # "only dog bit man" vs "dog only bit man" changes what is
 # restricted, so they default to argument and never exempt.
-# A -ly candidate at the claim head followed by a non-pivot
-# content token ("holly dog bit man" -> "dog holly bit man")
-# is a compound argument, not a fronted adverb: genuine medial
-# fronting has the adverb followed by the pivot verb. Head
-# position + non-pivot follower => argument (conservative).
+# Symmetric-positional joint (Qwen re-grade of 90531266, Dec 19,
+# 2026, run): the positional rule guarded index 0 only, so an
+# unknown -ly noun at index 1 ("race filly" -> "filly race")
+# walked 10/25, and genuine reverse fronting ("silently dog
+# bit man" for "dog silently bit man") rejected 20/20 -- the
+# fix had moved the hole. Position cannot carry this: the same
+# swap is genuine or meaning-changing by the moved word's
+# class, in either direction, at any index. So class is judged
+# on the token alone, symmetrically: -ly morphology counts as
+# adverb only where English derivation supports it. Noun-shaped
+# endings are argument at EVERY index: -lly (filly, belly,
+# holly; exceptions fully/wholly), -ley (medley, valley,
+# trolley), -oly (monopoly, melancholy), -upply (supply,
+# reply, apply), plus the known-noun list. Focus words never
+# exempt. Boundaries, labelled: a -ly noun with adverb-shaped
+# ending outside the list (e.g. "assembly" is listed; an
+# unlisted one) can still walk; a genuine adverb with
+# noun-shaped ending outside fully/wholly false-rejects;
+# lexical word class, not understanding.
 FOCUS_WORDS={"only","even","just","also"}
 ADVERB_WORDS={"often","already","soon","again","today","yesterday",
  "tomorrow","now","then","almost",
@@ -156,18 +170,27 @@ LY_NOUNS={"family","italy","rally","ally","supply","jelly","folly",
  "assembly","anomaly","monopoly","melancholy","homily","silly",
  "holly","molly","dolly","gully","belly","tally","welly","lily",
  "medley","pulley","valley","alley","barley","parsley","volley",
- "parley","trolley","dilly"}
+ "parley","trolley","dilly","filly","telly","billy","assembly",
+ "friendly","lonely","lovely","lively","likely","deadly","costly",
+ "elderly","orderly","manly","womanly","motherly","fatherly",
+ "brotherly","sisterly","saintly","cowardly","miserly","sickly",
+ "kingly","queenly","princely","worldly","earthly","heavenly",
+ "bodily","ghostly","ghastly","beastly","stately","comely"}
+LY_ADVERBS={"fully","wholly","duly","truly","solely","coolly","dully"}
 def _word_class(t):
     if t in FOCUS_WORDS: return "argument"
-    if t in ADVERB_WORDS: return "adverb"
-    if len(t)>4 and t.endswith("ly") and t not in LY_NOUNS:
+    if t in ADVERB_WORDS or t in LY_ADVERBS: return "adverb"
+    if t in LY_NOUNS: return "argument"
+    if len(t)>4 and t.endswith("ly"):
+        if t.endswith("fully"): return "adverb"
+        # noun-shaped endings, argument at any index/direction
+        if t.endswith(("illy","elly","olly","ully","ley","oly","upply")):
+            return "argument"
         return "adverb"
     return "argument"
 def _word_class_at(raw,i,pivot):
-    # positional: head adverb-candidate followed by non-pivot
-    # content is a compound argument, not a fronted adverb
-    if i==0 and i+1<len(raw) and i+1!=pivot:
-        return "argument"
+    # symmetric: class of the token alone, never its position;
+    # both members of a swapped pair, either direction
     return _word_class(raw[i])
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
