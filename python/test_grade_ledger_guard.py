@@ -152,6 +152,57 @@ def main():
     # passive by-agent is genuine support, not a swap
     assert support_assessment("The dog bit the man","The man was bitten by the dog")==(0.85,"asserted")
     print(f"role flag PASS abstain={abstain}/{len(sym)} score-rejection=0")
+    # Scoped passive exemption (Qwen re-grade Dec 19, 2026): the old
+    # global test (any "by" + any be-verb anywhere) let reversed
+    # quotes decide when passive markers sat in another unit or in
+    # "by accident"; adverb-between-endpoints swaps also decided.
+    # Two-sided withdrawal (pre-stated): WITHDRAW if (a) any labelled
+    # walk below is accepted as asserted/corroborating, OR (b) genuine
+    # passive supports are rejected (non-asserted kind) above 5% on
+    # the labelled set of >=50 pairs below.
+    triples=[("committee","approved","approved","budget"),
+             ("council","rejected","rejected","plan"),
+             ("dog","bit","bitten","man"),
+             ("cat","chased","chased","mouse"),
+             ("teacher","praised","praised","student"),
+             ("storm","damaged","damaged","bridge"),
+             ("fire","destroyed","destroyed","house"),
+             ("editor","published","published","story"),
+             ("farmer","planted","planted","field"),
+             ("guard","locked","locked","gate")]
+    frames=["The {p} was {v} by the {a}",
+            "The {p} was quickly {v} by the {a}",
+            "The {p} is {v} by the {a} today",
+            "The {p} has been {v} by the {a}",
+            "It was Monday. The {p} was {v} by the {a}"]
+    passive_pairs=[(f"The {a} {act} the {p}",fr.format(a=a,v=part,p=p))
+                   for a,act,part,p in triples for fr in frames]
+    assert len(passive_pairs)>=50
+    passive_rejected=0
+    for claim,quote in passive_pairs:
+        sc,kind=support_assessment(claim,quote)
+        if kind!="asserted": passive_rejected+=1
+        print(f"passive {sc:.2f} {kind}  {claim} <- {quote}")
+    print(f"passive genuine={len(passive_pairs)} rejected={passive_rejected} "
+          f"({passive_rejected/len(passive_pairs):.1%})")
+    assert passive_rejected/len(passive_pairs)<=0.05  # arm (b), or withdraw
+    walks=[("The dog bit the man","The man bit the dog by accident. It was Tuesday."),
+           ("The dog bit the man","The man bit the dog by accident, and it was Tuesday"),
+           ("The dog bit the man","By the way, it was Tuesday. The man bit the dog"),
+           ("The dog bit the man","The man quickly bit the dog"),
+           ("The dog bit the man","The man bit quickly the dog"),
+           ("The dog bit the man","The man bit the dog yesterday by the river; it was cold"),
+           ("The committee approved the budget",
+            "The budget approved the committee by mistake; it was Monday"),
+           ("The committee approved the budget",
+            "The budget quickly approved the committee"),
+           ("The cat chased the mouse","The mouse chased the cat by the fence. It was dark."),
+           ("The cat chased the mouse","The mouse swiftly chased the cat")]
+    for claim,quote in walks:
+        sc,kind=support_assessment(claim,quote)
+        print(f"walk {sc:.2f} {kind}  {claim} <- {quote}")
+        assert kind=="role-reversal",(claim,quote,sc,kind)  # arm (a), or withdraw
+    print(f"scoped passive PASS walks={len(walks)}/{len(walks)} flagged")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

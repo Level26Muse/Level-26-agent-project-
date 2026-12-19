@@ -136,30 +136,50 @@ def semantic_guard(claim,quote):
     for t in ct:
         if t not in qt and _ANT.get(t) in qt:
             return ("antonym-contradiction",0.0)
-    # Role reversal (Qwen re-grades Dec 18, 2026): cap WITHDRAWN. A
+    # Role reversal (Qwen re-grades Dec 18-19, 2026): cap WITHDRAWN. A
     # lexical detector cannot separate "dog bit man/man bit dog"
     # (reversal) from "cat met dog/dog met cat" (symmetric, meaning
     # preserved) -- that is verb valency, not token order. So the
-    # detector is now a FLAG only: no score cap, but guard_kind=
+    # detector is a FLAG only: no score cap, but guard_kind=
     # role-reversal routes the row to disputed/abstain and it never
-    # corroborates. Detection generalised to any single transposition
-    # of canonical content tokens (adverb-appended swaps included:
-    # "man bit dog yesterday"). Passive by-agent ("budget approved
-    # by committee"; "man was bitten by dog" for claim "dog bit
-    # man") is genuine support wearing swapped endpoints, exempt.
+    # corroborates. Detection: any single transposition of canonical
+    # content tokens appearing as a subsequence of the quote's content
+    # tokens inside ONE assertion unit -- extra words between the
+    # endpoints ("man quickly bit dog", "man bit quickly dog") do not
+    # walk through. Passive by-agent ("man was bitten by dog" for
+    # claim "dog bit man") is genuine support wearing swapped
+    # endpoints, exempt ONLY structurally and locally: the "by" must
+    # sit immediately before the agent token and a be-verb must sit in
+    # the same assertion unit before that agent. The old global test
+    # (any "by" + any be-verb anywhere in the quote) let "man bit dog
+    # by accident. It was Tuesday." decide -- Qwen's walk, Dec 19.
     cseq=[canon(t) for t in token_list(claim) if t not in STOP]
-    qseq=[canon(t) for t in token_list(quote) if t not in STOP]
-    qtoks=token_list(quote)
-    passive="by" in qtoks and bool(set(qtoks)&{"was","were","been","be","is","are"})
-    if len(cseq)>=3 and cseq!=qseq and not passive:
-        # Asymmetric extra quote words ("man bit dog by accident" for
-        # claim "dog bit man") must not walk through: check every
-        # length-matched window of qseq for a single transposition.
-        for off in range(len(qseq)-len(cseq)+1):
-            win=qseq[off:off+len(cseq)]
-            diff=[i for i,(a,b) in enumerate(zip(cseq,win)) if a!=b]
-            if len(diff)==2 and cseq[diff[0]]==win[diff[1]] and cseq[diff[1]]==win[diff[0]]:
-                return ("role-reversal",1.0)  # flag, not cap: abstain
+    qtoks,bounds=_assertion_unit_bounds(quote)
+    qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
+    def unit_of(i):
+        return max(b for b in bounds if b<=i)
+    if len(cseq)>=3:
+        for a in range(len(cseq)):
+            for b in range(a+1,len(cseq)):
+                if cseq[a]==cseq[b]: continue
+                swapped=list(cseq); swapped[a],swapped[b]=swapped[b],swapped[a]
+                # greedy subsequence match of swapped in qpos
+                matched=[]; need=0
+                for i,t in qpos:
+                    if need<len(swapped) and t==swapped[need]:
+                        matched.append(i); need+=1
+                if need<len(swapped): continue
+                if len({unit_of(i) for i in matched})!=1: continue
+                # structural passive: by-agent + be-verb, same unit
+                agent=matched[b]
+                by_agent=(agent>0 and qtoks[agent-1]=="by") or (
+                    agent>=2 and qtoks[agent-2]=="by"
+                    and qtoks[agent-1] in {"the","a","an"})
+                passive=(by_agent and
+                         any(qtoks[i] in {"was","were","been","be","is","are"}
+                             for i in range(matched[a],agent)))
+                if not passive:
+                    return ("role-reversal",1.0)  # flag, not cap: abstain
     return ("semantic-ok",1.0)
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""

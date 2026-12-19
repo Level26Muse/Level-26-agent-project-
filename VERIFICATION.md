@@ -276,3 +276,26 @@ coordinated paraphrase not caught, family independence supplied
 not proven, key holder can mint receipts, in-process
 introspection (process split not claimed), lexical support
 refused as truth.
+
+Qwen executed re-grade of 511ce03a (Dec 19, 2026, chunk-hashed
+transport closed, 24/24 chunks, 78 PASS): Cf strip, delete-not-space,
+punctuation collapse, distinct-pair non-collapse, stale fail-closed,
+hedge, receipt HMAC, dedup, frozen thresholds proven; role veto as
+a class guard still refused -- two walks in grade_ledger's detector
+still decided: adverb-between-endpoints reversal ("man quickly bit
+dog") and the global passive exemption (any "by" + any be-verb
+anywhere, so "man bit dog by accident. It was Tuesday." decided).
+Candidate fix (prepared Dec 19, 2026, NOT yet pushed at preparation):
+role-reversal detection matches a single transposition of canonical
+content tokens as a subsequence inside one assertion unit, so extra
+words between endpoints no longer walk through; the passive
+exemption is structural and local -- "by" (plus optional determiner)
+immediately before the agent token and a be-verb between the swapped
+endpoints in the same unit. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any labelled walk is
+accepted as asserted, or genuine passive supports are rejected above
+5% on >=50 labelled pairs (test set: 50 pairs, rejected 0/50; walks
+10/10 flagged role-reversal). Boundaries stand: symmetric predicates
+still flag/abstain (valency is not token order), a crafted quote with
+be-verb + by-agent wording around a reversal is still lexical, not
+understanding; support refused as truth.
