@@ -44,7 +44,15 @@ ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
  "according","suggests","suggested","speculates","rumoured","rumored"}
 HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically","would"}
 STOP={"the","a","an","is","are","was","were","be","been","being","of","to","in",
- "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from","during"}
+ "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from","during",
+ # Subject-evidence joint (Patrick trust/instinct, Dec 19,
+ # 2026): possessive determiners are function words exactly
+ # as "the"/"its" are. Left in the content sequence, "his"
+ # broke adjacency, so a content -ly subject ("wistfully his
+ # dragonfly bit") asserted by invisibility while "the/its
+ # dragonfly" flagged -- same shape, opposite verdict by
+ # spelling of the determiner.
+ "my","your","his","her","our","their","whose"}
 CLAUSE_WORDS={"but","however","yet","although","though","whereas","while"}
 NEG=STRONG_NEG
 # Semantic slice (Dec 18, 2026): lexical-semantic paraphrase support.
@@ -273,7 +281,12 @@ _SINGULAR_S={"news","lens","series","species","gas","atlas","chaos",
  "mathematics","economics","politics","athletics","gymnastics",
  "measles","mumps","rabies","shingles","billiards","checkers",
  "happiness","darkness","business","witness","fortress","cactus",
- "octopus","virus","status","campus","focus","bonus","genius"}
+ "octopus","virus","status","campus","focus","bonus","genius",
+ # positive-plural stratum: singular s-final nouns and
+ # possessive pronouns never supply plural evidence
+ "summons","means","gallows","headquarters","crossroads",
+ "whereabouts","innings","molasses","shambles","herpes",
+ "biceps","triceps","forceps","hers","yours","ours","theirs"}
 def _bare_plural(t):
     if t in _BARE_PLURALS: return True
     return (len(t)>3 and t.endswith("s") and t not in _SINGULAR_S
@@ -285,17 +298,32 @@ def _swap_patterns(raw,adj,arg):
         if x==adj and _is_det(y) and z==arg: pats.add("front")
         if _is_det(x) and y==arg and z==adj: pats.add("medial")
         if _is_det(x) and y==adj and z==arg: pats.add("inside")
-    # bare-plural subject evidence, head positions only
-    if _bare_plural(arg) and len(raw)>=3:
-        if raw[0]==adj and raw[1]==arg: pats.add("bare-front")
-        if raw[0]==arg and raw[1]==adj: pats.add("bare-medial")
+    # Bare-plural subject evidence, head positions only, and
+    # POSITIVE (subject-evidence joint): regular plural
+    # morphology minus known singulars, or plural agreement
+    # (are/were/have/do) immediately after the head pair;
+    # singular agreement (is/was/has/does) vetoes the bare
+    # pattern in that ordering, so an s-final singular
+    # subject ("zorblaxly summons was issued") cannot borrow
+    # plural evidence from its spelling.
+    if len(raw)>=3 and raw[2] not in {"is","was","has","does"}:
+        plural=_bare_plural(arg) or raw[2] in {"are","were","have","do"}
+        if plural and raw[0]==adj and raw[1]==arg:
+            pats.add("bare-front")
+        if plural and raw[0]==arg and raw[1]==adj:
+            pats.add("bare-medial")
     return pats
 def _content_argument(t):
     # The argument member must be a content argument, not a
-    # second adjunct: focus/adverb/-ly/determiner tokens cannot
-    # supply the argument side of fronting evidence.
+    # second adjunct: focus/adverb/determiner tokens cannot
+    # supply the argument side of fronting evidence. A -ly
+    # token is handled in _is_fronting_swap: determiner
+    # crossing proves it sits in subject-argument position
+    # ("silently the dragonfly bit" / "the dragonfly silently
+    # bit"), so a content -ly subject asserts; a bare -ly
+    # argument still cannot supply the argument side.
     return (t not in FOCUS_WORDS and t not in ADVERB_WORDS
-        and not _is_det(t) and not t.endswith("ly"))
+        and not _is_det(t))
 def _is_fronting_swap(claim_raw,quote_raw,x,y):
     # Hoist-evidence joint (Patrick trust/instinct, Dec 19,
     # 2026): positive fronting evidence was required only of
@@ -327,6 +355,13 @@ def _is_fronting_swap(claim_raw,quote_raw,x,y):
         pats=(_swap_patterns(claim_raw,adj,arg)
               |_swap_patterns(quote_raw,adj,arg))
         if "inside" in pats: continue
+        # content -ly subject: only determiner/possessive
+        # crossing (arg after the determiner in both
+        # orderings) proves the -ly argument's role; bare
+        # patterns with a -ly argument never exempt, so a
+        # second adjunct cannot supply the argument side.
+        if arg.endswith("ly") and pats!={"front","medial"}:
+            continue
         if pats=={"front","medial"}: return True
         if pats=={"bare-front","bare-medial"}: return True
     return False

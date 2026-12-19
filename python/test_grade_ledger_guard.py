@@ -768,6 +768,94 @@ def main():
         "Ponds dragonfly flooded field")[1]=="role-reversal"
     print("hoist PASS walks24 flagged genuine22 asserts "
           "shrilly bare-plural asserts")
+    # Subject-evidence joint (Patrick trust/instinct, Dec 19,
+    # 2026): (1) content -ly subject -- _content_argument
+    # rejected every -ly argument, so genuine fronting over
+    # "the dragonfly / the family" false-rejected, while
+    # "his dragonfly" asserted only because "his" was not in
+    # STOP and broke adjacency (possessive STOP asymmetry:
+    # its/the flagged, his/your/whose asserted by
+    # invisibility). Possessive determiners join STOP, and
+    # determiner/possessive crossing now proves a -ly
+    # subject argument's role; bare -ly arguments still
+    # cannot supply the argument side. (2) positive plural:
+    # singular s-final nouns (summons/means/gallows/
+    # headquarters/crossroads/whereabouts/innings/molasses/
+    # shambles/biceps) and possessive pronouns (hers/yours/
+    # ours/theirs) never supply plural evidence, plural
+    # agreement (are/were/have/do) grants it positively, and
+    # singular agreement (is/was/has/does) vetoes bare
+    # patterns. WITHDRAW if any subject walk below is
+    # accepted, or subject genuine fronting is rejected
+    # above 5%.
+    subj_genuine=[]
+    for det in ["the","his","its","your","whose","their"]:
+        for subj in ["dragonfly","family","lily","zorblaxly"]:
+            subj_genuine.append(
+                (f"Wistfully {det} {subj} watched gate",
+                 f"{det.capitalize()} {subj} wistfully watched gate"))
+            subj_genuine.append(
+                (f"{det.capitalize()} {subj} wistfully watched gate",
+                 f"Wistfully {det} {subj} watched gate"))
+    subj_genuine += [
+        ("Wistfully Patrick's family watched gate",
+         "Patrick's family wistfully watched gate"),
+        ("Patrick's family wistfully watched gate",
+         "Wistfully Patrick's family watched gate"),
+        ("Wistfully sheep were watching gate",
+         "Sheep wistfully were watching gate"),
+        ("Sheep wistfully were watching gate",
+         "Wistfully sheep were watching gate"),
+        ("Wistfully deer are watching gate",
+         "Deer wistfully are watching gate"),
+        ("Deer wistfully are watching gate",
+         "Wistfully deer are watching gate"),
+        ("Wistfully dogs were watching gate",
+         "Dogs wistfully were watching gate"),
+        ("Dogs wistfully were watching gate",
+         "Wistfully dogs were watching gate")]
+    assert len(subj_genuine)==56
+    subj_rejected=sum(1 for c,q in subj_genuine
+        if support_assessment(c,q)[1]!="asserted")
+    print(f"subject genuine={len(subj_genuine)} "
+          f"rejected={subj_rejected} content-ly possessive plural")
+    assert subj_rejected==0
+    subj_walks=[]
+    for det in ["the","his","its"]:
+        for n in ["lily","dragonfly","zorblaxly"]:
+            subj_walks.append((f"{det.capitalize()} {n} pond flooded field",
+                               f"{det.capitalize()} pond {n} flooded field"))
+            subj_walks.append((f"{det.capitalize()} pond {n} flooded field",
+                               f"{det.capitalize()} {n} pond flooded field"))
+    for sing in ["summons","means","gallows","headquarters",
+                 "crossroads","whereabouts","innings","molasses",
+                 "shambles","biceps","hers","yours","ours","theirs"]:
+        subj_walks.append((f"Zorblaxly {sing} flooded field",
+                           f"{sing.capitalize()} zorblaxly flooded field"))
+        subj_walks.append((f"{sing.capitalize()} zorblaxly flooded field",
+                           f"Zorblaxly {sing} flooded field"))
+    subj_walks += [
+        ("Zorblaxly summons was issued","Summons zorblaxly was issued"),
+        ("Summons zorblaxly was issued","Zorblaxly summons was issued"),
+        ("Wistfully James was watching gate",
+         "James wistfully was watching gate"),
+        ("James wistfully was watching gate",
+         "Wistfully James was watching gate"),
+        ("Wistfully sheep was watching gate",
+         "Sheep wistfully was watching gate"),
+        ("Sheep wistfully was watching gate",
+         "Wistfully sheep was watching gate"),
+        ("Silently yesterday dog bit man",
+         "Yesterday silently dog bit man"),
+        ("Yesterday silently dog bit man",
+         "Silently yesterday dog bit man")]
+    assert len(subj_walks)==54
+    subj_accepted=sum(1 for c,q in subj_walks
+        if support_assessment(c,q)[1]=="asserted")
+    print(f"subject walks={len(subj_walks)} accepted={subj_accepted}")
+    assert subj_accepted==0
+    print("subject PASS genuine56 asserts walks54 flagged "
+          "content-ly possessive-STOP positive-plural")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

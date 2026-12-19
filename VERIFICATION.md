@@ -624,3 +624,33 @@ to a genuine unknown adverb there); coined s-final singular
 can borrow plural evidence; structural/lexical, not
 understanding; support refused as truth; sealed canary
 withheld.
+
+Subject-evidence joint (Patrick trust/instinct, Dec 19, 2026):
+content -ly subjects false-rejected genuine fronting ("silently
+the dragonfly bit" / "the dragonfly silently bit", "the
+family" likewise) because the argument member could not end
+-ly, while "his dragonfly" asserted only by invisibility --
+possessive determiners were not in STOP, so "his" broke
+adjacency and the swap was never seen, where "the/its"
+flagged: same shape, opposite verdict by determiner spelling.
+Possessive determiners (my/your/his/her/our/their/whose) join
+STOP, and determiner/possessive crossing now proves a -ly
+subject argument's role (arg after the determiner in both
+orderings); a bare -ly argument still cannot supply the
+argument side, so a second adjunct still flags. Positive
+plural: singular s-final nouns (summons, means, gallows,
+headquarters, crossroads, whereabouts, innings, molasses,
+shambles, biceps/triceps/forceps) and possessive pronouns
+(hers/yours/ours/theirs) never supply bare-plural evidence;
+plural agreement (are/were/have/do) grants it positively and
+singular agreement (is/was/has/does) vetoes bare patterns, so
+an s-final singular subject cannot borrow plural evidence
+from its spelling. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any of the 54
+subject walks is accepted, or subject genuine fronting (56
+pairs, both directions) is rejected above 5%. Boundaries,
+labelled: unknown coined -ly noun over a bare plural walks
+(shape identical to genuine unknown adverb there); coined or
+proper s-final singular without agreement marking can borrow
+plural evidence; structural/lexical, not understanding;
+support refused as truth; sealed canary withheld.
