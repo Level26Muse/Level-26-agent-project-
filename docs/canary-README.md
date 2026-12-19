@@ -6,6 +6,34 @@ signed by Patrick's lean Dec 17, 2026, 15:33 CST, filed and hashed
 before any item existed. Thresholds unchanged. Any deviation in
 execution must be labelled exploratory.
 
+## Public-edition derivation note (Dec 18, 2026)
+
+The governing hash above is the **house-copy** hash. The public
+edition scrubs private material, so the shipped
+`preregistration-2026-12-17.md` does not hash to it:
+
+| Copy | Bytes | SHA-256 |
+|---|---:|---|
+| House governing text | 5,336 | `bee3c01ea73d8815f0092e9ea66f688e8ee45a718b33937fa60e87b2ff0682eb` |
+| Public scrubbed text | 5,329 | `9ee541e29d5dd802908fd22fe4bdb7b50682fb9058e0b887d7a77166b8c6740e` |
+
+Exactly two substitutions separate them: a conversation link
+replaced by `[conversation link withheld in public edition]`, and
+one local house path replaced by a `<house-workspace>/…`
+placeholder. Everything load-bearing — items, arms, thresholds,
+stop rule, sizing, labelling — is byte-identical outside those two
+lines (reverse-scrub checked by Qwen, Dec 18, 2026). But a public
+reader cannot reverse the scrub without the withheld link/path, so
+**public verifiability of the preregistration from this bundle
+alone is withdrawn**; the house hash above is a witness claim, not
+a public proof, until the governing text is re-filed in a form a
+public reader can hash. The shipped file's own status line also
+stands: it calls itself a draft, unsigned — Patrick's lean signed
+the direction, and no stronger registration claim is made here.
+Sealed builder/items/labels/join keys remain withheld by design
+(see README), so the canary is not publicly reproducible from
+this edition either. Both limits are named, not buried.
+
 ## Contents
 
 - `build_items.py` — reproducible builder, fixed seed 20261217 (the

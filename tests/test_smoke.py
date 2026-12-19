@@ -45,6 +45,26 @@ class TestSmoke(unittest.TestCase):
             grade_ledger.support_score("The sky is blue",
                                        "It is false that the sky is blue."), 0.0)
 
+    def test_canary_derivation_note_current(self):
+        # The derivation note must cite the shipped public
+        # preregistration hash exactly; if the file changes, this
+        # fails until the note is updated -- no silent staleness.
+        prereg = REPO / "docs/preregistration-2026-12-17.md"
+        digest = hashlib.sha256(prereg.read_bytes()).hexdigest()
+        self.assertEqual(
+            digest,
+            "9ee541e29d5dd802908fd22fe4bdb7b50682fb9058e0b887d7a77166b8c6740e")
+        note = (REPO / "docs/canary-README.md").read_text()
+        self.assertIn(digest, note)
+        self.assertIn(
+            "bee3c01ea73d8815f0092e9ea66f688e8ee45a718b33937fa60e87b2ff0682eb",
+            note)
+        self.assertIn("public verifiability", note)
+        self.assertIn("withdrawn", note)
+        reviews = (REPO / "docs/outside-reviews-2026-12-18.md").read_text()
+        self.assertIn("380cb3aa", reviews)
+        self.assertIn("re-graded", reviews)
+
 
 if __name__ == "__main__":
     unittest.main()

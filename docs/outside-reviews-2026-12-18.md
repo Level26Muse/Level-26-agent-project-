@@ -35,6 +35,11 @@ Grades: proven / working-but-certified / disputed / refused.
   assigned no grades.
 - **Hermes** — received the update and repo link, began work, hit its
   daily limit; no completed reply. Not a review.
+- **Copilot (Acer seat, later Dec 18)** — fetch/hash/run blocked in
+  that seat; verdict verification-blocked, not project failure.
+  Preliminary critique only. Proposed Contribution 001
+  (reproducible verification: CI workflow, deterministic smoke
+  tests, verification docs) — adopted below.
 
 ## Convergent findings, and what this edition does about them
 
@@ -86,3 +91,46 @@ Not fixed here — design work, named plainly:
 Transport joint itself — public repo, pinned commit, manifest,
 fetch-hash-run by outside hands — is proven. Semantic support is
 refused. The gate architecture is working-but-certified, not proven.
+
+## Update, late Dec 18, 2026 — commits since the reviews
+
+The reviews above graded commit `1eef856d`. The findings were then
+worked the same evening. **None of these fixes has been re-graded
+by an outside hand yet** — house tests, box runs, and CI are the
+evidence so far, and an outside re-grade of the current head is
+still owed. Chain on `main`:
+
+- `e0908606` — portability fixes, Glimmer run-all, this file.
+- `bcf8cd81` — assertion guard + content-token floor in
+  grade_ledger; support-0 rows excluded from corroboration in
+  every drawer. Qwen's six breaks fixed (semantic 0.0,
+  attribution 0.30, truncated 0.30, question 0.0, other-clause
+  0.95, double-negation 0.90); 60 varied cases, genuine 10/10,
+  false-rejection 0%. Lexical screen still — semantic support
+  remains refused.
+- `b28fd3a5` — investigation receipts bind to signed
+  execution-capability events; invented/cross-claim/altered/replay
+  rejected (14 tests).
+- `a174ac7f` — drawer authority is a keeper-signed transition
+  chain; direct-SQL promotion ignored and flagged (19 tests).
+  Deletion/rollback (downgrade, denial of service) remains
+  possible with direct DB writes — bounded, not closed.
+- `ee620349` — saj.py exits nonzero on any FAIL, mutant-tested;
+  return-code success is no longer vacuous. Paraphrase collusion
+  still promotes; reliability still refused as a truth measure.
+- `1326cdd6` + `eadbb1c9` — Copilot Contribution 001: CI workflow
+  (Patrick's hand added `ci.yml`; the GitHub App lacks Workflows
+  permission), deterministic smoke tests, verification docs.
+  Actions run #2 green (Python 3.11/3.12); run #1 failed as
+  expected before the smoke tests landed.
+- `380cb3aa` — evidence and investigation receipts signed;
+  direct-SQL forged/tampered rows fail closed (24 tests).
+  Actions run #3 green.
+
+Still open, named plainly: semantic support (lexical guard only);
+canary public reproducibility and preregistration public
+verifiability (both withdrawn — see the derivation note in
+`docs/canary-README.md`); production security boundary (local
+prototype; trusted service still required); swarm-to-birds
+choke-point unbuilt; exit joint E2 refused. Manifest-in-bundle
+limit stands — the commit pin is the outside witness.

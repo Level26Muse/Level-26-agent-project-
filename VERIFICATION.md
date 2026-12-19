@@ -102,3 +102,17 @@ authorized recording and non-alteration inside this registry, not evidence
 truth, real-world source independence, or that a described external act
 happened; direct DB writes can still delete rows or deny service, and legacy
 unsigned rows do not verify.
+
+Dec 18, 2026 late — canary derivation note and reviews update.
+`docs/canary-README.md` now carries the derivation table beside
+the governing-hash block: house preregistration 5,336 B,
+SHA-256 `bee3c01e…`; public scrubbed copy 5,329 B, SHA-256
+`9ee541e2…`; exactly two substitutions (conversation link and one
+local path withheld); load-bearing text byte-identical outside
+them; public verifiability from the bundle alone withdrawn, and
+the shipped draft/unsigned status line named rather than smoothed
+over. `docs/outside-reviews-2026-12-18.md` updated through commit
+`380cb3aa` with fixed/not-fixed status and the plain limit that no
+outside hand has re-graded the fixes yet. A smoke test pins the
+public preregistration hash cited in the canary README to the
+shipped file, so the note cannot silently go stale.
