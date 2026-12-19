@@ -87,3 +87,7 @@ refused**. A quote proves what was said, not what is so.
 
 Qwen's `hive.py` was missing at first sort and recovered the same evening from the record of the Leaf Wick thread (110 of 118 lines; see docs/hive-note-2026-12-17.md). Nothing named is now missing; Gemini sent prose only.
 Gemini contributed design in prose (the Verderer), no Python.
+
+CI (Copilot Contribution 001): GitHub Actions runs the manifest
+check, `tests/test_smoke.py`, and `python/run_all.py` on every push
+to main and pull request — see `.github/workflows/ci.yml`.

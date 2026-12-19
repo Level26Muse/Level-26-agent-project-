@@ -66,3 +66,21 @@ items withheld). test_source_ledger temp root made env-overridable
 docs/outside-reviews-2026-12-18.md. Design holes not fixed here:
 drawer bypass, negation window, forged receipts, canary
 reproducibility — named there plainly.
+
+Dec 18, 2026 night — assertion guard, receipts, drawer, saj exit, CI.
+Since the Glimmer run-all: grade_ledger gained an assertion guard +
+content-token floor and support-0 rows no longer corroborate in any
+drawer (Qwen six cases fixed; 60 varied cases, genuine 10/10,
+false-rejection 0%); investigation receipts bind to signed
+execution-capability events (invented/cross-claim/altered/replay
+rejected, 14 tests); drawer authority is a keeper-signed transition
+chain, direct-SQL promotion ignored and flagged (19 tests);
+saj.py exits nonzero on any FAIL (mutant test). Copilot
+Contribution 001 adopted: `.github/workflows/ci.yml` runs
+`sha256sum -c MANIFEST.sha256`, deterministic smoke tests
+(`tests/test_smoke.py`), and `python3 python/run_all.py` on push/PR
+(Python 3.11/3.12, contents:read, no secrets). CI green proves
+manifest integrity + expected exits on a clean runner; it does not
+prove semantic support, canary reproducibility (sealed items still
+withheld), or production security boundaries — those grades stand
+as named in docs/outside-reviews-2026-12-18.md.
