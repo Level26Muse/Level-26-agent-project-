@@ -187,6 +187,81 @@ class V02Tests(unittest.TestCase):
         self.assertEqual(self.app.claim(self.claim)["drawer"], "disputed")
         self.assertFalse(hasattr(self.app, "db"))
 
+    def test_20_forged_evidence_cannot_form_family_or_parent(self):
+        self._raw_sql(
+            ("INSERT INTO evidence VALUES('ev-forged',?,'mallory',"
+             "'Forged support','source-forged','[]','2026-12-18')",
+             (self.claim,)),
+            ("INSERT INTO evidence_signatures VALUES('ev-forged','worker',?)",
+             ("0" * 64,)))
+        self.assertIsNone(self.app.evidence("ev-forged"))
+        with self.assertRaisesRegex(ValueError, "Unauthentic evidence"):
+            self.app.evidence_families(["ev-forged"])
+        with self.assertRaisesRegex(ValueError, "Invalid parent"):
+            self.app.record_evidence(
+                self.claim, "B", "Child of forged", "worker-secret",
+                parent_ids=["ev-forged"])
+
+    def test_21_tampered_evidence_and_unknown_claim_rejected(self):
+        evidence_id = self.app.record_evidence(
+            self.claim, "A", "Original", "worker-secret",
+            source_id="source-A")
+        self.assertTrue(self.app.evidence(evidence_id)["verified"])
+        for sql, params in (
+                ("UPDATE evidence SET content='Changed' WHERE id=?",
+                 (evidence_id,)),
+                ("UPDATE evidence SET source_id='source-B' WHERE id=?",
+                 (evidence_id,)),
+                ("UPDATE evidence SET parent_ids='[\"ev-x\"]' WHERE id=?",
+                 (evidence_id,))):
+            self._raw_sql((sql, params))
+            self.assertIsNone(self.app.evidence(evidence_id))
+            with self.assertRaisesRegex(ValueError, "Unauthentic evidence"):
+                self.app.evidence_families([evidence_id])
+        with self.assertRaises(KeyError):
+            self.app.record_evidence(
+                "claim-missing", "A", "Nowhere", "worker-secret",
+                source_id="source-A")
+
+    def test_22_genuine_investigation_receipt_verifies(self):
+        event = self.app.record_execution_event(
+            self.claim, "search", {"query": "Q"}, "execution-secret")
+        inv = self.app.record_investigation(
+            self.claim, "Q", [event], "supported", "keeper-secret")
+        receipt = self.app.investigation(inv)
+        self.assertTrue(receipt["verified"])
+        self.assertFalse(receipt["tampered"])
+        self.assertEqual(receipt["events"], [event])
+
+    def test_23_forged_or_tampered_investigation_unverified(self):
+        self._raw_sql(
+            ("INSERT INTO investigations VALUES('inv-forged',?,'Q','[]',"
+             "'supported','2026-12-18')", (self.claim,)),
+            ("INSERT INTO investigation_signatures VALUES('inv-forged',?)",
+             ("0" * 64,)))
+        self.assertFalse(self.app.investigation("inv-forged")["verified"])
+        event = self.app.record_execution_event(
+            self.claim, "search", {"query": "Q"}, "execution-secret")
+        inv = self.app.record_investigation(
+            self.claim, "Q", [event], "unresolved", "keeper-secret")
+        self._raw_sql(
+            ("UPDATE investigations SET result='supported' WHERE id=?",
+             (inv,)))
+        self.assertFalse(self.app.investigation(inv)["verified"])
+
+    def test_24_unbinding_event_breaks_receipt_verification(self):
+        event = self.app.record_execution_event(
+            self.claim, "search", {"query": "Q"}, "execution-secret")
+        inv = self.app.record_investigation(
+            self.claim, "Q", [event], "unresolved", "keeper-secret")
+        self.assertTrue(self.app.investigation(inv)["verified"])
+        self._raw_sql(
+            ("UPDATE execution_events SET investigation_id=NULL "
+             "WHERE id=?", (event["event_id"],)))
+        receipt = self.app.investigation(inv)
+        self.assertFalse(receipt["verified"])
+        self.assertTrue(receipt["tampered"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

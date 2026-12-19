@@ -84,3 +84,21 @@ manifest integrity + expected exits on a clean runner; it does not
 prove semantic support, canary reproducibility (sealed items still
 withheld), or production security boundaries — those grades stand
 as named in docs/outside-reviews-2026-12-18.md.
+
+
+Dec 18, 2026 late — signed evidence and investigation receipts.
+Community v0.2 now signs evidence at authorized recording over its exact
+claim/worker/content/source/parents/time/actor role, and keeper-signs
+investigation receipts over claim/question/canonical events/result/time.
+`evidence(id)` returns only verifying rows; `evidence_families()` fails
+closed on forged/tampered evidence or ancestry; forged evidence cannot be a
+parent. `investigation(id)` re-verifies the receipt signature, execution
+event signatures, same-claim binding, and binding back to the receipt, so
+direct-SQL forged/tampered/unbound receipts read `verified: False`.
+24 community tests pass, including forged evidence/signature, tampered
+content/source/parents, unknown-claim evidence, genuine receipt, forged and
+tampered receipts, and event unbinding. Boundary: signatures prove
+authorized recording and non-alteration inside this registry, not evidence
+truth, real-world source independence, or that a described external act
+happened; direct DB writes can still delete rows or deny service, and legacy
+unsigned rows do not verify.

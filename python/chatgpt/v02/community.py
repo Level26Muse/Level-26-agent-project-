@@ -2,8 +2,11 @@
 
 Drawer authority is a keeper-signed transition chain, not the mutable
 claims.drawer cache: direct-SQL promotion is ignored (fail-closed).
+Evidence and investigation receipts are likewise signed when recorded
+through the authorized API; unsigned or tampered rows do not verify
+and forged evidence cannot enter an evidence family.
 Still a local prototype: direct DB/process/secret access can delete or
-roll back transitions, forge other tables, or extract capabilities.
+roll back rows, deny service, or extract capabilities.
 """
 import hashlib, hmac, json, os, sqlite3, uuid
 from datetime import datetime, timezone
@@ -37,6 +40,13 @@ class Community:
         self.keeper_hash = digest(keeper_token)
         self._drawer_key = hashlib.sha256(
             ("drawer-transition:" + keeper_token).encode()).digest()
+        # Process-held attestation keys. Authorized API calls are signed;
+        # a direct-SQL writer without the keeper capability cannot mint
+        # evidence or investigation rows that verify.
+        self._evidence_key = hashlib.sha256(
+            ("evidence-record:" + keeper_token).encode()).digest()
+        self._investigation_key = hashlib.sha256(
+            ("investigation-receipt:" + keeper_token).encode()).digest()
         self.db_path = db_path
         self.worker_hashes = {digest(t) for t in (worker_tokens or [])}
         # Separate capability: only the execution service may mint events.
@@ -67,6 +77,11 @@ class Community:
           detail TEXT NOT NULL, created TEXT NOT NULL,
           content_hash TEXT NOT NULL, signature TEXT NOT NULL,
           investigation_id TEXT UNIQUE);
+        CREATE TABLE IF NOT EXISTS evidence_signatures(
+          evidence_id TEXT PRIMARY KEY, actor_role TEXT NOT NULL,
+          signature TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS investigation_signatures(
+          investigation_id TEXT PRIMARY KEY, signature TEXT NOT NULL);
         """)
         self._db.commit()
 
@@ -141,20 +156,77 @@ class Community:
         self._db.commit()
         return claim_id
 
+    def _sign_evidence(self, payload):
+        return hmac.new(self._evidence_key, canonical(payload).encode(),
+                        hashlib.sha256).hexdigest()
+
+    def _evidence_payload(self, row, actor_role):
+        try:
+            parents = json.loads(row["parent_ids"])
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(parents, list):
+            return None
+        return {"id": row["id"], "claim_id": row["claim_id"],
+                "worker": row["worker"], "content": row["content"],
+                "source_id": row["source_id"], "parent_ids": parents,
+                "created": row["created"], "actor_role": actor_role}
+
+    def _verified_evidence_row(self, evidence_id):
+        row = self._db.execute(
+            "SELECT * FROM evidence WHERE id=?", (evidence_id,)).fetchone()
+        if row is None:
+            return None
+        sig = self._db.execute(
+            "SELECT * FROM evidence_signatures WHERE evidence_id=?",
+            (evidence_id,)).fetchone()
+        if sig is None or sig["actor_role"] not in {"keeper", "worker"}:
+            return None
+        payload = self._evidence_payload(row, sig["actor_role"])
+        if payload is None or not hmac.compare_digest(
+                sig["signature"], self._sign_evidence(payload)):
+            return None
+        return row
+
+    def evidence(self, evidence_id):
+        """Return an evidence row only if its signed record verifies."""
+        row = self._verified_evidence_row(evidence_id)
+        if row is None:
+            return None
+        result = dict(row)
+        result["parent_ids"] = json.loads(row["parent_ids"])
+        result["verified"] = True
+        return result
+
     def record_evidence(self, claim_id, worker, content, actor_token,
                         source_id=None, parent_ids=None):
-        self._authorize(actor_token, {"keeper", "worker"})
-        parents = parent_ids or []
+        role = self._authorize(actor_token, {"keeper", "worker"})
+        if self._db.execute("SELECT 1 FROM claims WHERE id=?",
+                            (claim_id,)).fetchone() is None:
+            raise KeyError(f"Unknown claim: {claim_id}")
+        parents = list(parent_ids or [])
+        if len(parents) != len(set(parents)):
+            raise ValueError("Duplicate parent evidence IDs")
         for parent in parents:
-            row = self._db.execute(
-                "SELECT claim_id FROM evidence WHERE id=?", (parent,)
-            ).fetchone()
+            row = self._verified_evidence_row(parent)
             if row is None or row["claim_id"] != claim_id:
                 raise ValueError(f"Invalid parent evidence: {parent}")
-        evidence_id = uid("ev")
-        self._db.execute("INSERT INTO evidence VALUES(?,?,?,?,?,?,?)",
-                        (evidence_id, claim_id, worker, content, source_id,
-                         json.dumps(parents), now()))
+        evidence_id, stamp = uid("ev"), now()
+        payload = {"id": evidence_id, "claim_id": claim_id,
+                   "worker": worker, "content": content,
+                   "source_id": source_id, "parent_ids": parents,
+                   "created": stamp, "actor_role": role}
+        try:
+            self._db.execute(
+                "INSERT INTO evidence VALUES(?,?,?,?,?,?,?)",
+                (evidence_id, claim_id, worker, content, source_id,
+                 canonical(parents), stamp))
+            self._db.execute(
+                "INSERT INTO evidence_signatures VALUES(?,?,?)",
+                (evidence_id, role, self._sign_evidence(payload)))
+        except Exception:
+            self._db.rollback()
+            raise
         self._db.commit()
         return evidence_id
 
@@ -231,6 +303,74 @@ class Community:
         self._db.commit()
         return event
 
+    def _sign_investigation(self, payload):
+        return hmac.new(self._investigation_key,
+                        canonical(payload).encode(),
+                        hashlib.sha256).hexdigest()
+
+    def investigation(self, investigation_id):
+        """Return a receipt with verified=False unless every joint holds.
+
+        The keeper signature must cover the exact stored claim, question,
+        canonical events, result and time; every listed event must still
+        exist, verify under the execution capability, belong to the same
+        claim, and remain bound to this investigation. A direct-SQL
+        forged or tampered receipt therefore reads unverified.
+        """
+        row = self._db.execute(
+            "SELECT * FROM investigations WHERE id=?",
+            (investigation_id,)).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        try:
+            events = json.loads(row["events"])
+        except (TypeError, ValueError):
+            events = None
+        result["events"] = events
+        verified = isinstance(events, list) and bool(events)
+        sig = self._db.execute(
+            "SELECT signature FROM investigation_signatures "
+            "WHERE investigation_id=?", (investigation_id,)).fetchone()
+        if verified:
+            payload = {"id": row["id"], "claim_id": row["claim_id"],
+                       "question": row["question"], "events": events,
+                       "result": row["result"], "created": row["created"]}
+            verified = sig is not None and hmac.compare_digest(
+                sig["signature"], self._sign_investigation(payload))
+        if verified:
+            seen = set()
+            for event in events:
+                if not isinstance(event, dict):
+                    verified = False
+                    break
+                event_id = event.get("event_id")
+                if not event_id or event_id in seen:
+                    verified = False
+                    break
+                seen.add(event_id)
+                registered_row = self._db.execute(
+                    "SELECT * FROM execution_events WHERE id=?",
+                    (event_id,)).fetchone()
+                if (registered_row is None
+                        or registered_row["claim_id"] != row["claim_id"]
+                        or registered_row["investigation_id"] != row["id"]
+                        or not self._execution_key):
+                    verified = False
+                    break
+                registered = self._event_payload(registered_row)
+                unsigned = {k: registered[k] for k in
+                            ("event_id", "claim_id", "kind", "detail",
+                             "created", "content_hash")}
+                if (event != registered or not hmac.compare_digest(
+                        registered["signature"],
+                        self._sign_event(unsigned))):
+                    verified = False
+                    break
+        result["verified"] = bool(verified)
+        result["tampered"] = not result["verified"]
+        return result
+
     def record_investigation(self, claim_id, question, events, result, actor_token):
         self._authorize(actor_token, {"keeper"})
         if not events:
@@ -271,11 +411,17 @@ class Community:
             if event != registered:
                 raise ValueError(f"Altered execution event: {event_id}")
             canonical_events.append(registered)
-        inv = uid("inv")
+        inv, stamp = uid("inv"), now()
+        payload = {"id": inv, "claim_id": claim_id, "question": question,
+                   "events": canonical_events, "result": result,
+                   "created": stamp}
         try:
             self._db.execute("INSERT INTO investigations VALUES(?,?,?,?,?,?)",
                             (inv, claim_id, question,
-                             canonical(canonical_events), result, now()))
+                             canonical(canonical_events), result, stamp))
+            self._db.execute(
+                "INSERT INTO investigation_signatures VALUES(?,?)",
+                (inv, self._sign_investigation(payload)))
             for event_id in ids:
                 cur = self._db.execute(
                     "UPDATE execution_events SET investigation_id=? "
@@ -296,16 +442,17 @@ class Community:
             return set(memo[evidence_id])
         if evidence_id in visiting:
             raise ValueError("Evidence ancestry cycle detected")
-        row = self._db.execute(
-            "SELECT source_id,parent_ids FROM evidence WHERE id=?",
-            (evidence_id,)).fetchone()
+        row = self._verified_evidence_row(evidence_id)
         if row is None:
-            raise ValueError(f"Unknown evidence: {evidence_id}")
+            raise ValueError(f"Unauthentic evidence: {evidence_id}")
         visiting.add(evidence_id)
         parents = json.loads(row["parent_ids"])
         roots = set()
         if parents:
             for parent in parents:
+                parent_row = self._verified_evidence_row(parent)
+                if parent_row is None or parent_row["claim_id"] != row["claim_id"]:
+                    raise ValueError(f"Unauthentic evidence: {parent}")
                 roots.update(self._roots(parent, visiting, memo))
         elif row["source_id"]:
             roots.add(row["source_id"])
@@ -355,5 +502,6 @@ if __name__ == "__main__":
         claim, "Was it searched?", [event], "unresolved", keeper)
     print("Claim:", claim, app.claim(claim)["drawer"])
     print("Families:", app.evidence_families([e1, e2, e3]))
-    print("Investigation:", inv, "bound event:", event["event_id"])
+    print("Investigation:", inv, "bound event:", event["event_id"],
+          "verified:", app.investigation(inv)["verified"])
     app.close()
