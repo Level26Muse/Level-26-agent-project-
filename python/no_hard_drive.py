@@ -21,10 +21,14 @@ So this joint stores NO truth and NO conclusion cache:
              under two family labels, the same source id, or a
              case-variant family label is one witness, not two.
              Normalisation maps every punctuation character to a
-             space and collapses whitespace, so comma/semicolon/
-             hyphen variants of one quote are one witness (Qwen
-             Dec 19, 2026: edge-only stripping let an internal
-             comma mint a second witness).
+             space, deletes every Unicode Cf format character
+             (soft hyphen, ZWSP/ZWNJ/ZWJ, word joiner, BOM, bidi
+             controls -- delete, not space), and collapses
+             whitespace, so comma/semicolon/hyphen and invisible-
+             character variants of one quote are one witness
+             (Qwen Dec 19, 2026: edge-only stripping let an
+             internal comma mint a second witness; then Cf
+             characters, neither P* nor whitespace, did the same).
   abstain -> no sources, one family only, attribution/question/
              hypothetical/hedge only, stale sources, or any veto --
              asserted contradiction OR a role-reversal flag anywhere
@@ -69,12 +73,18 @@ a decide() answered without searching, a receipt answering alone,
 an abstain case deciding (veto, hedge, stale, duplicate-quote
 independence included), a forged/unkeyed receipt verifying, a
 threshold lowered after construction, or a decision above
-working-but-certified. Punctuation dedup is two-sided (Qwen
-Dec 19, 2026): withdraw it if any comma/semicolon/hyphen variant
-pair still decides as two witnesses, or if genuinely distinct
-labelled quote pairs collapse to one normalised key above 5% on
-a labelled set of >=50 pairs (distinct = differing lexical
-content, not punctuation alone). Role veto as a class guard is
+working-but-certified. Punctuation/Cf dedup is two-sided (Qwen
+Dec 19, 2026): withdraw it if any comma/semicolon/hyphen or Cf
+variant pair still decides as two witnesses, or if genuinely
+distinct labelled quote pairs collapse to one normalised key
+above 5% on a labelled set of >=50 pairs (distinct = differing
+lexical content, not punctuation/Cf alone). ZWJ watch: ZWJ
+(U+200D) is Cf and is deleted like the rest; where ZWJ is
+meaning-bearing (Indic conjuncts, emoji sequences) deletion
+could in principle collapse genuinely distinct quotes to one
+key -- conservative for deciding (one witness, abstain), and
+the labelled distinct arm is lexical English, not ZWJ-bearing
+scripts, so the watch stands. Role veto as a class guard is
 refused: it inherits grade_ledger's unchanged detector, whose
 adverb-between-endpoints and global passive-exemption walks
 still decide; the flag/veto is kept, the gap labelled.
@@ -119,14 +129,23 @@ def _key_bytes(key):
 
 
 def _norm_quote(quote):
-    """Witness key: casefold, map every Unicode punctuation
-    character (category P*: comma, semicolon, hyphen, quotes,
-    apostrophe, slash, brackets...) to a space, collapse
-    whitespace. Punctuation variants of one quote share a key;
-    quotes differing in words/numbers keep distinct keys."""
+    """Witness key: casefold, delete every Unicode Cf format
+    character (soft hyphen U+00AD, ZWSP/ZWNJ/ZWJ U+200B-U+200D,
+    word joiner U+2060, BOM U+FEFF, bidi controls -- delete, not
+    space, so "bl<ZWSP>ue" joins to "blue" and "blue<ZWSP>today"
+    stays "bluetoday", never inventing a word break), map every
+    Unicode punctuation character (category P*: comma, semicolon,
+    hyphen, quotes, apostrophe, slash, brackets...) to a space,
+    collapse whitespace. Punctuation/Cf variants of one quote
+    share a key; quotes differing in words/numbers keep distinct
+    keys. ZWJ watch: deleted like all Cf; where ZWJ carries
+    meaning (Indic conjuncts, emoji sequences) deletion could
+    collapse distinct quotes -- one witness/abstain direction,
+    labelled, not covered by the lexical distinct-pair arm."""
     spaced = "".join(
         " " if unicodedata.category(ch).startswith("P") else ch
-        for ch in quote.casefold())
+        for ch in quote.casefold()
+        if unicodedata.category(ch) != "Cf")
     return " ".join(spaced.split())
 
 

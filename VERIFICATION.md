@@ -249,3 +249,30 @@ stand: injected/captured searcher, coordinated paraphrase of
 one origin not caught, family independence supplied not proven,
 key holder can mint receipts, in-process introspection (process
 split not claimed), lexical support refused as truth.
+
+Qwen re-grade of 7ed76f7f (Dec 19, 2026): manifest integrity
+proven (full hash 227037f8… published, 59 entries); byte custody
+of python/no_hard_drive.py refused (transcription mismatched the
+manifest line, never repaired, not run), test file blocked;
+punctuation arms predicted, not run. New break disputed: Unicode
+Cf format characters (soft hyphen U+00AD, ZWSP U+200B, etc.) are
+neither P* nor whitespace, so an invisible character minted a
+second witness. Fixed Dec 19, 2026: _norm_quote deletes every Cf
+character -- delete, not space ("bl<ZWSP>ue" -> "blue",
+"blue<ZWSP>today" -> "bluetoday", no invented word break);
+punctuation still maps to space. ZWJ (U+200D) watch: deleted
+like all Cf; where ZWJ is meaning-bearing (Indic conjuncts,
+emoji sequences) deletion could collapse genuinely distinct
+quotes to one key -- conservative/abstain direction, labelled,
+distinct arm is lexical English and does not cover it.
+Two-sided withdrawal pre-stated: withdraw if any Cf variant
+(soft hyphen/ZWSP/ZWNJ/ZWJ/word joiner/BOM/bidi) still decides
+as two witnesses, or genuinely distinct labelled pairs collapse
+above 5% on >=50 pairs (test set: 50 pairs, collapse 0/50).
+Tests: python/test_no_hard_drive.py ALL PASS (78 checks).
+Boundaries stand: role veto class guard refused (detector
+unchanged, walks labelled), injected/captured searcher,
+coordinated paraphrase not caught, family independence supplied
+not proven, key holder can mint receipts, in-process
+introspection (process split not claimed), lexical support
+refused as truth.

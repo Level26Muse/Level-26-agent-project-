@@ -17,7 +17,20 @@ Punctuation dedup withdrawal is two-sided: withdraw if any
 comma/semicolon/hyphen variant pair still decides as two
 witnesses, OR genuinely distinct labelled pairs collapse above
 5% on >=50 pairs below. Role veto as class guard refused and
-unchanged here (detector walks stand, gap labelled)."""
+unchanged here (detector walks stand, gap labelled).
+
+Qwen re-grade Dec 19, 2026 (7ed76f7f): manifest proven, byte
+custody refused (transcription, not run), punctuation arms
+predicted pass; new break disputed -- Unicode Cf format
+characters (soft hyphen, ZWSP, etc.) are neither P* nor
+whitespace, so an invisible character mints a second witness.
+Cf dedup withdrawal is two-sided, same shape: withdraw if any
+Cf variant below still decides as two witnesses, OR genuinely
+distinct labelled pairs collapse above 5% on >=50 pairs.
+ZWJ (U+200D) watch: deleted like all Cf; meaning-bearing ZWJ
+(Indic conjuncts, emoji sequences) could collapse distinct
+quotes -- abstain direction, labelled, distinct arm below is
+lexical English and does not cover it."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -90,6 +103,29 @@ cases = [
     ("internal punctuation variants, two families, one witness",
      [Source("a", "weather", "The sky, is blue; today"),
       Source("b", "optics", "The sky is blue-today")]),
+    # Cf variants: each quote still scores asserted (Cf after a
+    # word / leading), so abstention here is dedup, not support.
+    ("ZWSP variant, two families, one witness",
+     [Source("a", "weather", "The sky is blue\u200b today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("ZWNJ variant, two families, one witness",
+     [Source("a", "weather", "The sky is blue\u200c today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("ZWJ variant, two families, one witness (watch item)",
+     [Source("a", "weather", "The sky is blue\u200d today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("word-joiner variant, two families, one witness",
+     [Source("a", "weather", "The sky is blue\u2060 today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("BOM variant, two families, one witness",
+     [Source("a", "weather", "\ufeffThe sky is blue today"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("bidi-control variant, two families, one witness",
+     [Source("a", "weather", "The sky is \u202ablue today\u202c"),
+      Source("b", "optics", "The sky is blue today")]),
+    ("soft-hyphen + comma variant, two families, one witness",
+     [Source("a", "weather", "The sky is blue\u00ad, today"),
+      Source("b", "optics", "The sky is blue today")]),
     ("same source id, two families",
      [Source("a", "weather", "The sky is blue today"),
       Source("a", "optics", "The sky is blue on clear days")]),
@@ -181,6 +217,27 @@ for variant in ("The sky is blue, today", "The sky is blue; today",
                 "The sky is blue-today", "The sky: is blue (today)!"):
     check(f"punctuation variant one key: {variant}",
           _norm_quote(variant) == _norm_quote("The sky is blue today"))
+# same-witness arm at the key level, by Cf shape (in-word Cf
+# scores content-missing in grade_ledger, so these prove the
+# witness key, not decide-level dedup -- labelled, not hidden)
+for name, variant in (
+        ("soft hyphen in word", "The sky is bl\u00adue today"),
+        ("ZWSP in word", "The sky is bl\u200bue today"),
+        ("ZWNJ in word", "The sky is bl\u200cue today"),
+        ("ZWJ in word (watch)", "The sky is bl\u200due today"),
+        ("word joiner in word", "The sky is bl\u2060ue today"),
+        ("BOM leading", "\ufeffThe sky is blue today"),
+        ("bidi isolate", "The sky is \u2066blue today\u2069")):
+    check(f"Cf variant one key: {name}",
+          _norm_quote(variant) == _norm_quote("The sky is blue today"))
+# delete, not space: Cf between words with no spaces must not
+# invent a word break
+check("Cf delete-not-space: blue<ZWSP>today != blue today",
+      _norm_quote("The sky is blue\u200btoday")
+      != _norm_quote("The sky is blue today"))
+check("Cf delete-not-space: blue<ZWJ>today == bluetoday",
+      _norm_quote("The sky is blue\u200dtoday")
+      == _norm_quote("The sky is bluetoday"))
 
 # role-reversal: flag alone abstains, and VETOES beside asserting families
 m, _ = mind([Source("a", "news", "The man bit the dog by accident"),
