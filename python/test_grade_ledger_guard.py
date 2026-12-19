@@ -419,6 +419,26 @@ def main():
     assert wc_rejected/len(wc_genuine)<=0.05
     print(f"wordclass PASS compound={len(compound_pairs)}/"
           f"{len(compound_pairs)} flagged genuine within 5%")
+    # Positional-class joint (Dec 19, 2026): -ly nouns at the
+    # claim head followed by non-pivot content ("holly dog") and
+    # focus particles (only/even/just/also, scope-bearing) walked
+    # as adverb-class. Head+non-pivot-follower => argument;
+    # focus defaults argument. WITHDRAW if any of the 7+4 below
+    # is accepted, or genuine60/compound24 above regress.
+    positional=[]
+    for n in ["holly","molly","dolly","gully","belly","tally","welly"]:
+        positional.append((f"The {n} dog bit the man",
+                           f"The dog {n} bit the man"))
+    for f in ["only","even","just","also"]:
+        positional.append((f"The {f} dog bit the man",
+                           f"The dog {f} bit the man"))
+        positional.append((f"The dog {f} bit the man",
+                           f"The {f} dog bit the man"))
+    pos_accepted=sum(1 for c,q in positional
+                     if support_assessment(c,q)[1]=="asserted")
+    print(f"positional walks={len(positional)} accepted={pos_accepted}")
+    assert pos_accepted==0
+    print("positional PASS 7 -ly + 4 focus flagged both directions")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

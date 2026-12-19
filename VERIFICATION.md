@@ -438,3 +438,20 @@ above 5%. Boundaries, labelled: unlisted non--ly adverb may
 false-reject; -ly noun outside the exception list can walk;
 symmetric abstain, crafted claim passive in same unit lexical,
 support refused as truth. This is word class, not understanding.
+
+Positional-class joint (Dec 19, 2026): -ly candidates at the
+claim head followed by a non-pivot content token ("holly dog
+bit man" -> "dog holly bit man", 7 labelled) and focus
+particles only/even/just/also (scope-bearing: "only dog" vs
+"dog only", 4 labelled, both directions) walked as
+adverb-class under the word-class joint. Fix: head position
+with a non-pivot follower classifies as argument; focus words
+default to argument and never exempt; common -ly nouns added
+to the exception list. Genuine medial fronting (adverb
+followed by the pivot verb, 60 pairs half unlisted) and
+compound swaps (24) must not regress. Boundaries, labelled:
+a genuine fronted adverb at claim head ("silently dog bit
+man" for "dog silently bit man") now flags conservatively;
+-ly noun outside the exception list in medial position can
+still walk; lexical word class, not understanding; support
+refused as truth.

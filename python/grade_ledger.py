@@ -136,19 +136,39 @@ def semantic_coverage(claim,quote):
 # minus known -ly nouns. This is word class, not understanding:
 # an unlisted non--ly adverb false-rejects (labelled), a -ly noun
 # outside the exception list can still walk (labelled).
+# Positional-class joint (Dec 19, 2026): focus particles
+# (only/even/just/also) are scope-bearing, not manner adverbs --
+# "only dog bit man" vs "dog only bit man" changes what is
+# restricted, so they default to argument and never exempt.
+# A -ly candidate at the claim head followed by a non-pivot
+# content token ("holly dog bit man" -> "dog holly bit man")
+# is a compound argument, not a fronted adverb: genuine medial
+# fronting has the adverb followed by the pivot verb. Head
+# position + non-pivot follower => argument (conservative).
+FOCUS_WORDS={"only","even","just","also"}
 ADVERB_WORDS={"often","already","soon","again","today","yesterday",
- "tomorrow","now","then","just","also","even","only","almost",
+ "tomorrow","now","then","almost",
  "nearly","quite","rather","always","never","sometimes","rarely",
  "hardly","barely","scarcely","seldom","recently","usually",
  "finally","suddenly"}
 LY_NOUNS={"family","italy","rally","ally","supply","jelly","folly",
  "bully","reply","apply","butterfly","dragonfly","firefly","july",
- "assembly","anomaly","monopoly","melancholy","homily","silly"}
+ "assembly","anomaly","monopoly","melancholy","homily","silly",
+ "holly","molly","dolly","gully","belly","tally","welly","lily",
+ "medley","pulley","valley","alley","barley","parsley","volley",
+ "parley","trolley","dilly"}
 def _word_class(t):
+    if t in FOCUS_WORDS: return "argument"
     if t in ADVERB_WORDS: return "adverb"
     if len(t)>4 and t.endswith("ly") and t not in LY_NOUNS:
         return "adverb"
     return "argument"
+def _word_class_at(raw,i,pivot):
+    # positional: head adverb-candidate followed by non-pivot
+    # content is a compound argument, not a fronted adverb
+    if i==0 and i+1<len(raw) and i+1!=pivot:
+        return "argument"
+    return _word_class(raw[i])
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
     ct={canon(t) for t in token_list(claim) if t not in STOP}
@@ -212,7 +232,8 @@ def semantic_guard(claim,quote):
                 if cseq[a]==cseq[b]: continue
                 if (b==a+1 and a<=1
                         and ((a<pivot and b<pivot) or (a>pivot and b>pivot))
-                        and {_word_class(craw[a]),_word_class(craw[b])}
+                        and {_word_class_at(craw,a,pivot),
+                             _word_class_at(craw,b,pivot)}
                             =={"adverb","argument"}):
                     continue  # adverb fronting, meaning preserved
                 swapped=list(cseq); swapped[a],swapped[b]=swapped[b],swapped[a]
@@ -272,7 +293,8 @@ def semantic_guard(claim,quote):
         qcontent=[t for _,t in qpos]
         for a in (0,1):
             if a+1>=len(cseq) or cseq[a]==cseq[a+1]: continue
-            if {_word_class(craw[a]),_word_class(craw[a+1])}!={"argument"}:
+            if {_word_class_at(craw,a,pivot),
+                _word_class_at(craw,a+1,pivot)}!={"argument"}:
                 continue
             for j in range(len(qcontent)-1):
                 if (qcontent[j],qcontent[j+1])==(cseq[a+1],cseq[a]) and \
