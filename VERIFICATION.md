@@ -178,3 +178,14 @@ cases 0.20/attribution, corroboration 0; symmetric/swap corpus
 5/5 flag-abstain at 0.85, score-rejection 0; two-sided guard arms
 still 0.0% / 0-of-50 on the labelled set. Boundary: lexical, finite
 tables, abstention is not adjudication; support refused as truth.
+
+Writer/reader split (Dec 18, 2026 night, Qwen c0e0cd07 next joint):
+GradeLedgerWriter holds token+HMAC key; writer.reader() returns
+GradeLedgerReader with only corroboration/verify_chain/reorder
+callables — no db, writer_token, hmac_key, or append attribute,
+__slots__ blocks attaching one. Reader counts equal writer counts;
+direct-SQL forgery without key counts 0 through Reader. Boundary:
+in-process Python introspection can reach closure cells; true
+separation is a process/service split, not claimed. Asymmetric
+extra-word role swap ("man bit dog by accident") now flags/abstains
+via windowed transposition check. Support still refused as truth.

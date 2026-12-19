@@ -151,10 +151,15 @@ def semantic_guard(claim,quote):
     qseq=[canon(t) for t in token_list(quote) if t not in STOP]
     qtoks=token_list(quote)
     passive="by" in qtoks and bool(set(qtoks)&{"was","were","been","be","is","are"})
-    if len(cseq)>=3 and len(cseq)==len(qseq) and cseq!=qseq and not passive:
-        diff=[i for i,(a,b) in enumerate(zip(cseq,qseq)) if a!=b]
-        if len(diff)==2 and cseq[diff[0]]==qseq[diff[1]] and cseq[diff[1]]==qseq[diff[0]]:
-            return ("role-reversal",1.0)  # flag, not cap: abstain
+    if len(cseq)>=3 and cseq!=qseq and not passive:
+        # Asymmetric extra quote words ("man bit dog by accident" for
+        # claim "dog bit man") must not walk through: check every
+        # length-matched window of qseq for a single transposition.
+        for off in range(len(qseq)-len(cseq)+1):
+            win=qseq[off:off+len(cseq)]
+            diff=[i for i,(a,b) in enumerate(zip(cseq,win)) if a!=b]
+            if len(diff)==2 and cseq[diff[0]]==win[diff[1]] and cseq[diff[1]]==win[diff[0]]:
+                return ("role-reversal",1.0)  # flag, not cap: abstain
     return ("semantic-ok",1.0)
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
@@ -285,7 +290,7 @@ def support_score(claim,quote):
         score=min(score,cap)
     return round(score,4)
 
-class GradeLedger:
+class GradeLedgerWriter:
     def __init__(self,path,writer_token,hmac_key=None):
         # Forgery bound (Qwen re-grade Dec 18, 2026): entry_hash is
         # self-computable, so unkeyed it is tamper-EVIDENCE only --
@@ -354,6 +359,28 @@ class GradeLedger:
             if not hmac.compare_digest(self._entry_hash(d),h or ""): return False
             prev=h
         return True
+    def reader(self):
+        """Hand Dot/birds a keyless Reader: counts, never rows/key."""
+        return GradeLedgerReader(self.corroboration,self.verify_chain)
+
+class GradeLedgerReader:
+    """Reader side of writer/reader split (Qwen Dec 18, 2026).
+
+    Holds only two bound count/verify callables. No db handle, no
+    writer_token, no hmac_key attribute exists to leak or mint with;
+    __slots__ blocks attaching one. In-process Python cannot stop a
+    determined introspector reaching closure cells -- that boundary
+    is a process/service split, named plainly, not claimed here.
+    """
+    __slots__=("_corroboration","_verify_chain")
+    def __init__(self,corroboration,verify_chain):
+        self._corroboration=corroboration; self._verify_chain=verify_chain
+    def corroboration(self,claim_id): return self._corroboration(claim_id)
+    def verify_chain(self): return self._verify_chain()
+    def reorder(self,claim_ids):
+        return sorted(claim_ids,key=lambda c:-self.corroboration(c))
+
+GradeLedger=GradeLedgerWriter  # back-compat alias
 
 def self_test():
     with tempfile.TemporaryDirectory() as td:
