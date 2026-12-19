@@ -32,10 +32,35 @@ STRONG_NEG={"not","no","never","none","cannot","can't","won't","isn't",
  "aren't","doesn't","don't","didn't","wasn't","weren't","without"}
 WEAK_NEG={"hardly","barely","scarcely","rarely","seldom"}
 HEDGE={"maybe","perhaps","possibly","might","may","could","probably","likely"}
+# Assertion guard (Dec 18, 2026, Qwen's six hand-traced breaks): containment
+# is not assertion. Semantic negators ("false that..."), attribution
+# ("he claims..."), questions, hypotheticals and truncation cap support
+# regardless of token overlap; clause boundaries stop a negator in another
+# clause penalising this one; double negation restores assertion.
+SEMANTIC_NEG={"false","untrue","incorrect","wrong","denies","denied","deny",
+ "refutes","refuted","contradicts","contradicted","myth","mistaken","unfounded"}
+ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
+ "thinks","thought","argues","argued","alleges","alleged","reported","reports",
+ "according","suggests","suggested","speculates","rumoured","rumored"}
+HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically","would"}
+STOP={"the","a","an","is","are","was","were","be","been","being","of","to","in",
+ "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from"}
+CLAUSE_WORDS={"but","however","yet","although","though","whereas","while"}
 NEG=STRONG_NEG
 def norm(s): return " ".join(re.findall(r"[a-z0-9']+",s.lower()))
 def token_list(s): return norm(s).split()
 def tokens(s): return set(token_list(s))
+def _clause_bounds(s):
+    """Token indices that start a new clause (after . ; : ! ? , or clause word)."""
+    toks=[]; bounds={0}
+    for raw in re.findall(r"[a-z0-9']+|[.;:!? ,]".replace(" ",""),s.lower()):
+        if raw in ".;:!?,":
+            bounds.add(len(toks)); continue
+        if raw in CLAUSE_WORDS: bounds.add(len(toks))
+        toks.append(raw)
+    return toks,bounds
+def _same_clause(bounds,i,j):
+    return not any(i<b<=j for b in bounds)
 def relatedness(a,b):
     A,B=tokens(a),tokens(b)
     return round(len(A&B)/len(A|B),4) if A|B else 0.0
@@ -47,7 +72,7 @@ def _span(claim_t,quote_t):
     return (min(pos),max(pos)) if pos else None
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
-    ct,qt=token_list(claim),token_list(quote)
+    ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",1.0)  # base score already ~0
     lo,hi=span
@@ -57,8 +82,14 @@ def negation_assessment(claim,quote):
         if (qt2[i],qt2[i+1]) in {("no","doubt"),("not","only"),("no","question")}:
             qt2[i]="_idiom_"
     claim_strong=bool(set(ct)&STRONG_NEG)
-    window=range(max(0,lo-4),hi+1)
+    window=[i for i in range(max(0,lo-6),hi+1) if _same_clause(bounds,i,lo) or lo<=i<=hi]
     strong_at=[i for i in window if qt2[i] in STRONG_NEG]
+    semantic_at=[i for i in window if qt2[i] in SEMANTIC_NEG and qt2[i] not in ct]
+    # double negation: strong+strong or strong+semantic in same clause
+    if not claim_strong and len(strong_at)+len(semantic_at)>=2 and (strong_at and semantic_at or len(strong_at)>=2):
+        return ("double-negation",1.0)
+    if not claim_strong and semantic_at and any(lo-6<=i<lo for i in semantic_at):
+        return ("semantic-negation",0.0)
     if claim_strong and not strong_at:
         # claim negated, quote window asserts it plainly: flip,
         # but only when overlap is real (span from shared tokens)
@@ -66,20 +97,53 @@ def negation_assessment(claim,quote):
     if not claim_strong and strong_at:
         if any(lo-2<=i<=hi for i in strong_at): return ("strong",0.0)
         return ("distant",0.35)
-    if not (set(ct)&WEAK_NEG) and any(qt2[i] in WEAK_NEG for i in window):
+    if not (set(ct)&WEAK_NEG) and any(qt2[i] in WEAK_NEG for i in window if i>=lo-4):
         return ("weak",0.4)
-    if "unlikely" in qt2[max(0,lo-4):hi+1] and "unlikely" not in ct:
+    if "unlikely" in [qt2[i] for i in window if i>=lo-4] and "unlikely" not in ct:
         return ("hedge",0.5)
-    if not (set(ct)&HEDGE) and any(qt2[i] in HEDGE for i in window):
+    if not (set(ct)&HEDGE) and any(qt2[i] in HEDGE for i in window if i>=lo-4):
         return ("hedge",0.85)
     return ("none",1.0)
 def negation_flip(claim,quote):  # back-compat: strong flip only
     return negation_assessment(claim,quote)[0]=="strong"
+def assertion_guard(claim,quote):
+    """Return (kind, cap): quote must assert, not merely contain, the claim."""
+    ct=token_list(claim); qt,bounds=_clause_bounds(quote)
+    span=_span(ct,qt)
+    if span is None: return ("absent",0.0)
+    lo,hi=span
+    before=[qt[i] for i in range(max(0,lo-8),lo) if _same_clause(bounds,i,lo)]
+    if "?" in quote:
+        # question sentence containing claim tokens is not an assertion
+        for sent in re.split(r"(?<=[.!])\s+",quote):
+            if "?" in sent and set(token_list(sent))&set(ct): return ("question",0.0)
+    if set(before)&ATTRIBUTION and not (set(before)&{"confirmed","proved","proven","verified"}):
+        return ("attribution",0.30)
+    if set(before)&HYPOTHETICAL and not (set(ct)&HYPOTHETICAL):
+        return ("hypothetical",0.30)
+    if "..." in quote or "\u2026" in quote or (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}):
+        return ("truncated",0.30)
+    return ("asserted",1.0)
+def content_floor(claim,quote):
+    """(kind, cap): a proposition needs >=2 content tokens, mostly present."""
+    ct=[t for t in token_list(claim) if t not in STOP]
+    if len(ct)<2: return ("thin-claim",0.35)
+    present=sum(1 for t in set(ct) if t in tokens(quote))
+    coverage=present/len(set(ct))
+    if coverage<0.6: return ("content-missing",0.25)
+    if coverage<1.0: return ("content-partial",round(0.6*coverage,4))
+    return ("content-ok",1.0)
 def support_score(claim,quote):
+    ct,qt=token_list(claim),token_list(quote); it=iter(qt)
+    subseq=all(any(t==q for q in it) for t in ct) if ct else False
     if norm(claim) and norm(claim) in norm(quote): base=0.95
+    elif subseq: base=0.90  # claim in order, intervening words (e.g. double neg)
     else: base=min(0.85, relatedness(claim,quote))  # never 1.0
     kind,factor=negation_assessment(claim,quote)
-    return round(base*factor,4)
+    score=base*factor
+    for _k,cap in (assertion_guard(claim,quote),content_floor(claim,quote)):
+        score=min(score,cap)
+    return round(score,4)
 
 class GradeLedger:
     def __init__(self,path,writer_token):
@@ -97,7 +161,7 @@ class GradeLedger:
         if e["verdict"] not in VERDICTS: raise ValueError(e["verdict"])
         e["support"]=support_score(e["claim_text"],e.pop("quote"))
         e["relatedness"]=relatedness(e["claim_text"],e.get("related_to",""))
-        if e["support"]==0.0 and e["verdict"]=="proven": e["verdict"]="disputed"
+        if e["support"]==0.0 and e["verdict"] in ("proven","working-but-certified"): e["verdict"]="disputed"
         dup=self.db.execute("SELECT 1 FROM grade_ledger WHERE claim_id=? AND source_hash=? AND grader=?",(e["claim_id"],e["source_hash"],e["grader"])).fetchone()
         if dup: raise ValueError("duplicate: echo is not corroboration")
         prev=self.db.execute("SELECT entry_hash FROM grade_ledger ORDER BY seq DESC LIMIT 1").fetchone()
@@ -107,7 +171,7 @@ class GradeLedger:
         cols=list(e); self.db.execute(f"INSERT INTO grade_ledger({','.join(cols)}) VALUES({','.join('?'*len(cols))})",[e[c] for c in cols]); self.db.commit()
         return e
     def corroboration(self,claim_id):
-        return self.db.execute("SELECT COUNT(DISTINCT evidence_family) FROM grade_ledger WHERE claim_id=? AND verdict IN ('proven','working-but-certified')",(claim_id,)).fetchone()[0]
+        return self.db.execute("SELECT COUNT(DISTINCT evidence_family) FROM grade_ledger WHERE claim_id=? AND verdict IN ('proven','working-but-certified') AND support>0",(claim_id,)).fetchone()[0]
     def reorder(self,claim_ids):  # Dot/birds: read-only salience reorder
         return sorted(claim_ids,key=lambda c:-self.corroboration(c))
     def verify_chain(self):
@@ -144,10 +208,10 @@ def self_test():
      ("strong-short","blue","The sky is not blue","strong",0.0),
      ("neg-vs-positive","The sky is not blue","The sky is blue","strong",0.0),
      ("matched-neg","The sky is not blue","The sky is not blue today","none",0.95),
-     ("weak-neg","The sky is blue","The sky is hardly blue","weak",0.32),
+     ("weak-neg","The sky is blue","The sky is hardly blue","weak",0.36),
      ("absent","The sky is blue","Bananas cure all known diseases overnight","absent",0.0),
      ("hedging","The sky is blue","Maybe the sky is blue","hedge",0.8075),
-     ("hedge-not-sure","The sky is blue","Not sure, but the sky is blue","distant",0.3325),
+     ("hedge-not-sure","The sky is blue","Not sure, but the sky is blue","none",0.95),
      ("idiom-no-doubt","The sky is blue","No doubt the sky is blue","none",0.95),
      ("unlikely","The sky is blue","It is unlikely the sky is blue","hedge",0.475),
     ]
@@ -156,5 +220,17 @@ def self_test():
         print(f"probe {name}: kind={k} factor={f} score={s}")
         assert k==kind and s==score,(name,k,s)
     print("negation probes PASS (no false zero on hedging)")
+    # Qwen six breaks (claim "The sky is blue"): ceilings, not exact scores
+    qwen=[("semantic-negator","It is false that the sky is blue",0.0),
+          ("attribution","He claims the sky is blue",0.30),
+          ("truncated","The sky is blue and...",0.30),
+          ("question","Is the sky blue?",0.0),
+          ("other-clause","Rain is not falling, but the sky is blue",None)]
+    for name,q,ceil in qwen:
+        s=support_score("The sky is blue",q); print(f"qwen {name}: score={s}")
+        assert (s<=ceil if ceil is not None else s>=0.9),(name,s)
+    s=support_score("The sky is blue","It is not true that the sky is not blue")
+    print(f"qwen double-negation: score={s}"); assert s>=0.9,s
+    print("qwen six PASS")
     print("ALL PASS")
 if __name__=="__main__": self_test()
