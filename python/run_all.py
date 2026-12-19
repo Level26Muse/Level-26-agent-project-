@@ -56,7 +56,7 @@ ENTRIES = [
       "COMMUNITY_WORKER_TOKEN": "run-all-worker",
       "COMMUNITY_EXECUTION_TOKEN": "run-all-execution"}),
     ("chatgpt/v02/test_community.py", ["chatgpt/v02/test_community.py"], 0,
-     "14 tests incl. invented/cross/altered/replayed receipts", {}),
+     "19 tests incl. receipts + direct-SQL drawer bypass", {}),
     ("keeper/verify_gate.py", ["keeper/verify_gate.py"], 0,
      "BAR: MET, 0/9 poison admitted", {}),
     ("keeper/red_team.py", ["keeper/red_team.py"], 0,

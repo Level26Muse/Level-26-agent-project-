@@ -16,7 +16,15 @@ python community.py
 ```
 
 Workers may create claims and record evidence. Only the keeper capability may
-change Audit Charter drawers or record investigation receipts. Only the
+change Audit Charter drawers or record investigation receipts. Drawer
+authority is a keeper-signed transition chain (`drawer_transitions`), not the
+mutable `claims.drawer` cache: `claim()` verifies the chain and reports
+`raw_drawer`/`drawer_tampered`, so direct-SQL `UPDATE claims SET
+drawer='proven'`, a forged claim row, or a forged transition cannot promote a
+claim. Deleting transition rows can only roll the effective drawer back
+toward `disputed`. Rotating the keeper token makes old transitions
+unverifiable and therefore `disputed` (fail-closed); re-issue transitions
+under the new keeper capability deliberately. Only the
 separate execution capability may mint execution events. The actor is
 authenticated by a secret capability token, not by a caller-supplied name.
 
@@ -32,9 +40,11 @@ of paraphrases from one original source is one evidence family. Distinct
 source roots are separate families. This is an ancestry heuristic, not proof
 of real-world independence.
 
-Security boundary: this is a local, single-process prototype. Anyone who can
-modify the process, read its secrets, or write directly to SQLite can bypass
-these checks. Production requires a trusted service boundary, authenticated
+Security boundary: this is a local, single-process prototype. Direct SQLite
+writes can no longer promote a drawer without the keeper capability, but
+anyone who can modify the process or read its secrets can extract that
+capability, and direct DB writes can still delete/roll back transitions or
+forge evidence/investigation rows. Production requires a trusted service boundary, authenticated
 identities, append-only audit events, DB access controls, and independent
 snapshot/hash verification. Event binding proves an event was issued by the
 holder of the execution capability and was not altered or replayed inside

@@ -1,11 +1,12 @@
-import tempfile, unittest
+import sqlite3, tempfile, unittest
 from pathlib import Path
 from community import Community, AuthorizationError
 
 class V02Tests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.app = Community(str(Path(self.tmp.name)/"test.db"),
+        self.db_path = str(Path(self.tmp.name)/"test.db")
+        self.app = Community(self.db_path,
                              "keeper-secret", ["worker-secret"],
                              "execution-secret")
         self.claim = self.app.create_claim("Test proposition", "worker-secret")
@@ -111,10 +112,11 @@ class V02Tests(unittest.TestCase):
     def test_14_registry_tamper_breaks_signature(self):
         event = self.app.record_execution_event(
             self.claim, "search", {"query": "Q"}, "execution-secret")
-        self.app.db.execute(
+        raw = sqlite3.connect(self.db_path)
+        raw.execute(
             "UPDATE execution_events SET detail=? WHERE id=?",
             ('{"query":"tampered"}', event["event_id"]))
-        self.app.db.commit()
+        raw.commit(); raw.close()
         tampered = dict(event, detail={"query": "tampered"})
         with self.assertRaisesRegex(ValueError, "Unauthentic"):
             self.app.record_investigation(self.claim, "Q", [tampered],
@@ -130,6 +132,61 @@ class V02Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.app.record_evidence(self.claim, "B", "Missing parent", "worker-secret",
                                      parent_ids=["ev-missing"])
+
+    def _raw_sql(self, *statements):
+        raw = sqlite3.connect(self.db_path)
+        for sql, params in statements:
+            raw.execute(sql, params)
+        raw.commit(); raw.close()
+
+    def test_15_direct_sql_cannot_promote_drawer(self):
+        self._raw_sql(
+            ("UPDATE claims SET drawer='proven' WHERE id=?", (self.claim,)))
+        claim = self.app.claim(self.claim)
+        self.assertEqual(claim["drawer"], "disputed")
+        self.assertEqual(claim["raw_drawer"], "proven")
+        self.assertTrue(claim["drawer_tampered"])
+
+    def test_16_direct_sql_forged_claim_and_transition_ignored(self):
+        self._raw_sql(
+            ("INSERT INTO claims VALUES('claim-forged','Forged','proven',"
+             "'2026-12-18','2026-12-18')", ()),
+            ("INSERT INTO drawer_transitions VALUES('drawer-forged',?,"
+             "'proven','2026-12-18','',?)", (self.claim, "0" * 64)))
+        self.assertEqual(self.app.claim("claim-forged")["drawer"], "disputed")
+        claim = self.app.claim(self.claim)
+        self.assertEqual(claim["drawer"], "disputed")
+        self.assertTrue(claim["drawer_tampered"])
+
+    def test_17_keeper_transition_after_tamper_repairs_cache(self):
+        self._raw_sql(
+            ("UPDATE claims SET drawer='proven' WHERE id=?", (self.claim,)))
+        self.app.update_claim_drawer(
+            self.claim, "working-but-certified", "keeper-secret")
+        claim = self.app.claim(self.claim)
+        self.assertEqual(claim["drawer"], "working-but-certified")
+        self.assertEqual(claim["raw_drawer"], "working-but-certified")
+        self.assertFalse(claim["drawer_tampered"])
+
+    def test_18_deleting_transitions_rolls_back_never_promotes(self):
+        self.app.update_claim_drawer(self.claim, "proven", "keeper-secret")
+        self.assertEqual(self.app.claim(self.claim)["drawer"], "proven")
+        self._raw_sql(
+            ("DELETE FROM drawer_transitions WHERE claim_id=?", (self.claim,)))
+        claim = self.app.claim(self.claim)
+        self.assertEqual(claim["drawer"], "disputed")
+        self.assertTrue(claim["drawer_tampered"])
+
+    def test_19_execution_and_invalid_drawer_rejected(self):
+        with self.assertRaises(AuthorizationError):
+            self.app.update_claim_drawer(
+                self.claim, "proven", "execution-secret")
+        with self.assertRaises(ValueError):
+            self.app.update_claim_drawer(
+                self.claim, "certain", "keeper-secret")
+        self.assertEqual(self.app.claim(self.claim)["drawer"], "disputed")
+        self.assertFalse(hasattr(self.app, "db"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
