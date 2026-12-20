@@ -1317,3 +1317,28 @@ ambiguous sarcasm (sure thing/good one/right on) and
 evidence-suggests asserting remain labelled design;
 support refused as truth; sealed canary withheld; CI
 unconfirmed through this lane.
+
+Dec 20, 2026 hypothetical-mood II joint (house probes at
+f6a16e85, paced lane; Qwen f6 grade not yet on disk in this
+lane, so no Qwen break list is claimed): framed worlds do not
+assert here/now -- in theory/principle, imagination/fantasy/
+dream noun frames, perfect/ideal world, another universe/
+alternate history, scenario/model/simulation/counterfactual/
+textbook/example frames, assumption nouns (under/on the
+assumption), take/treat-as for now/for the exercise,
+argument's sake, as-though/as-it-were, so-to-speak/in-a-sense/
+metaphorically/figuratively qualifiers, on paper, future
+will/shall-be plus time adjunct. Assertive idiom frames assert:
+if anything, if you ask me, picture this, imagine that, would
+you believe it, truth be told, for example/instance, in
+practice/fact/reality, believe it or not, I would say/argue,
+in the picture/photograph; frame exemption dies if the
+remainder denies or hypothesises. Reality override (in theory
+and in fact) and given/since presupposition assert. Guard
+stratum qwen-f6-hypothetical flag25 accepted 0 genuine18
+rejected 0; prior strata held. Two-sided withdrawal: withdraw
+if any framed-world flag corroborates or any assertive-frame
+genuine rejects. Boundaries: closed frame lists; speaker
+assumption (I assume) still flags; modal could/might/may caps
+as hedge by prior design; support refused as truth; sealed
+canary withheld; CI unconfirmed through this lane.

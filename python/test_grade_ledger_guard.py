@@ -1988,6 +1988,45 @@ def main():
     assert _386a==0 and _386r==0 and all(k=="hedge" for _,k in _386h), _386h
     print("qwen-386 PASS auxiliary-ellipsis cessation hypothetical "
           "governing-verb-tail degree-hedge")
+    # Hypothetical-mood II (Dec 20, 2026, house probes at
+    # f6a16e85, paced lane; Qwen f6 grade not yet on disk):
+    # framed worlds (theory/model/scenario/dream/perfect-world/
+    # assumption-noun/take-as/as-though/figurative/on-paper/
+    # future will-be) do not assert here/now; assertive idiom
+    # frames (if anything/picture this/truth be told/for
+    # example/in practice) assert. Reality override and
+    # given/since presupposition assert. Withdraw if any flag
+    # asserts or genuine rejects.
+    _f6_flag=['The sky is blue in theory','The sky is blue in principle',
+      'The sky is blue in my imagination','The sky is blue in a perfect world',
+      'In an ideal world, the sky is blue','Take the sky to be blue for now',
+      'Treat the sky as blue for the exercise',"The sky is blue for argument's sake",
+      'Under the assumption that the sky is blue, we sail',
+      'On the assumption the sky is blue, we sail','In the model, the sky is blue',
+      'The sky is blue in the simulation','As though the sky is blue, we sail',
+      'The sky is blue, as it were','In a sense, the sky is blue',
+      'Metaphorically, the sky is blue','The sky is blue on paper',
+      'The sky is blue in this scenario','In the scenario where the sky is blue, we sail',
+      'The sky is blue in the counterfactual','In another universe, the sky is blue',
+      'The sky is blue in the dream','I dreamed the sky is blue',
+      'The sky will be blue tomorrow','So to speak, the sky is blue']
+    _f6_genuine=['I would say the sky is blue','If you ask me, the sky is blue',
+      'If anything, the sky is blue','Would you believe it, the sky is blue',
+      'Imagine that, the sky is blue','Picture this: the sky is blue',
+      'For example, the sky is blue','In practice, the sky is blue',
+      'As it happens, the sky is blue','Truth be told, the sky is blue',
+      'Believe it or not, the sky is blue','The sky is blue in the picture',
+      'The sky is blue in theory and in fact','Given that the sky is blue, we sail',
+      'Since the sky is blue, we sail','The sky is blue in fact',
+      'In reality, the sky is blue','The sky is blue in every sense']
+    _f6a=sum(1 for q in _f6_flag if support_assessment("the sky is blue",q)[1]
+             in ("asserted","double-negation"))
+    _f6r=sum(1 for q in _f6_genuine if support_assessment("the sky is blue",q)[1]
+             not in ("asserted","double-negation"))
+    print(f"qwen-f6-hypothetical flag={len(_f6_flag)} accepted={_f6a} "
+          f"genuine={len(_f6_genuine)} rejected={_f6r}")
+    assert _f6a==0 and _f6r==0
+    print("qwen-f6-hypothetical PASS framed-world assertive-frame")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

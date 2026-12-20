@@ -264,6 +264,30 @@ def _strip_idioms(toks):
     for i in range(len(out)-1):
         if (out[i],out[i+1]) in IDIOM_NEG_PHRASES: out[i]="_idiom_"
     return out
+# Hypothetical-mood II (Dec 20, 2026, house probes at f6a16e85;
+# Qwen f6 grade not yet on disk in this lane): assertive idiom
+# frames present the claim, they do not hypothesise it --
+# "if anything / picture this / truth be told, <claim>" asserts,
+# while framed-world shapes ("in theory / in the model / in a
+# perfect world, <claim>") do not assert the claim here/now.
+_ASSERTIVE_FRAMES=("if anything","if you ask me","picture this",
+ "imagine that","would you believe it","truth be told",
+ "to tell the truth","as it happens","as it turns out",
+ "for example","for instance","in practice","in fact",
+ "in reality","believe it or not","whether you believe it or not",
+ "i would say","i would argue","in the picture","in the photograph",
+ "for all practical purposes","as ever")
+def _assertive_frame(claim,quote):
+    nq,nc=norm(quote),norm(claim)
+    if not nc or nc not in nq: return False
+    hit=[f for f in _ASSERTIVE_FRAMES if f in nq]
+    if not hit: return False
+    rest=nq.replace(nc," ",1)
+    for f in hit: rest=rest.replace(f," ")
+    # frame exemption dies if the remainder itself denies or
+    # hypothesises ("picture this: <claim>, if only...")
+    return not (set(rest.split())&{"not","never","false","wrong",
+        "if","would","suppose","pretend","wish","hypothetically"})
 def tokens(s): return set(token_list(s))
 def _clause_bounds(s):
     """Token indices that start a new clause (after . ; : ! ? , or clause word)."""
@@ -2236,6 +2260,7 @@ def negation_assessment(claim,quote):
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",1.0)  # base score already ~0
+    if _assertive_frame(claim,quote): return ("none",1.0)
     sent=_sentence_negation(claim,quote)
     if sent==-2: return ("strong",0.0)
     if sent<0: return ("semantic-negation",0.0)
@@ -2371,6 +2396,7 @@ def assertion_guard(claim,quote):
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",0.0)
+    if _assertive_frame(claim,quote): return ("asserted",1.0)
     lo,hi=span
     if any(c in quote for c in "?\uff1f\u2753"):
         # answered question-ellipsis affirms ("Is it? Yes.")
@@ -2493,6 +2519,36 @@ def assertion_guard(claim,quote):
                 {canon(t) for t in ct if t not in STOP}
                 &{canon(t) for t in qt} and
                 not re.search(r"\bwould (work|hold|stand)\b",_nq2))):
+        return ("hypothetical",0.20)
+    # framed worlds do not assert here/now: theory/principle,
+    # imagination/fantasy/dream noun frames, perfect/ideal world,
+    # another universe, scenario/model/simulation/counterfactual
+    # frames, assumption nouns, take/treat-as, argument's sake,
+    # as-though/as-it-were, figurative/sense qualifiers, on paper,
+    # future will-be + time adjunct. Reality override ("in theory
+    # and in fact") asserts; given/since/as presupposition asserts
+    # and is untouched. Closed frame list, labelled.
+    if not re.search(r"\b(in fact|in reality|in practice|actually|"
+                     r"indeed)\b",_nq2) and (
+            re.search(r"\bas though\b|\bas it were\b|\bso to speak\b|"
+                      r"\bin (a|some) sense\b|\bmanner of speaking\b|"
+                      r"\b(metaphorically|figuratively)\b",_nq2)
+            or re.search(r"\bin (theory|principle)\b|\bon paper\b|"
+                         r"\bin (my|our|his|her|their|the|a) "
+                         r"(imagination|fantasy|dream|dreams)\b|"
+                         r"\bi dreamed\b|\bwishful thinking\b",_nq2)
+            or re.search(r"\b(perfect|ideal) world\b|"
+                         r"\banother universe\b|\balternate history\b|"
+                         r"\bin (the|this|a) (scenario|model|simulation|"
+                         r"counterfactual|hypothetical|textbook|example)\b|"
+                         r"\bscenario where\b",_nq2)
+            or re.search(r"\b(under|on) the assumption\b|"
+                         r"\bassumption that\b|\bfor argument's sake\b|"
+                         r"\b(take|treat) [^.]*\b(as|to be)\b[^.]*"
+                         r"\b(for now|for the exercise|as if)\b",_nq2)
+            or re.search(r"\b(will|shall) be\b[^.]*\b(tomorrow|later|"
+                         r"soon|next|in the future)\b",_nq2)
+            and norm(claim) not in _nq2):
         return ("hypothetical",0.20)
     if re.search(r"\b(per|via) [a-z']+\b|\bh t [a-z']+\b",norm(quote)) \
        and not re.search(r"\b(per|via) (my|our|the claim|this|cent|centage|se)\b",
