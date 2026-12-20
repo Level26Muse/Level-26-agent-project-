@@ -1381,3 +1381,30 @@ bee/bird-mintable through Dot. Dot suite 48 checks. Nursery
 concede/grant-that stipulative reading labelled; believe-that
 imperative attribution labelled; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this lane.
+
+Dec 20, 2026 Qwen e209 stipulative-III + presenting-III joint
+(paced lane; house probes at e2096f27, exact Qwen list not on
+disk in fixing lane): world-creation imperatives (fabricate/
+create/build/think-up/daydream/fantasise/hallucinate/permit/
+postulate/speculate/surmise/play-along/humour-me/indulge-me/
+suspend-disbelief/close-your-eyes/how-about) and ascription
+imperatives (label/mark/score/describe/portray/depict/render/
+define/set/name as, put/write/chalk down-as, paint/colour/
+make/turn/set/define/name + claim subject) cap hypothetical;
+provisional/tentative/nominal/symbolic, working-assumption/
+hypothesis, thought-experiment, mind's-eye and framed-world
+nouns (exercise/game/book/fable/poem/song/myth/allegory/
+parable/metaphor/analogy/parallel/alternate/imagined/
+fictional/simplified/toy/worked model-example, within/inside
+model-scenario-simulation, reading/version/hypothesis frames,
+model-has-it-that) cap hypothetical. Punctuated imagine-this/
+fancy-this/picture-it/imagine-it/believe-it/mind, as-follows/
+this-way, hold/take-into-account, let-me-be/record/fact and
+behold/newsflash/in-short presenting frames assert;
+unpunctuated imagine-this/believe-this still govern. Guard
+stratum qwen-e209-stipulative flag58 accepted 0 genuine46
+rejected 0; prior strata held. Nursery 192, Dot 48 unchanged.
+Boundaries: closed verb/frame lists; bare reckon stays
+attribution, labelled ambiguous; concede/grant-that
+stipulative reading labelled; support/ranking refused as
+truth; sealed canary withheld; CI unconfirmed through this lane.

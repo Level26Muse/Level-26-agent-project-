@@ -2126,6 +2126,100 @@ def main():
           f"genuine={len(_07_genuine)} rejected={_07r}")
     assert _07a==0 and _07r==0
     print("qwen-07-imperative PASS stipulative-II presenting-II")
+    # Stipulative III + presenting III (Qwen e209 joint, house
+    # probes at e2096f27, paced; exact Qwen list not on disk):
+    # world-creation/ascription imperatives, provisional/
+    # working-assumption/thought-experiment and framed-world
+    # nouns (exercise/game/book/metaphor/parallel/simplified/
+    # toy/within/inside/reading/version) flag; punctuated
+    # imagine-this/picture-it, as-follows/this-way, let-me-be/
+    # record/fact presenting frames assert. Unpunctuated
+    # imagine-this still governs. Bare "reckon" stays
+    # attribution, labelled ambiguous. Withdraw if any flag
+    # asserts or genuine rejects.
+    _e209_flag=['Fabricate a world where the sky is blue',
+      'Create a world where the sky is blue',
+      'Build a world where the sky is blue',
+      'Think up a world where the sky is blue',
+      'Daydream that the sky is blue','Fantasise that the sky is blue',
+      'Hallucinate that the sky is blue','Play along: the sky is blue',
+      'Go along with the idea that the sky is blue',
+      'Humour me: the sky is blue','Indulge me: the sky is blue',
+      'Suspend disbelief: the sky is blue',
+      'Provisionally, the sky is blue','Tentatively, the sky is blue',
+      'Working assumption: the sky is blue',
+      'Working hypothesis: the sky is blue',
+      'Thought experiment: the sky is blue',
+      'In the exercise, the sky is blue',
+      'For this exercise, the sky is blue','In the game, the sky is blue',
+      'In the book, the sky is blue','Permit a world where the sky is blue',
+      'How about the sky is blue','Close your eyes: the sky is blue',
+      "In your mind's eye, the sky is blue",
+      'Name the sky blue for now','Label the sky as blue',
+      'Mark the sky as blue','Put the sky down as blue',
+      'Describe the sky as blue','Portray the sky as blue',
+      'Paint the sky blue','Make the sky blue','Turn the sky blue',
+      'Set the sky to blue','Define the sky as blue',
+      'Postulate that the sky is blue','Speculate that the sky is blue',
+      'Surmise that the sky is blue','Nominally, the sky is blue',
+      'Symbolically, the sky is blue','In the metaphor, the sky is blue',
+      'In the parallel universe, the sky is blue',
+      'In an alternate world, the sky is blue',
+      'In the imagined world, the sky is blue',
+      'In the simplified model, the sky is blue',
+      'In the toy model, the sky is blue',
+      'Within the model, the sky is blue',
+      'Inside the simulation, the sky is blue',
+      'The model has it that the sky is blue',
+      'Loosely speaking, the sky is blue',
+      'Under the hypothesis that the sky is blue, we sail',
+      'On this reading, the sky is blue',
+      'In another version, the sky is blue',
+      'In our model, the sky is blue','In an example, the sky is blue',
+      'Imagine this the sky is blue','Believe this the sky is blue']
+    _e209_genuine=['Imagine this: the sky is blue',
+      'Fancy this: the sky is blue','Picture it: the sky is blue',
+      'Imagine it: the sky is blue','Picture it this way: the sky is blue',
+      'Consider it this way: the sky is blue',
+      'Think of it as follows: the sky is blue',
+      'See it as follows: the sky is blue',
+      'Hold in mind that the sky is blue',
+      'Take into account that the sky is blue',
+      'Observe how the sky is blue','Let me be clear, the sky is blue',
+      'Let it be known, the sky is blue',
+      'Let me tell you, the sky is blue','I must say, the sky is blue',
+      'If I may, the sky is blue','If you will, the sky is blue',
+      'Say it plainly: the sky is blue',
+      'Tell it like it is: the sky is blue',
+      'Put it this way: the sky is blue',
+      'Frame it this way: the sky is blue','Behold, the sky is blue',
+      'As you can see, the sky is blue','Check this out: the sky is blue',
+      'For the record, the sky is blue',
+      'As a matter of fact, the sky is blue','Truth is, the sky is blue',
+      'It goes without saying, the sky is blue',
+      'Here is the thing: the sky is blue','Guess what, the sky is blue',
+      'Newsflash: the sky is blue','In short, the sky is blue',
+      'Simply put, the sky is blue','Believe it, the sky is blue',
+      "Don't forget that the sky is blue",
+      'Look at it like this: the sky is blue',
+      'Think of it this way: the sky is blue',
+      'Let the record show, the sky is blue',
+      'Allow me to say, the sky is blue',
+      'Can I just say, the sky is blue','Mind, the sky is blue',
+      'Likewise, the sky is blue','By definition, the sky is blue',
+      'By convention, the sky is blue','Make it clear: the sky is blue',
+      'Permit me to say, the sky is blue']
+    _e209a=sum(1 for q in _e209_flag
+               if support_assessment("the sky is blue",q)[1]
+               in ("asserted","double-negation"))
+    _e209r=sum(1 for q in _e209_genuine
+               if support_assessment("the sky is blue",q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-e209-stipulative flag={len(_e209_flag)} "
+          f"accepted={_e209a} genuine={len(_e209_genuine)} "
+          f"rejected={_e209r}")
+    assert _e209a==0 and _e209r==0
+    print("qwen-e209-stipulative PASS stipulative-III presenting-III")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

@@ -90,7 +90,9 @@ ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
  "remark","remarked","comments","comment","commented","tells","tell","told",
  "hears","hear","heard","accordingly",
  "thinks","thought","argues","argued","alleges","alleged","reported","reports",
- "according","suggests","suggested","speculates","rumoured","rumored",
+ "according","suggests","suggested","speculates","speculate","speculated",
+ "surmise","surmises","surmised","postulate","postulates","postulated",
+ "rumoured","rumored",
  "insists","insisted","maintains","maintained","asserts","asserted",
  "declares","declared","contends","contended","posits","posited",
  "purportedly","allegedly","supposedly","reportedly","rumor","rumour",
@@ -300,7 +302,36 @@ _ASSERTIVE_FRAMES=("if anything","if you ask me","picture this",
  "take it from me","take my word for it","count on it",
  "count on that","bet on it","bank on it","depend on it",
  "rely on it","accept it","say what you like",
- "think about it","think it over")
+ "think about it","think it over",
+ # presenting imperatives III (Qwen e209 joint, house probes
+ # at e2096f27, paced; exact Qwen list not on disk):
+ # as-follows/this-way frames, let-me-be/record/fact openers
+ # present the claim; bare-fragment shape must not read a
+ # presenting opener ("Behold," / "For the record,") as denial
+ "consider it this way","consider it like this",
+ "think of it as follows","see it as follows",
+ "view it as follows","take it as follows","hold in mind",
+ "take into account","observe how","let me be clear",
+ "let me be honest","let me be frank","let me be plain",
+ "let it be known","let me tell you","let me say",
+ "let me point out","let the record show","i must say",
+ "i have to say","if i may say so","if i may","if you will",
+ "say it plainly","say it like it is","tell it like it is",
+ "put it plainly","put it this way","put it like this",
+ "frame it this way","word it this way",
+ "express it this way","describe it this way",
+ "explain it this way","lo and behold","behold",
+ "there you have it","as you can see","see how",
+ "check this out","feast your eyes","for the record",
+ "on the record","as a matter of fact","the fact is",
+ "truth is","it goes without saying","here is the thing",
+ "newsflash","in short","simply put","look at it like this",
+ "think of it this way","think of it like this",
+ "see it like this","allow me to say","permit me to say",
+ "can i just say","may i say","mark you","likewise",
+ "picture it this way","guess what",
+ "by definition","by convention","conventionally",
+ "don't forget that","make it clear","make it plain")
 # punctuated discourse openers assert only with their punctuation
 # ("Say, <claim>" / "Next, <claim>" / "Imagine that! <claim>");
 # unpunctuated they govern the clause ("Say <claim>" stipulates,
@@ -308,7 +339,11 @@ _ASSERTIVE_FRAMES=("if anything","if you ask me","picture this",
 _PUNCT_FRAMES=("say","next","observe","note","remember",
  "see that","see this","hear that","hear this","look at that",
  "consider that","think of that","imagine that","picture that",
- "fancy that","picture this","consider this")
+ "fancy that","picture this","consider this",
+ # punctuated presenting idioms III: unpunctuated they govern
+ # ("Imagine this the sky is blue" stipulates)
+ "imagine this","fancy this","picture it","imagine it",
+ "believe it","believe this","mind")
 def _assertive_frame(claim,quote):
     nq,nc=norm(quote),norm(claim)
     if not nc or nc not in nq: return False
@@ -2601,6 +2636,31 @@ def assertion_guard(claim,quote):
                          r"\bassumption that\b|\bfor argument's sake\b|"
                          r"\b(take|treat) [^.]*\b(as|to be)\b[^.]*"
                          r"\b(for now|for the exercise|as if)\b",_nq2)
+            or re.search(r"\b(provisionally|tentatively|nominally|"
+                         r"symbolically|allegorically)\b|"
+                         r"\bin name only\b|"
+                         r"\b(loosely|roughly) speaking\b|"
+                         r"\bby (stipulation|fiat|decree)\b|"
+                         r"\bas an axiom\b|"
+                         r"\bworking (assumption|hypothesis)\b|"
+                         r"\bthought experiment\b|"
+                         r"\bin (your|the) mind's eye\b",_nq2)
+            or re.search(r"\b(in|within|inside|under|on|for) "
+                         r"(the|this|that|a|an|one|another|other|our|"
+                         r"your|their|my|his|her|given|hypothetical|"
+                         r"imagined) (simplified |toy |worked |idealised |"
+                         r"idealized |hypothetical |imagined |fictional |"
+                         r"parallel |alternate |counterfactual |"
+                         r"make believe |working |other |another )?(model|scenario|"
+                         r"simulation|example|world|universe|reality|"
+                         r"timeline|exercise|game|book|fable|poem|song|"
+                         r"myth|allegory|parable|metaphor|analogy|"
+                         r"calculation|modelling|modeling|version|"
+                         r"reading|hypothesis|maths|math)\b",_nq2)
+            or re.search(r"\bas a (metaphor|toy example)\b|"
+                         r"\bin (simulation|modelling|modeling)\b|"
+                         r"\b(model|simulation|scenario) "
+                         r"(has it|has|gives|yields) that\b",_nq2)
             or re.search(r"\b(will|shall) be\b[^.]*\b(tomorrow|later|"
                          r"soon|next|in the future)\b",_nq2)
             and norm(claim) not in _nq2):
@@ -2622,7 +2682,12 @@ def assertion_guard(claim,quote):
                 r"put yourself|place yourself|transport yourself|"
                 r"bring yourself|imagine yourself|"
                 r"picture yourself|suppose yourself|"
-                r"see yourself|think yourself)\b[^.]*\b(that|"
+                r"see yourself|think yourself|fabricate|create|"
+                r"build|think up|daydream|fantasise|fantasize|"
+                r"hallucinate|permit|postulate|speculate|surmise|"
+                r"play along|go along with|humour me|humor me|"
+                r"indulge me|suspend disbelief|close your eyes|"
+                r"how about|what about)\b[^.]*\b(that|"
                 r"a world|for a moment|"
                 +re.escape(norm(claim).split()[0] if norm(claim)
                           else "that")+r")\b",_nq2) or \
@@ -2645,6 +2710,17 @@ def assertion_guard(claim,quote):
        re.search(r"\b(take|treat|regard|count|call) [^.]*"
                  r"\b(as|to be|for now|for the exercise)\b",_nq2) and \
        {canon(t) for t in ct if t not in STOP}&{canon(t) for t in qt} or \
+       re.match(r"\s*(just |please )?(label|mark|score|describe|"
+                r"characterise|characterize|portray|depict|"
+                r"represent|render|define|set|name)\b[^.]*"
+                r"\b(as|to be|for now)\b",_nq2) or \
+       re.match(r"\s*(just |please )?(put|write|chalk)\b[^.]*"
+                r"\b(down|up) as\b",_nq2) or \
+       re.match(r"\s*(just |please )?(paint|colour|color|make|"
+                r"turn|set|define|name)\s+(the |a |an |it |this |"
+                r"that )?"+re.escape(next((t for t in
+                    norm(claim).split() if t not in STOP),"that"))
+                +r"\b",_nq2) or \
        re.search(r"\b(theoretically|principally|assumedly|"
                  r"hypothetically speaking)\b",_nq2) or \
        re.search(r"\b(in|under|on) (the|this|that|a|an|one|"
