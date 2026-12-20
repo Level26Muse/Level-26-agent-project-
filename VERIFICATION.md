@@ -1516,3 +1516,23 @@ genuine16/0; exact Qwen list house score 23/23 capped,
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
 lane; local only, not pushed or sent pending Patrick approval.
+
+Dec 20, 2026 Qwen 9b4790cb coordinator-connector joint
+(exact Qwen open list on disk, 20 walks + 14 false-rejects):
+coordinator plus so/then/thus/therefore (hence/consequently)
+remains a clause bound before suppose/let/construe-class
+frames; suspend some/no/one's disbelief plays along;
+ebbed/receded/lessened/diminished away and flagged/drooped/
+languished off cessation caps semantic-negation; punctuated
+In fairness,/Attend:/Regard:/Item:/To be honest,/fair,
+present and assert; repast/refectory/nosh/scoff/chai/cocoa/
+lemonade/baguette join meal other-topic tails. Guard stratum
+qwen-9b47-coordinator-connector flag34 accepted 0 genuine25
+rejected 0 (exact 20+14 plus shape variants); prior strata
+held incl. qwen-7f5c-frame-tail flag36/0 genuine27/0,
+qwen-dccb-frame-edges flag26/0 genuine16/0; exact Qwen list
+house score 20/20 capped, 14/14 asserted. Nursery 192,
+Dot 48 unchanged. Boundaries: closed verb/frame/meal lists;
+support/ranking refused as truth; sealed canary withheld;
+CI unconfirmed through this lane; local only, not pushed or
+sent pending Patrick approval.

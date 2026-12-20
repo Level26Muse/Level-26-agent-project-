@@ -2532,6 +2532,67 @@ def main():
     print("qwen-7f5c-frame-tail PASS carried-for-and-so-ascription "
           "describe-being suspend-any cessation ought-cannot-not "
           "lo-mark-notice frank-blunt meal-tails")
+    # Qwen 9b4790cb exact open list (20 walks, 14 false-rejects)
+    # plus shape variants: coordinator+connector bounds,
+    # suspend some/no/one's, cessation away/off particles,
+    # fairness/attend/regard/item/honest/fair presenting,
+    # repast/refectory/nosh/scoff/chai/cocoa/lemonade/baguette.
+    _9b47_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "Rain falls, but so suppose the sky were blue.",
+      "Rain falls, and then suppose the sky were blue.",
+      "Rain falls, or so suppose the sky were blue.",
+      "Rain falls, but then suppose the sky were blue.",
+      "Rain falls, or then suppose the sky were blue.",
+      "Rain falls, and thus suppose the sky were blue.",
+      "Rain falls, but thus suppose the sky were blue.",
+      "Rain falls, but so let the sky be blue.",
+      "Rain falls, and therefore suppose the sky were blue.",
+      "Rain falls, or so construe the sky as blue.",
+      "Suspend some disbelief: the sky is blue.",
+      "Suspend no disbelief: the sky is blue.",
+      "Suspend one's disbelief: the sky is blue.",
+      "It ebbed away.","It receded away.","It lessened away.",
+      "It diminished away.","It flagged off.","It drooped off.",
+      "It languished off.")]
+    _9b47_flag += [(_river,f"{_river}. {x}") for x in (
+      "Rain falls; but then suppose the river were wide.",
+      "Clouds gather, and therefore imagine the river were wide.",
+      "Rain falls, or thus construe the river as wide.",
+      "Rain falls, but hence let the river be wide.",
+      "Suspend some doubt: the river is wide.",
+      "Suspend no doubt: the river is wide.",
+      "Suspend one's doubt: the river is wide.",
+      "It ebbed off.","It receded off.","It lessened off.",
+      "It diminished off.","It flagged away somewhat.",
+      "It drooped off somewhat.","It languished away.")]
+    _9b47_genuine=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "In fairness, the sky is blue.","Attend: the sky is blue.",
+      "Regard: the sky is blue.","Item: the sky is blue.",
+      "To be honest, the sky is blue.","To be fair, the sky is blue.",
+      "That is a repast.","That is a refectory.","That is a nosh.",
+      "That is a scoff.","That is a chai.","That is a cocoa.",
+      "That is a lemonade.","That is a baguette.")]
+    _9b47_genuine += [(_river,f"{_river}. {x}") for x in (
+      "In fairness, the river is wide.","Attend: the river is wide.",
+      "Regard: the river is wide.","Item: the river is wide.",
+      "To be honest, the river is wide.","To be fair, the river is wide.",
+      "That is a repast.","That is a chai.","That is a baguette.",
+      "Rain falls, but so the river is wide.",
+      "Rain falls, and then the river is wide.")]
+    _9b47a=sum(1 for c,q in _9b47_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _9b47r=sum(1 for c,q in _9b47_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-9b47-coordinator-connector flag={len(_9b47_flag)} "
+          f"accepted={_9b47a} genuine={len(_9b47_genuine)} "
+          f"rejected={_9b47r}")
+    assert _9b47a==0 and _9b47r==0
+    print("qwen-9b47-coordinator-connector PASS but-so and-then "
+          "thus-therefore let construe suspend-some-no-ones "
+          "cessation-away-off fairness-attend-regard-item "
+          "honest-fair meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
