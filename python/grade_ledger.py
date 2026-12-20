@@ -731,11 +731,47 @@ def semantic_guard(claim,quote):
                                 if not passive:
                                     return ("role-reversal",1.0)
     return ("semantic-ok",1.0)
+
+def _sentence_negation(claim,quote):
+    """Claude probes: negator scope across a period / quote marks.
+    "The sky is blue. That is false." and "'The sky is blue' is
+    false" negate the claim although the negator sits outside the
+    span's clause; a period inside the quote must not shield it.
+    Adjacent-sentence negation counts only when anaphoric/bare
+    (that/it/this/claim + false/not true, or bare False/No) with no
+    new content -- "It is not green." after the claim asserts."""
+    ct=set(token_list(claim))
+    if ct&STRONG_NEG: return False
+    sents=[x for x in re.split(r"[.!?]+",quote) if token_list(x)]
+    if not sents: return False
+    def score(x): return len(ct&set(token_list(x)))
+    k=max(range(len(sents)),key=lambda i:score(sents[i]))
+    if score(sents[k])<2: return False
+    anaphor={"that","it","this","claim","statement","assertion","quote","quoted"}
+    truth={"true","correct","right","accurate"}
+    def negating(x,adjacent):
+        t=[w for w in token_list(x) if w.isalnum()]; ts=set(t)
+        if ts&ct and adjacent and not (ts&anaphor): return False
+        extra={w for w in ts if w not in STOP and w not in ct
+               and w not in STRONG_NEG and w not in SEMANTIC_NEG
+               and w not in anaphor and w not in truth}
+        if extra: return False
+        if ts&SEMANTIC_NEG: return True
+        if ts&STRONG_NEG and (ts&truth or ts&anaphor or len(t)<=2): return True
+        return ts<={"no","false","not","untrue"}
+    # same sentence, outside the claim span (quoted-claim falsity)
+    t=token_list(sents[k])
+    outside=[w for w in t if w not in ct]
+    if outside and sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in outside)==1 and (set(outside)&SEMANTIC_NEG or set(outside)&truth) and negating(" ".join(outside),False): return True
+    for j in (k-1,k+1):
+        if 0<=j<len(sents) and negating(sents[j],True): return True
+    return False
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",1.0)  # base score already ~0
+    if _sentence_negation(claim,quote): return ("semantic-negation",0.0)
     lo,hi=span
     # strip idiom negators in quote
     qt2=list(qt)

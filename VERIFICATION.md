@@ -848,3 +848,30 @@ selected); Nursery/pending state in-memory across restart, with
 ledger duplicate/batch-replay guards still refusing re-minting;
 ranking/support/activation refused as truth; sealed canary
 withheld.
+
+Sentence-negator joint (Claude probes, Dec 19, 2026):
+negator scope now crosses a period / quote marks when the
+negation is anaphoric or bare with no new content. "The sky
+is blue. That is false.", "That is not true.", "'The sky is
+blue.' False.", "The claim 'the sky is blue' is false.",
+"Not true." before or after, "False: the sky is blue." and
+"The sky is blue; that is wrong." all flag semantic-negation
+at support 0 and never corroborate -- a period inside the
+quote no longer shields the negator. Adjacent-sentence
+negation counts only anaphoric/bare (that/it/this/claim +
+false/not true, or bare False/No) with no new content, so
+genuine "The sky is blue. It is not green.", "not green"
+in-clause, "Birds are not blue." and "Dr. Smith confirmed
+the sky is blue." still assert. Guard suite:
+sentence-negator flag8 accepted 0, genuine4 rejected 0;
+prior strata held (walks262, compound24, collective
+genuine110/flag60). Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any flag8
+pair is accepted, or genuine4 is rejected. Boundaries,
+labelled: adjacent sentence only -- a negator two sentences
+away walks; new content beside the negator ("Yesterday that
+was false.", "That is false, said John.") walks; double
+negation ("That is not false.", "The sky is not blue. That
+is false.") false-rejects conservatively (flag/abstain,
+never corroborate); structural/lexical, not understanding;
+support refused as truth; sealed canary withheld.

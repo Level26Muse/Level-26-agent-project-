@@ -1104,6 +1104,18 @@ def main():
     assert collective_accepted==0
     print("collective PASS genuine110 asserts flag60 abstain "
           "unknown unmarked abstains")
+    # Claude sentence-negator scope / quoted-period probes
+    neg_flag=["The sky is blue. That is false.","The sky is blue. That is not true.",
+      "'The sky is blue.' False.","The claim 'the sky is blue' is false.",
+      "Not true. The sky is blue.","The sky is blue. Not true.",
+      "False: the sky is blue.","The sky is blue; that is wrong."]
+    neg_genuine=["The sky is blue. It is not green.","The sky is blue, not green.",
+      "The sky is blue. Birds are not blue.","Dr. Smith confirmed the sky is blue."]
+    nf=sum(1 for q in neg_flag if support_assessment("the sky is blue",q)[1]=="asserted")
+    ng=sum(1 for q in neg_genuine if support_assessment("the sky is blue",q)[1]!="asserted")
+    print(f"sentence-negator flag={len(neg_flag)} accepted={nf} genuine={len(neg_genuine)} rejected={ng}")
+    assert nf==0 and ng==0
+    print("sentence-negator PASS quoted-period scope")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
