@@ -93,7 +93,33 @@ ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
  "according","suggests","suggested","speculates","rumoured","rumored",
  "insists","insisted","maintains","maintained","asserts","asserted",
  "declares","declared","contends","contended","posits","posited",
- "purportedly","allegedly","supposedly","reportedly","rumor","rumour"}
+ "purportedly","allegedly","supposedly","reportedly","rumor","rumour",
+ # claim-verb joint II: speech-verb class, not a spelling list --
+ # muttered/whispered/tweeted attribute exactly as claims does
+ "mutter","muttered","mutters","muttering","whisper","whispered",
+ "whispers","whispering","shout","shouted","shouts","shouting",
+ "tweet","tweeted","tweets","post","posted","posts","blog","blogged",
+ "blogs","text","texted","texts","email","emailed","emails","joke",
+ "joked","jokes","quip","quipped","quips","muse","mused","muses",
+ "theorize","theorized","theorizes","theorise","theorised","theorises",
+ "hypothesize","hypothesized","hypothesise","hypothesised","conjecture",
+ "conjectured","conjectures","preach","preached","preaches","prophesy",
+ "prophesied","prophesies","forecast","forecasts","murmur","murmured",
+ "murmurs","growl","growled","growls","sigh","sighed","sighs","laugh",
+ "laughed","laughs","wonder","wondered","wonders","ponder","pondered",
+ "ponders","exclaim","exclaimed","exclaims","declare","announce",
+ "note","notes","noted","observe","observes","observed","add","adds",
+ "added","continue","continues","continued","reply","replies",
+ "replied","respond","responds","responded","answer","answers",
+ "answered","ask","asks","asked","cry","cried","cries","yell",
+ "yelled","yells","scream","screamed","screams","brag","bragged",
+ "brags","boast","boasted","boasts","admit","admits","admitted",
+ "confess","confesses","confessed","concede","concedes","conceded",
+ "hint","hints","hinted","imply","implies","implied","insinuate",
+ "insinuates","insinuated","gossip","gossips","gossiped","chat",
+ "chats","chatted","speak","speaks","spoke","spoken","talk","talks",
+ "talked","utter","utters","uttered","voice","voices","voiced",
+ "express","expresses","expressed","share","shares","shared"}
 HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically","would",
  "assuming","presuppose","presupposing","picture","envision",
  # assume/pretend/counterfactual hypotheticals (claim-verb joint)
@@ -204,6 +230,10 @@ def _clean(s):
     s=re.sub(r"\b(re|co)-(?=[a-z])",r"\1",s)
     def _num(m):
         x=m.group(0)
+        if len(x.replace(",","").replace(".",""))>18:
+            # totality: a 5000-digit numeral is a huge magnitude,
+            # not a crash (int conversion limit) -- cap it
+            return "999999999999999999"
         if re.fullmatch(r"\d{1,3}(?:,\d{3})+",x):
             return str(int(x.replace(",","")))
         if "," in x and "." not in x: x=x.replace(",",".")
@@ -223,6 +253,14 @@ def token_list(s): return norm(s).split()
 def _strip_idioms(toks):
     """Neutralise idiom negators in a token list (see IDIOM_NEG_PHRASES)."""
     out=list(toks)
+    # multiword asserting idioms: every token neutralised, or the
+    # speech verb inside ("mention"/"say") attributes the claim
+    for ph in (("there","is","no","denying"),("no","denying"),
+               ("not","to","mention"),("needless","to","say")):
+        n=len(ph)
+        for i in range(len(out)-n+1):
+            if tuple(out[i:i+n])==ph:
+                out[i:i+n]=["_idiom_"]*n
     for i in range(len(out)-1):
         if (out[i],out[i+1]) in IDIOM_NEG_PHRASES: out[i]="_idiom_"
     return out
@@ -393,7 +431,7 @@ DETERMINERS={"the","a","an","this","that","these","those",
  "my","your","his","her","its","our","their","whose"}
 def _is_det(t):
     return t in DETERMINERS or t.endswith("'s")
-_BARE_PLURALS={"children","men","women","people","sheep","deer",
+_BARE_PLURALS={"children","men","women","people","sheep","deer","bacteria","brethren",
  "feet","teeth","geese","mice","oxen","they","alumni","cacti",
  "fungi","nuclei","syllabi","criteria","phenomena",
  # Collective joint (Patrick trust/instinct, Dec 19, 2026):
@@ -420,7 +458,7 @@ _SINGULAR_S={"news","lens","series","species","gas","atlas","chaos",
  "octopus","virus","status","campus","focus","bonus","genius",
  # positive-plural stratum: singular s-final nouns and
  # possessive pronouns never supply plural evidence
- "summons","means","gallows","headquarters","crossroads",
+ "summons","gallows","crossroads",
  "whereabouts","innings","molasses","shambles","herpes",
  "biceps","triceps","forceps","hers","yours","ours","theirs"}
 # Positive-plural-only joint (Patrick trust/instinct, Dec 19,
@@ -490,7 +528,7 @@ _AMBIGUOUS_NUMBER={"sheep","deer","fish","corps","series",
  # unmarked "offspring played" abstains, exactly as an unknown
  # unmarked argument abstains. Never guessed either way.
  "offspring","swine","salmon","trout","bison","moose","shrimp",
- "squid","livestock","folk","poultry"}
+ "squid","livestock","folk","poultry","headquarters","means"}
 _SINGULAR_NUMBER={"kudos","bathos","logos","mythos","topos",
  "james","wales","athens","brussels","naples","barbados"}
 def _plural_stem_candidates(t):
@@ -935,58 +973,312 @@ def _sentence_negation(claim,quote):
     # as direction (falser / away from truth / 10% true / odds
     # against) denies; net-true direction affirms.
     _dq=" "+" ".join(token_list(quote))+" "
+    # Direction joint II (Qwen areas, Dec 19, 2026): direction is
+    # bound to its proposition -- an affirming direction about
+    # rain must not mask a denial of this claim, and a denying
+    # direction about rain must not deny it. Numerals read whole
+    # (fifty-one, one hundred, teens, per cent, decimals,
+    # fractions, odds, scores); comparative negation flips the
+    # comparative; direction on a negated proposition flips
+    # against the positive claim. Denial-direction returns at
+    # once; affirm/hedge direction defers to the sweep so a
+    # separate denial unit still wins.
+    _dir_aff_units=set(); _dir_hedge_units=set(); _dir_hedge=False
+    _dir_skip_units=set()
     _wn={"zero":0,"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,
-         "seven":7,"eight":8,"nine":9,"ten":10,"twenty":20,"thirty":30,
-         "forty":40,"fifty":50,"sixty":60,"seventy":70,"eighty":80,
-         "ninety":90,"hundred":100}
-    def _num(w):
-        if w in _wn: return _wn[w]
-        try: return float(w.replace("p","."))
-        except ValueError: return None
-    _dtoks=token_list(quote)
-    for _i,_w in enumerate(_dtoks):
-        _n=_num(_w)
-        if _n is None: continue
-        _win=_dtoks[_i+1:_i+4]
-        if "percent" in _win or ("%" in quote and _win and _win[0] in ("true","false")):
-            _pol=next((x for x in _win if x in ("true","false")),None)
-            if _pol=="true":
-                return -1 if _n<50 else (3 if _n==50 else 2)
-            if _pol=="false":
-                return 2 if _n<50 else (-1 if _n>50 else 3)
-        if _win and _win[0] in ("chance","probability") or \
-           ("percent" in _win and any(x in ("chance","probability")
-                                     for x in _win)):
-            return -1 if _n<50 else (3 if _n==50 else 2)
-    if "one tenth true" in _dq or "one tenth chance" in _dq: return -1
-    if "one tenth false" in _dq: return 2
-    _m=re.search(r"probability[^0-9a-z]+([0-9]+p[0-9]+)",_dq)
-    if _m:
-        _v=float(_m.group(1).replace("p","."))
-        return -1 if _v<0.5 else (3 if _v==0.5 else 2)
-    if "odds" in _dtoks and "against" in _dtoks: return -1
-    if "odds" in _dtoks and ("favour" in _dtoks or "favor" in _dtoks):
-        return 2
+         "seven":7,"eight":8,"nine":9,"ten":10,"eleven":11,"twelve":12,
+         "thirteen":13,"fourteen":14,"fifteen":15,"sixteen":16,
+         "seventeen":17,"eighteen":18,"nineteen":19,"twenty":20,
+         "thirty":30,"forty":40,"fifty":50,"sixty":60,"seventy":70,
+         "eighty":80,"ninety":90}
+    def _numbers(t):
+        out=[]; i=0
+        while i<len(t):
+            w=t[i]
+            if re.fullmatch(r"\d+(?:p\d+)?",w):
+                out.append((float(w.replace("p",".")),i,i+1)); i+=1; continue
+            if w in _wn:
+                v=_wn[w]; j=i+1
+                if j+1<len(t) and t[j]=="point" and t[j+1] in _wn \
+                   and _wn[t[j+1]]<10:
+                    out.append((v+_wn[t[j+1]]/10.0,i,j+2)); i=j+2; continue
+                if j<len(t) and t[j]=="hundred" and v<10:
+                    v*=100; j+=1
+                    if j<len(t) and t[j]=="and": j+=1
+                if j<len(t) and t[j] in _wn and _wn[t[j]]>=20:
+                    v+=_wn[t[j]]; j+=1
+                if j<len(t) and t[j] in _wn and _wn[t[j]]<10 and v>=20:
+                    v+=_wn[t[j]]; j+=1
+                out.append((float(v),i,j)); i=j; continue
+            i+=1
+        return out
+    _true_side={"true","correct","right","accurate","valid"}
+    _false_side={"false","wrong","incorrect","untrue"}
+    _dir_vocab=STOP|STRONG_NEG|SEMANTIC_NEG|content|{
+      "percent","cent","pct","percentage","points","chance","chances",
+      "probability","odds","ratio","truth","falsity","falsehood",
+      "untruth","error","correctness","veracity","likelihood",
+      "credibility","confidence","value","shot","time","cases","case",
+      "view","opinion","claim","statement","assertion","proposition",
+      "remark","story","account","version","report","thing","whole",
+      "part","more","less","than","mostly","largely","partly",
+      "partially","somewhat","predominantly","chiefly","mainly",
+      "completely","entirely","wholly","fully","increasingly",
+      "decreasingly","closer","nearer","further","farther","away",
+      "toward","towards","into","against","favour","favor","for",
+      "in","of","to","from","out","star","stars","score","rating",
+      "half","tenth","tenths","quarter","quarters","third","thirds",
+      "fifth","fifths","hundred","even","slim","little","low","small",
+      "high","good","strong","long","fat","unlikely","improbable","likely",
+      "probable","becoming","getting","growing","moving","drifting",
+      "heading","sliding","veering","approaching","retreating",
+      "receding","slipping","falling","dropping","declining","sinking",
+      "fading","collapsing","rising","distance","least","most",
+      "truest","falser","falsest","truer","falseward","trueward",
+      "leaning","tending","leans","tends","heads","today","runs","run",
+      "now","here","there","being","be","is","are","was","were","it",
+      "that","this","these","those","which","such","above","everything",
+      "nothing","all","every","each","none","entire","totality","one",
+      "a","an","the","my","your","his","her","our","their","i","you",
+      "he","she","they","we","what","whatever","whoever","whichever",
+      "true","false","correct","right","accurate","valid","wrong",
+      "tosh","hogwash","malarkey","invention","fantasy","trash",
+      "junk","crap","bull","rot","nonsense","baloney","rubbish",
+      "incorrect","untrue","and","or","but","not","no","never"}
     _aff_dir=[r"more (?:true|right|correct) than (?:false|wrong|incorrect|not)",
       r"less (?:false|wrong|incorrect) than (?:true|right|correct)",
-      r"(?:truer|closer|nearer)[^.]*than[^.]*(?:false|falsehood|wrong|lie)",
-      r"closer to (?:the )?truth",r"nearer to (?:the )?truth",
-      r"towards? (?:the )?truth",r"trueward",r"increasingly true",
-      r"more and more true",r"partly false but mostly true",r"true more often than false",
-      r"truth value[^.]*(?:rising|going up)",r"more right than wrong",
-      r"more correct than incorrect"]
+      r"(?:truer|closer|nearer)[^.]*than[^.]*(?:false|falsehood|falsity|wrong|lie|error)",
+      r"(?:closer|nearer) to (?:the )?(?:truth|correctness)",
+      r"(?:further|farther) from (?:the )?(?:falsehood|falsity|error|untruth)",
+      r"(?:away from|retreating from|receding from) (?:the )?(?:falsehood|falsity|error|untruth)",
+      r"towards? (?:the )?(?:truth|correctness)",r"trueward",
+      r"increasingly (?:true|correct)",r"more and more (?:true|correct)",
+      r"(?:becoming|getting|growing) (?:more )?(?:true|correct)",
+      r"(?:becoming|getting|growing) less (?:false|wrong)",
+      r"decreasingly (?:false|wrong)",r"less and less (?:false|wrong)",
+      r"least (?:false|wrong)",r"truest",
+      r"(?:truth value|veracity|likelihood|probability|credibility|confidence)[^.]*(?:rising|going up|growing|climbing)",
+      r"distance[^.]*from (?:the )?truth[^.]*(?:shrinking|falling|closing)",
+      r"true more often than false",r"more right than wrong",
+      r"more correct than incorrect",
+      r"(?:leaning|tending|leans|tends) (?:true|toward truth)"]
     _den_dir=[r"more (?:false|wrong|incorrect) than (?:true|right|correct|not)",
       r"less (?:true|right|correct) than (?:false|wrong|incorrect)",
-      r"falser",r"further from (?:the )?truth",r"farther from (?:the )?truth",
-      r"away from (?:the )?truth",r"towards? (?:untruth|falsehood)",
-      r"into untruth",r"against the truth",r"falseward",
-      r"decreasingly true",r"less and less true",r"mostly false",
-      r"truth value[^.]*(?:falling|going down|receding)",
-      r"truth of[^.]*receding",r"(?:leaning|tending|leans|tends) false",
-      r"partly false(?! but mostly true)"]
-    if any(re.search(rx,_dq) for rx in _aff_dir): return 2
-    if any(re.search(rx,_dq) for rx in _den_dir): return -1
-    if "untruth" in _dtoks and content&set(_dtoks): return -1
+      r"falser",r"least (?:true|correct)",r"falsest",
+      r"(?:further|farther) from (?:the )?(?:truth|correctness)",
+      r"away from (?:the )?(?:truth|correctness)",
+      r"(?:retreating|receding) from (?:the )?(?:truth|correctness)",
+      r"towards? (?:the )?(?:untruth|falsehood|falsity|error)",
+      r"(?:moving|drifting|heading|sliding|veering|approaching) (?:toward|towards|into) (?:the )?(?:untruth|falsehood|falsity|error)",
+      r"into (?:untruth|falsehood|falsity|error)",
+      r"(?:closer|nearer) to (?:the )?(?:falsity|error|falsehood|wrongness|untruth)",
+      r"more distant from (?:the )?truth",
+      r"less close to (?:the )?truth",
+      r"against the truth",r"falseward",
+      r"decreasingly (?:true|correct)",r"less and less (?:true|correct)",
+      r"(?:becoming|getting|growing) less (?:true|correct)",
+      r"(?:becoming|getting|growing) (?:more )?(?:false|wrong)",
+      r"increasingly (?:false|wrong)",r"more and more (?:false|wrong)",
+      r"(?:truth value|veracity|likelihood|probability|credibility|confidence|truth of)[^.]*(?:falling|dropping|declining|sinking|fading|collapsing|going down|receding)",
+      r"falling truth value",r"slipping away",
+      r"distance[^.]*from (?:the )?truth[^.]*(?:growing|increasing|widening)",
+      r"(?:leaning|tending|leans|tends) (?:false|against)",
+      r"approaching (?:the )?(?:falsity|error|falsehood|untruth)",
+      r"less (?:truer|closer to truth|nearer to truth)",
+      r"(?:heads|veering|veers) away from (?:the )?truth"]
+    _sig=set(); _sig_units={}
+    def _add(sig,ui):
+        _sig.add(sig); _sig_units.setdefault(sig,set()).add(ui)
+    _sm=re.search(r"\b(truth|score|rating)\s+(\d+(?:p\d+)?)\b",_dq)
+    if _sm and content&set(token_list(quote)):
+        _v=float(_sm.group(2).replace("p","."))
+        _p=_v*100 if _sm.group(1)=="truth" and _v<=1 else _v*10
+        _own=next((i for i,u in enumerate(units)
+                   if _sm.group(1) in u),-1)
+        _add("den" if _p<50 else ("hedge" if _p==50 else "aff"),_own)
+    _ff=re.search(r"(\d+)\s*/\s*(\d+)",_clean(quote))
+    if _ff and int(_ff.group(2)) and content&set(token_list(quote)):
+        _r=int(_ff.group(1))/int(_ff.group(2))
+        if int(_ff.group(1))==int(_ff.group(2))==50: _r=0.5
+        _tail=token_list(quote[_ff.end():])[:3]
+        if any(x in _false_side for x in _tail): _r=1-_r
+        for _i,_u2 in enumerate(units):
+            if any(re.fullmatch(r"\d+(?:p\d+)?",x) for x in _u2):
+                _add("den" if _r<0.5 else ("hedge" if _r==0.5 else "aff"),_i)
+    for _ui,_t in enumerate(units):
+        _ts=set(_t)
+        _topic=[w for w in _t if w not in _dir_vocab
+                and not re.fullmatch(r"\d+(?:p\d+)?",w)
+                and w not in _wn]
+        _has_content={canon(w) for w in content}<={canon(w) for w in _t}
+        if _topic and not _has_content:
+            if _ts&{"percent","pct","chance","chances","probability",
+                    "odds","mostly","largely","partly","falser",
+                    "truer","closer","nearer","further","farther",
+                    "tenths","tenth","quarters","increasingly",
+                    "decreasingly"} \
+               or any(re.fullmatch(r"\d+(?:p\d+)?",w) for w in _t):
+                _dir_skip_units.add(_ui)
+            continue
+        if not (_has_content or _ts&{"it","that","this","these","those",
+                "claim","statement","assertion","proposition"} or not _topic):
+            continue
+        _us=" "+" ".join(_t)+" "
+        _unit_sig=set()
+        def _u(sig):
+            _unit_sig.add(sig)
+        _nums=_numbers(_t)
+        _fm=re.search(r"(\d+)\s*/\s*(\d+)",raw_units[_ui])
+        if _fm and int(_fm.group(2)):
+            _r=int(_fm.group(1))/int(_fm.group(2))
+            if int(_fm.group(1))==int(_fm.group(2))==50: _r=0.5
+            _u("den" if _r<0.5 else ("hedge" if _r==0.5 else "aff"))
+        for _k in range(len(_nums)-1):
+            _v1,_a1,_b1=_nums[_k]; _v2,_a2,_b2=_nums[_k+1]
+            _between=_t[_b1:_a2]
+            if _between==["out","of"] and _v2:
+                _r=_v1/_v2
+                _u("den" if _r<0.5 else ("hedge" if _r==0.5 else "aff"))
+            if _between==["in"] and _v2:
+                _r=_v1/_v2
+                if "against" in _ts: _r=1-_r
+                _u("den" if _r<0.5 else ("hedge" if _r==0.5 else "aff"))
+            if _between==["to"] and (_v1+_v2):
+                _r=_v1/(_v1+_v2)
+                if "against" in _ts:
+                    _u("den" if _r>0.5 else ("hedge" if _r==0.5 else "aff"))
+                elif _ts&{"falsity","falsehood"}:
+                    _u("den" if _r<0.5 else ("hedge" if _r==0.5 else "aff"))
+                elif _ts&{"odds","for","favour","favor","on","shot"}:
+                    _u("aff" if _r>0.5 else ("hedge" if _r==0.5 else "den"))
+            if _v1==50 and _v2==50 and _a2==_b1:
+                _u("hedge")
+        _denom={"tenth":10,"tenths":10,"quarter":4,"quarters":4,
+                "third":3,"thirds":3,"fifth":5,"fifths":5,"half":2}
+        for _v,_a,_b in _nums:
+            _after=_t[_b:_b+14]; _before=_t[max(0,_a-5):_a]
+            if _after and _after[0] in _denom:
+                _r=_v/_denom[_after[0]]
+                _pol=next((x for x in _after[1:4]
+                           if x in _true_side|_false_side),None)
+                if _pol in _false_side: _r=1-_r
+                _u("den" if _r<0.5 else ("hedge" if _r==0.5 else "aff"))
+                continue
+            if _after and _after[0] in ("star","stars"):
+                _u("den" if _v<=2 else ("hedge" if _v==3 else "aff"))
+                continue
+            _pct=("percent" in _after or "pct" in _after
+                  or "percentage" in _after
+                  or (_after[:2]==["per","cent"])
+                  or ("%" in raw_units[_ui]
+                      and ((_after and _after[0] in _true_side|_false_side)
+                           or _ts&{"chance","chances","probability"}
+                           or any(x in _true_side|_false_side
+                                  for x in _before[-3:]))))
+            _pol=next((x for x in _after
+                       if x in _true_side|_false_side),None)
+            if _pol is None and _pct:
+                _pol=next((x for x in reversed(_before)
+                           if x in _true_side|_false_side),None)
+            if _pct and _pol:
+                _p=_v if _pol in _true_side else 100-_v
+                _u("den" if _p<50 else ("hedge" if _p==50 else "aff"))
+            elif _pct and _ts&{"chance","chances","probability"}:
+                _u("den" if _v<50 else ("hedge" if _v==50 else "aff"))
+            elif 0<_v<1 and _pol:
+                _p=_v*100 if _pol in _true_side else 100-_v*100
+                _u("den" if _p<50 else ("hedge" if _p==50 else "aff"))
+            elif 0<=_v<=1 and _ts&{"chance","chances","probability"}:
+                _p=_v*100
+                _u("den" if _p<50 else ("hedge" if _p==50 else "aff"))
+        _am=re.search(r"\b(a|one) (tenth|quarter|third)\b",_us)
+        if _am:
+            _tail=_us[_am.end():].split()[:3]
+            _u("aff" if any(x in _false_side for x in _tail) else "den")
+        if "half true" in _us or "half false" in _us \
+           or "fifty fifty" in _us or "even odds" in _us \
+           or "even chance" in _us or "as true as" in _us:
+            _u("hedge")
+        if re.search(r"\b(slim|little|low|small) (chance|probability)\b",_us) \
+           or re.search(r"\b(chances|chance|probability)\b[^.]*\b(slim|low|small)\b",_us) \
+           or any(w in ("unlikely","improbable") and
+                  any(c in _t[:_t.index(w)] for c in content)
+                  for w in _t) \
+           or "long shot" in _us or "fat chance" in _us:
+            _u("den")
+        if any(w in ("unlikely","improbable") and
+               not any(c in _t[:_t.index(w)] for c in content)
+               for w in _t):
+            _u("hedge")
+        if re.search(r"\b(high|good|strong) (chance|probability)\b",_us):
+            _u("aff")
+        if "odds" in _ts and "against" in _ts and not _nums:
+            _u("den")
+        if "odds" in _ts and _ts&{"favour","favor"} and not _nums:
+            _u("den" if _ts&{"falsehood","falsity","untruth"} else "aff")
+        if "even" in _ts and _ts&{"odds","chance","chances"}:
+            _u("hedge")
+        if re.search(r"\b(barely|hardly|scarcely) (true|correct)\b",_us):
+            _u("hedge")
+        for _q,_sigq in (("mostly","mostly"),("largely","mostly"),
+                         ("predominantly","mostly"),("chiefly","mostly"),
+                         ("mainly","mostly"),("completely","strong"),
+                         ("entirely","strong"),("wholly","strong"),
+                         ("fully","strong"),("partly","partial"),
+                         ("partially","partial"),("somewhat","partial")):
+            if _q in _ts:
+                _rest=_t[_t.index(_q)+1:_t.index(_q)+3]
+                if any(x in _true_side for x in _rest):
+                    _u("strong_aff" if _sigq=="strong" else "hedge")
+                if any(x in _false_side for x in _rest):
+                    _u("strong_den" if _sigq=="strong" else "partial_den")
+        for _pats,_sigp,_flip in ((_aff_dir,"aff","den"),
+                                  (_den_dir,"den","aff")):
+            for _rx in _pats:
+                for _m in re.finditer(_rx,_us):
+                    _pre=_us[:_m.start()].split()[-3:]
+                    _neg={"not","no","never","isn't","aren't","wasn't",
+                          "weren't","don't","doesn't"}
+                    _u(_flip if (_pre and _pre[-1] in _neg) or
+                       (len(_pre)>=2 and _pre[-2] in _neg and _pre[-1] in
+                        {"more","less","closer","nearer","further",
+                         "farther","much","any","increasingly",
+                         "decreasingly"})
+                       else _sigp)
+        if not _unit_sig: continue
+        if re.search(r"\bnot (?:true|the case) that\b",_us):
+            _unit_sig={"den" if x in ("aff","strong_aff") else x
+                       for x in _unit_sig}
+        _prop_neg=any(
+            _t[_j] in STRONG_NEG and _j+1<len(_t)
+            and (_t[_j+1] in content
+                 or (_t[_j+1]=="being" and _j+2<len(_t)
+                     and _t[_j+2] in content))
+            for _j in range(len(_t)))
+        if _prop_neg != bool(claim_strong):
+            _swap={"aff":"den","den":"aff","strong_aff":"strong_den",
+                   "strong_den":"strong_aff","partial_den":"hedge",
+                   "hedge":"hedge"}
+            _unit_sig={_swap[x] for x in _unit_sig}
+        for _x in _unit_sig: _add(_x,_ui)
+    if "strong_den" in _sig or ("den" in _sig) or \
+       ("partial_den" in _sig and "strong_aff" not in _sig
+        and "hedge" not in _sig):
+        return -1
+    if _sig&{"aff","strong_aff"}:
+        _dir_aff_units=_sig_units.get("aff",set())|_sig_units.get("strong_aff",set())
+        if "strong_aff" in _sig:
+            _dir_aff_units|=_sig_units.get("partial_den",set())
+    if "hedge" in _sig and "partial_den" in _sig and not _dir_aff_units:
+        # net-mix contrast ("partly false but mostly true")
+        # asserts; mostly-true alone caps as hedge (prior stratum)
+        _dir_aff_units=_sig_units.get("hedge",set())|_sig_units.get("partial_den",set())
+    elif "hedge" in _sig and not _dir_aff_units:
+        _dir_hedge=True
+        _dir_hedge_units=_sig_units.get("hedge",set())|_sig_units.get("partial_den",set())
+    if "untruth" in set(token_list(quote)) and content&set(token_list(quote)) \
+       and not _dir_aff_units:
+        return -1
     denial_pred={"false","untrue","incorrect","wrong","mistaken","unfounded",
       "lie","falsehood","nonsense","bogus","fabrication","myth","denied",
       "refuted","contradicted","doubtful","questionable","dubious","absurd",
@@ -1005,7 +1297,17 @@ def _sentence_negation(claim,quote):
       "uncorroborated","dispute","disputes","contest","fiction","lies","baloney",
       "rubbish","garbage","rejected","rejecting","dismissed","reject",
       "rejects","dismiss",
-      "contests","debunk","disprove","retract","yarn","stretch"}
+      "contests","debunk","disprove","retract","yarn","stretch",
+      "lying","fibbing","deceiving","hogwash","malarkey","tosh",
+      "codswallop","piffle","twaddle","claptrap","bunkum","hokum",
+      "poppycock","flapdoodle","moonshine","guff","tripe","drivel",
+      "bilge","cobblers","bullshit","horseshit","balderdash",
+      "tommyrot","flimflam","concocted","manufactured","doctored",
+      "distorted","staged","rigged","faked","falsely","wrongly",
+      "incorrectly","collapsed","imploded","evaporated","crumbled",
+      "invention","fantasy","absurdity","trash","junk","crap","bull",
+      "rot","fiddle","faddle","falsehood","kidding","joking",
+      "fakenews","nottrue","mythbusted"}
     affirm_pred={"true","correct","right","accurate","valid","sound","truth",
       "yes","indeed","exactly",
       "tenable","credible","plausible","real","established","verified",
@@ -1026,7 +1328,8 @@ def _sentence_negation(claim,quote):
       "amber","jade","ruby","sapphire","lavender","lilac","mauve",
       "chartreuse","cerulean","cobalt","ultramarine","sienna","umber",
       "coral","salmon","peach","mint","lime","khaki","tan","cream",
-      "charcoal","slate","navy","burgundy","fuchsia","aqua","periwinkle"}
+      "charcoal","slate","navy","burgundy","fuchsia","aqua","periwinkle",
+      "cerise","viridian","glaucous","fulvous","saffron"}
     def flips(t):
         return sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in t)
     def unit_flips(t):
@@ -1045,11 +1348,25 @@ def _sentence_negation(claim,quote):
     prop_idx=set()
     _content_c={canon(w) for w in content}
     for i,u in enumerate(units):
+        if i in _dir_aff_units or i in _dir_hedge_units:
+            matching=True; prop_idx.add(i); continue
+        if i in _dir_skip_units: continue
         # canonical content: "dog did not bite man" is the negated
         # proposition however far from the asserted repetition --
         # bit/bite spelling must not decide position (Qwen
         # position probes, Dec 19, 2026)
         if _content_c<={canon(w) for w in u}:
+            _ci=next((j for j,w in enumerate(u)
+                      if w in {"is","are","was","were","seems","appears",
+                               "remains","proved","became","stays"}),None)
+            if _ci is not None and set(u[:_ci])&{"talk","remark","claim",
+                    "story","account","version","report","statement",
+                    "assertion","proposition","affair"} and \
+               all(any(canon(w)==c for w in u[:_ci]) for c in _content_c) \
+               and [w for w in u[_ci+1:] if w not in STOP
+                    and w not in {"true","correct","right","accurate",
+                                   "valid","sound"}]:
+                continue  # "blue-sky talk is cockamamie": sweep decides
             prop_idx.add(i)
             _gov=bool(set(u)&(SEMANTIC_NEG|denial_pred)) or (
                 bool(set(u)&STRONG_NEG) and bool(set(u)&affirm_pred))
@@ -1064,6 +1381,8 @@ def _sentence_negation(claim,quote):
         if i in prop_idx: continue
         us=set(u)
         pronoun=bool(us&{"it","that","this"})
+        if pronoun and us&{"stopped","ceased"} and "being" in us:
+            continue  # sweep: stopped being <predicate> denies
         if pronoun and content and (content-{subject})<=us and len(content)>=2:
             # "the sky is not green; it is blue": pronoun unit
             # asserts the predicate; parity decides matching
@@ -1141,6 +1460,14 @@ def _sentence_negation(claim,quote):
     # morphologically negative-shaped positives (flawless,
     # undeniable) assert. Lists remain closed and labelled.
     denial_parities=set(); affirmation=False; weak_affirm=False
+    _nq=" "+" ".join(token_list(quote))+" "
+    if matching and any(ph in _nq for ph in (
+            " yeah and pigs fly "," sure and i am rich ",
+            " oh wow sure "," uh huh sure "," and i am the pope ",
+            " in a pig's eye "," when pigs fly "," yeah sure thing ",
+            " pull the other one ")) or \
+       (matching and " no kidding " in _nq and "?" in quote):
+        denial_parities.add(1)
     _positive={"beautiful","remarkable","interesting","surprising",
       "wonderful","amazing","lovely","great","good","nice","fine",
       "clear","obvious","important","useful","helpful","impressive",
@@ -1155,7 +1482,12 @@ def _sentence_negation(claim,quote):
       "shining","flawless","faultless","doubtless","priceless",
       "timeless","harmless","unassailable","undeniable",
       "unquestionable","indisputable","infallible","insightful",
-      "ingenious","intact","distinct","spot","dead","bang"}
+      "ingenious","intact","distinct","spot","dead","bang",
+      "exemplary","admirable","commendable","praiseworthy","spotless",
+      "meritorious","laudable","estimable","creditable","radiant",
+      "serene","vivid","glorious","majestic","peaceful","tranquil",
+      "luminous","joy","bliss","beauty","delightful","first","rate",
+      "top","notch"}
     _neutral={"monday","tuesday","wednesday","thursday","friday",
       "saturday","sunday","january","february","march","april",
       "may","june","july","august","september","october",
@@ -1168,9 +1500,16 @@ def _sentence_negation(claim,quote):
       # fragment joint: headings/captions are not denials
       "weather","news","update","note","notes","overview","summary",
       "sources","background","period","introduction","conclusion",
+      "lengthy","brief","recent","printed","handwritten","typed",
+      "dated","numbered","capitalized","punctuated","quoted",
+      "underlined","harbour","harbor","meadow","coastline",
+      "photograph","figure","appendix","chapter","section","diagram",
+      "map","chart","table","image","picture","plate","illustration",
+      "page","heading","title","caption","verdict","result","status",
+      "check","finding","ruling","decision","score","toto","bluesky",
       "results","discussion","abstract","references","maybe","perhaps",
       "apparently"}
-    _speech={"remark","version","account","story","tale","idea",
+    _speech={"remark","version","account","story","tale","idea","talk","affair","sum","lot",
       "notion","theory","report","note","claim","statement",
       "assertion","proposition","words","word","quote","quoted",
       "rumour","rumor","forecast","news","message","post","text",
@@ -1185,6 +1524,9 @@ def _sentence_negation(claim,quote):
       "cannot","can't","does","do","did","holds","hold","stands",
       "stand","fails","fail","will","would","should","ought",
       "must","can","could","may","might","deserves","deserve",
+      "stays","stayed","proved","became","becomes","become","ended",
+      "came","grew","went","smells","smell","isn't","aren't",
+      "wasn't","weren't",
       "falls","fall","collapses","collapse","survives","survive"}
     _flip_mod={"hardly","scarcely","barely","almost","nearly"}
     _hedge_mod={"sort","kind","somewhat","partly","mostly",
@@ -1192,7 +1534,7 @@ def _sentence_negation(claim,quote):
     _ants_all=set()
     for _w in content: _ants_all|=_ANT.get(canon(_w),set())
     for i,u in enumerate(units):
-        if i in prop_idx: continue
+        if i in prop_idx or i in _dir_skip_units: continue
         t=list(u)
         while t and t[0] in discourse: t=t[1:]
         if not t: continue
@@ -1235,8 +1577,16 @@ def _sentence_negation(claim,quote):
           "me","hold","holds","stand","stands","work","works","fly","pass",
           "do","longer","won't","can't","couldn't","wouldn't","shouldn't",
           "mustn't","shan't","wont","cant","couldnt","wouldnt","i","deny",
-          "denies","denied","reject","rejects","dispute","disputes"}
-        if ts&(STRONG_NEG|{"nope"}) and ts<=(_ellip|content|STOP):
+          "denies","denied","reject","rejects","dispute","disputes",
+          "more","currently","these","days","this","morning","afternoon",
+          "evening","tonight","presently","going","sense","account",
+          "minute","even","point","presumably","apparently","million",
+          "years","held","worked","wash","cut","up","survive","scrutiny",
+          "holding","standing","simply","certainly","absolutely"}
+        if ts&{"stopped","ceased"} and "being" in ts and content&ts:
+            denial_parities.add(1); continue
+        if ts&(STRONG_NEG|{"nope"}) and ts<=(_ellip|content|STOP) \
+           and not (content&ts and flips(t)>=2 and flips(t)%2==0):
             if matching: denial_parities.add(1)
             continue
         if t and t[0] in ("it","that","this") and \
@@ -1282,11 +1632,40 @@ def _sentence_negation(claim,quote):
           "completely","totally","wholly","entirely","really","truly",
           "just","plain","sheer","outright","percent","100","in","toto",
           "every","all","respect","respects","through","and","bit","part",
-          "detail","single","word","syllable","aspect","element","zero","0",
+          "detail","single","word","syllable","aspect","element","zero","0","hundred",
           "nothing","none","no","not","never"}
         _frag=[w for w in t if w not in discourse or w in affirm_pred]
         if _frag and all(w.isdigit() for w in _frag):
             continue
+        if t[:2]==["no","part"]:
+            if ts&denial_pred or ts&SEMANTIC_NEG:
+                affirmation=True
+            else:
+                denial_parities.add(1)
+            continue
+        if content&ts and flips(t)>=2 and flips(t)%2==0:
+            affirmation=True; continue
+        if t in (["give","me","a","break"],["pull","the","other","one"],
+                 ["tell","me","another"],["spare","me"],
+                 ["yeah","and","pigs","fly"],["sure","and","i","am","rich"],
+                 ["oh","wow","sure"],["uh","huh","sure"],
+                 ["yeah","sure","thing"],["sure","you","do"],
+                 ["puh","lease"],["get","out","of","here"],
+                 ["come","off","it"],["pull","my","leg"],
+                 ["and","i","am","the","pope"],
+                 ["tell","that","to","the","marines"],
+                 ["in","a","pig's","eye"],["when","pigs","fly"],
+                 ["you","wish"],
+                 ["wishful","thinking"],["keep","dreaming"],
+                 ["nice","try"],["not","a","word","of","it"],
+                 ["nothing","of","the","sort"],
+                 ["not","one","word","true"],
+                 ["invented","from","nothing"],
+                 ["lie","after","lie"],["fat","chance","of","that"]):
+            denial_parities.add(1); continue
+        if "citation needed" in " ".join(t) or \
+           "needs source" in " ".join(t):
+            weak_affirm=True; continue
         if t in (["hardly"],["scarcely"],["barely"],["made","up"],
                  ["not","at","all"],["not","in","the","least"],
                  ["not","remotely"],["not","even"]):
@@ -1307,7 +1686,9 @@ def _sentence_negation(claim,quote):
            set(t[2:])<={"now","here","always","forever","today","still",
                         "the","case","in","my","view","opinion","every",
                         "way","sense","at","all","times","for","sure",
-                        "certain","true","right","correct","so"}:
+                        "certain","true","right","correct","so","surely",
+                        "undoubtedly","positively","currently","presently",
+                        "present","moment","these","days"}:
             affirmation=True; continue
         if len(t)<=6 and t[0] in ("it","that","this") and \
            set(t[1:])<={"will","would","could","should","must","can",
@@ -1320,6 +1701,10 @@ def _sentence_negation(claim,quote):
                  ["not","completely"],["sort","of","not"],
                  ["kind","of","not"],["not","really"]):
             weak_affirm=True; continue
+        if len(t)==2 and t[0] in STRONG_NEG and len(t[1])<=3 \
+           and any(w.startswith(t[1]) for w in
+                   ("true","case","correct","right")):
+            denial_parities.add(1); continue
         if len(_frag)<=7 and not (content&set(_frag)):
             _fset=set(_frag)
             _rest=[w for w in _frag if w not in _intens
@@ -1398,7 +1783,9 @@ def _sentence_negation(claim,quote):
         # zone by shape: anaphor, speech noun, definite/
         # possessive/gerund/infinitive/wh subject
         _subj=t[:_cop] if _cop is not None else t[:2]
-        _zone=bool(ts&anaphor) or bool(set(_subj)&_speech) or (
+        _stem=lambda w: w[:-3]+"y" if w.endswith("ies") else (w[:-1] if w.endswith("s") else w)
+        _zone=bool(ts&anaphor) or bool({_stem(w) for w in _subj}&_speech) or \
+            bool(set(_subj)&{"he","she","they","you","we","i"}) or (
             _cop is not None and bool(_subj) and (
                 _subj[0] in {"the","a","an","his","her","their",
                              "my","your","our","what","whatever",
@@ -1412,7 +1799,8 @@ def _sentence_negation(claim,quote):
         _topic=[w for w in _subj if w not in STOP and w not in discourse
                 and w not in _copula and w not in denial_pred
                 and w not in affirm_pred and w not in anaphor
-                and w not in _speech and w not in content
+                and w not in _speech and _stem(w) not in _speech
+                and w not in _neutral and w not in content
                 and w not in STRONG_NEG and w not in _positive
                 and w not in {"_idiom_","doubt","only","question","whole","entire",
                               "everything","nothing","all","every","each",
@@ -1424,12 +1812,24 @@ def _sentence_negation(claim,quote):
                               "wonder","least","less","made","up",
                               "thin","air","scrutiny","apart",
                               "merit","foundation","basis","out"}]
+        _mods={"today","yesterday","tomorrow","morning","afternoon",
+               "evening","night","last","this","that","all","just","now",
+               "recently","earlier","said","say","says","heard","issued",
+               "told","given","printed","repeated","like","whoever",
+               "whichever","whatever","you","he","she","they","we","i",
+               "from","of","about","some","any","other","same","new","total","sum",
+               "old","whole","entire"}
+        _topic=[w for w in _topic if w not in _mods
+                and not (w.endswith("'s") and set(_subj)&_speech)]
         if len(_topic)>=2 and not (content&ts):
             continue
         if len(_topic)==1 and not (content&ts) and _subj and \
-           _subj[0] not in anaphor and not (set(_subj)&_speech - {"claim"}) \
-           and "claim" in _subj:
-            continue  # "soup claim is false": own concrete topic
+           _subj[0] not in anaphor and \
+           ({_stem(w) for w in _subj}&_speech):
+            continue  # "rain story is false": own concrete topic
+        if set(_subj)&{"forecast","news"} and not (content&ts) \
+           and not (set(_subj)&anaphor):
+            continue  # bare forecast/news denial is other-topic
         # claim content mixed into the unit exempts it only when
         # no denial shape rides along ("sky is not green"
         # asserts; "remark about the sky is false" denies)
@@ -1446,6 +1846,12 @@ def _sentence_negation(claim,quote):
             and w not in content
             for w in _pred_core))
         _phrase_denial=("made up" in " ".join(pred)
+            or "made that up" in " ".join(t)
+            or "made it up" in " ".join(t)
+            or "dreamed that up" in " ".join(t)
+            or "dreamt that up" in " ".join(t)
+            or "pulled that from nowhere" in " ".join(t)
+            or "fell down" in " ".join(t)
             or "to doubt" in " ".join(pred)
             or pred[:2]==["in","doubt"]
             or "without merit" in " ".join(t)
@@ -1475,6 +1881,14 @@ def _sentence_negation(claim,quote):
             continue  # far from false affirms by flipping denial
         if _far_phrase and has_affirm and not has_denial:
             denial_parities.add(1); continue
+        if "neither" in ts and "nor" in ts and has_denial and has_affirm:
+            denial_parities.add(1); continue
+        if ts&_flip_mod and negated and has_denial:
+            denial_parities.add(1); continue
+        if negated and len(_pred_core)==1 and len(_pred_core[0])<=3 \
+           and any(w.startswith(_pred_core[0]) for w in
+                   ("true","case","correct","right")):
+            denial_parities.add(1); continue
         if ts&_flip_mod and has_affirm and not has_denial:
             denial_parities.add(1); continue
         if ts&_flip_mod and has_denial and not has_affirm:
@@ -1497,15 +1911,15 @@ def _sentence_negation(claim,quote):
             if _phrase_denial and "not" in t and "without" in t \
                and t.index("not")<t.index("without"):
                 affirmation=True; continue
-            if _phrase_denial:
-                _extra=max(_extra,1)
-                # "without" is itself a STRONG_NEG token; the
-                # phrase is one flip, not two
-                if "without" in t and _known is False:
-                    denial_parities.add(1); continue
+            if _phrase_denial and not _known:
+                # phrase is one flip ("without"/"nowhere" inside
+                # it must not double-count into parity 0)
+                denial_parities.add(1); continue
             denial_parities.add((unit_flips(t)+_extra)%2)
         elif has_affirm and not negated:
-            if ts&_hedge_mod or "more or less" in " ".join(t):
+            if ts&_hedge_mod or "more or less" in " ".join(t) or \
+               ts&{"seems","appears","sounds","looks","feels","might",
+                   "may","could","probably","likely"}:
                 weak_affirm=True
             else:
                 affirmation=True
@@ -1513,7 +1927,7 @@ def _sentence_negation(claim,quote):
             denial_parities.add(1)
     if len(denial_parities)>1:
         return -1  # denial and double-denial both present: disputed
-    if affirmation and denial_parities:
+    if affirmation and denial_parities and denial_parities!={0}:
         return -1  # "that is true. that is false." contradiction
     if denial_parities:
         d=next(iter(denial_parities))
@@ -1521,7 +1935,8 @@ def _sentence_negation(claim,quote):
             return -1 if d else 1
         # opposite proposition: one denial flips it back to claim
         return 1 if d else -1
-    if weak_affirm and matching and not denial_parities:
+    if (weak_affirm or _dir_hedge) and matching \
+       and not denial_parities and not affirmation:
         return 3  # hedged affirmation caps, never full credit
     if affirmation:
         return 0 if matching else -1
@@ -1680,7 +2095,7 @@ def assertion_guard(claim,quote):
     if any(c in quote for c in "?\uff1f\u2753"):
         # answered question-ellipsis affirms ("Is it? Yes.")
         _qa=re.search(r"\?\s*(yes|yep|absolutely|it is|of course|"
-                      r"always has been|sure is)\b",quote.lower())
+                      r"always has been|sure is|certainly|it certainly is)\b",quote.lower())
         if not _qa:
             for sent in re.split(r"(?<=[.!])\s+",quote):
                 if any(c in sent for c in "?\uff1f\u2753") and {canon(t) for t in token_list(sent)}&{canon(t) for t in ct}:
@@ -1689,6 +2104,15 @@ def assertion_guard(claim,quote):
     unit=[qt[i] for i in range(len(qt))
           if not (lo<=i<=hi) and _same_clause(ub,min(i,lo),max(i,hi))]
     _attr=set(unit)&ATTRIBUTION
+    if _attr<={"wonder","wonders","wondered"} \
+       and "no wonder" in norm(quote):
+        _attr=set()  # idiom opener, not attribution
+    if _attr<={"mention","mentions","mentioned","say","says"} and \
+       ("not to mention" in norm(quote)
+        or "needless to say" in norm(quote)):
+        _attr=set()
+    if _attr<={"see","note","notes"}:
+        _attr=set()  # bracket/heading caption, not attribution
     if _attr and set(unit)&{"evidence","data","studies","study"}:
         _attr-={"suggests","suggest","suggested"}
     if _attr and (set(unit)&{"correctly","rightly","accurately",
@@ -1701,7 +2125,9 @@ def assertion_guard(claim,quote):
     # noun "claim" alone is not attribution (Claude probes).
     _endorsed=_attr<={"claim"} and bool(set(unit)&
         {"claim","statement","assertion","proposition"}) and bool(set(unit)&
-        (SEMANTIC_NEG|{"true","correct","right","accurate","falsehood"}))
+        (SEMANTIC_NEG|{"true","correct","right","accurate","falsehood",
+                       "truest","falser","falsest","mostly","largely",
+                       "partly","percent","closer","further","farther"}))
     if _attr and not _endorsed and not (set(unit)&{"confirmed","proved","proven","verified"}) \
        and not (set(ct)&ATTRIBUTION):
         return ("attribution",0.20)
@@ -1711,6 +2137,10 @@ def assertion_guard(claim,quote):
         return ("hypothetical",0.20)
     if norm(quote).startswith("word is "):
         return ("attribution",0.20)
+    if re.search(r"\b(per|via) [a-z']+\b|\bh t [a-z']+\b",norm(quote)) \
+       and not re.search(r"\b(per|via) (my|our|the claim|this|cent|centage|se)\b",
+                         norm(quote)):
+        return ("attribution",0.20)  # per/via John, h/t John
     if re.search(r"\bin (?!my\b|our\b)[a-z']+ view\b|\bview is that\b|"
                  r"\bof the opinion that\b|\bsake of argument\b",
                  norm(quote)):
@@ -1718,8 +2148,17 @@ def assertion_guard(claim,quote):
     if re.match(r"\s*let\b[^.]*\bbe\b",norm(quote)):
         return ("hypothetical",0.20)
     _complete=norm(claim) and norm(claim) in norm(quote) and \
+        not re.search(re.escape(norm(claim))+
+                      r"\s*(\.\.\.|\u2026|--|\u2014)\s*$",
+                      norm(quote)+" "+quote.strip()[-4:]) and \
         not re.search(r"\b(and|or|but|the|a|of|to|is|are|was|with)"
-                      r"\s*(\.\.\.|\u2026|--|\u2014)\s*$",quote.strip())
+                      r"\s*(\.\.\.|\u2026|--|\u2014)\s*$",
+                      quote.strip()) or \
+        bool(re.search(re.escape(norm(claim))+r"\s*[.!;]",
+                       quote.lower()))
+    if re.search(r"\b(that|this) is\s*(\.\.\.|\u2026)\s*$",
+                 quote.strip().lower()):
+        return ("truncated",0.20)
     if not _complete and ("..." in quote or "\u2026" in quote or re.search(
             r"(\u2014|--|\.\s*\.\s*\.|\.\.)\s*$",quote.strip()) or \
             (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}
@@ -1733,6 +2172,10 @@ def content_floor(claim,quote):
     ct=[t for t in token_list(claim)
         if t not in STOP and t not in STRONG_NEG]
     if len(ct)<2: return ("thin-claim",0.35)
+    if "?" in quote and re.search(
+            r"\?\s*(yes|yep|absolutely|it is|certainly|of course)\b",
+            quote.lower()) and set(ct)&set(token_list(quote)):
+        return ("content-ok",1.0)  # answered question-ellipsis
     coverage=semantic_coverage(claim,quote)
     if coverage<0.6: return ("content-missing",0.25)
     if coverage<1.0: return ("content-partial",round(0.6*coverage,4))

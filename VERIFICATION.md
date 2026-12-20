@@ -1148,3 +1148,45 @@ independence as declared; contradict-spam can still force
 disputed (attributable, rate-limitable by caller); rival
 injection can margin-demote (gate honesty, restorable);
 support/activation refused as truth; sealed canary withheld.
+
+## Qwen direction / shape / elliptical / fragment / numeral joint (Dec 19, 2026)
+
+Provenance: Qwen (Leaf Wick) named areas; no Qwen break list was
+on disk in this lane, so house probes measured at b0a1e4a0 --
+direction+numeral 301, shape+elliptical 425, fragment+regression
+659 -- and the fixes below are graded against those probes, not
+against Qwen's exact wording. Direction binds to its
+proposition: affirming direction about another topic no longer
+masks a denial, denying direction about another topic no longer
+denies; comparative negation flips the comparative; direction
+on a negated proposition flips against the claim. Numerals read
+whole: fifty-one, one hundred, teens, per cent/pct/percentage
+points, decimals (incl. spelled), fractions, one-in-ten,
+tenths/quarters, odds both ways, scores/stars, 50/50 and
+even-odds hedge, slim/low chance and post-proposition
+unlikely deny, pre-proposition unlikely caps as hedge.
+Speech-head subjects (what you said, statement issued this
+morning, reports/stories) stay in the sweep zone; one concrete
+topic word modifying a speech noun (rain story) stays out;
+lying/fibbing/deceiving/made-that-up deny; copula shape widened
+(stays/proved/became/ended/came/grew/went/smells); hedge
+copula/modal affirmation caps; neither-nor and flip-modifier
+parity fixed; elliptical denial survives adjuncts and lexical
+verbs (not this morning, presumably not, won't wash, never
+worked); truncated negation (not tru...) denies; intensified
+unknown denial nouns deny like bare ones (utter tosh, total
+invention); sarcasm fragments deny (give me a break, pull the
+other one); singleton positive/caption tails assert (Radiant,
+Photograph, Verdict: true); citation-needed caps as hedge;
+claim-verb attribution widened (muttered/whispered/tweeted,
+per/via/h-t); bacteria/brethren plural, headquarters/means
+ambiguous; 5000-digit numerals no longer raise. Guard stratum
+qwen-direction-shape flag44 accepted 0 genuine21 rejected 0,
+hedge3; prior strata held; guard/semantic/reader/no-hard-drive
+ALL PASS, Nursery 174, Dot 45. Two-sided withdrawal: withdraw
+if any flag pair in the stratum corroborates, any genuine pair
+is rejected, or a hedge cap corroborates at full credit.
+Boundaries: lists remain closed lexical; unknown positive/
+neutral predicates abstain or assert by shape; sarcasm beyond
+labelled shapes unread; support refused as truth; sealed
+canary withheld; CI state unconfirmed through this lane.

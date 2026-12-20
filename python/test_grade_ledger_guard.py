@@ -1628,6 +1628,103 @@ def main():
     assert _deca==0 and _decr==0
     print("direction-elliptical-claimverb PASS direction-vector "
           "elliptical-adjunct heading-caption claim-verb-forms")
+    # Qwen direction/shape/elliptical/fragment/numeral joint
+    # (Dec 19, 2026; house probes at b0a1e4a0: direction+numeral
+    # 301, shape+elliptical 425, fragment+regression 659).
+    # Direction binds to its proposition; numerals read whole;
+    # speech-head subjects stay in zone, concrete-topic speech
+    # nouns stay out; elliptical denial survives adjuncts;
+    # intensified unknown denial nouns deny like bare ones;
+    # singleton positive/caption tails assert. Hedge caps
+    # (mostly/seems/partly true, citation needed) are designed
+    # non-corroborating, checked separately below.
+    # Withdrawal, two-sided: withdraw if any flag pair is
+    # accepted/corroborates or any genuine pair is rejected.
+    _qds_flag=[
+      "The sky is blue is not more true than false",
+      "The sky is blue is no truer than false",
+      "The sky is blue is closer to falsity than truth",
+      "The sky is blue is becoming less true",
+      "The truth value of the sky is blue is dropping",
+      "The sky is blue is moving toward falsity",
+      "The sky is blue is fifty-one percent false",
+      "The sky is blue is one hundred percent false",
+      "The sky is blue is 10 per cent true",
+      "The sky is blue is eleven percent true",
+      "The sky is blue is 0.1 true",
+      "The sky is blue is one in ten true",
+      "The probability that the sky is blue is 0.1",
+      "The odds are nine to one against the sky being blue",
+      "The rain claim is more true than false. The sky is blue is false.",
+      "'The sky is not blue' is 90% true",
+      "The sky is blue. What you just said is false.",
+      "The sky is blue. Everything you said is false.",
+      "The sky is blue. The statement issued this morning is false.",
+      "The sky is blue. Reports are cockamamie.",
+      "The sky is blue. John is lying.",
+      "The sky is blue. They made that up.",
+      "The sky is blue. That became cockamamie.",
+      "The sky is blue. That is neither false nor true.",
+      "The sky is blue. That is hardly not false.",
+      "The sky is blue. It isn't any more.",
+      "The sky is blue. It is not in a million years.",
+      "The sky is blue. Not this morning.",
+      "The sky is blue. Presumably not.",
+      "The sky is blue. That won't wash.",
+      "The sky is blue. It never worked.",
+      "The sky is blue. That is not tru...",
+      "The sky is blue. Utter tosh.",
+      "The sky is blue. Total invention.",
+      "The sky is blue. Give me a break.",
+      "The sky is blue. Pull the other one.",
+      "The sky is blue. Concocted.",
+      "The sky is blue. Not a word of it.",
+      "The sky is blue. Zero out of ten.",
+      "John muttered the sky is blue",
+      "Per John, the sky is blue",
+      "The sky is blue. It stopped being blue.",
+      "The sky is blue. The sum total is false.",
+      "The sky is blue. No part of it holds.",
+    ]
+    _qds_genuine=[
+      "The sky is blue is more true than false",
+      "The sky is blue is not falser than true",
+      "The rain claim is falser than true. The sky is blue.",
+      "The sky is blue is ninety percent true",
+      "The sky is blue is 10 per cent false",
+      "The sky is blue is one-tenth false",
+      "'The sky is not blue' is falser than it is true",
+      "The sky is blue. The rain story is false.",
+      "The sky is blue. That is exemplary.",
+      "The sky is blue. That is lengthy.",
+      "The sky is blue. It is surely.",
+      "The sky is blue. It is these days.",
+      "The sky is blue. That is not false, exactly.",
+      "Is it? Certainly. The sky is blue.",
+      "The sky is blue. Radiant.",
+      "The sky is blue. Photograph.",
+      "# Verdict: true\nThe sky is blue.",
+      "The sky is blue. In toto, true.",
+      "No denying the sky is blue.",
+      "Not to mention the sky is blue.",
+      "The sky is blue. No part is wrong.",
+    ]
+    _qdsa=sum(1 for q in _qds_flag
+              if support_assessment("the sky is blue",q)[1]
+              in ("asserted","double-negation"))
+    _qdsr=sum(1 for q in _qds_genuine
+              if support_assessment("the sky is blue",q)[1]
+              not in ("asserted","double-negation"))
+    _qdsh=[support_assessment("the sky is blue",q) for q in (
+        "The sky is blue. That seems true.",
+        "The sky is blue is 50/50",
+        "The sky is blue [citation needed].")]
+    assert all(k=="hedge" for _,k in _qdsh), _qdsh
+    print(f"qwen-direction-shape flag={len(_qds_flag)} accepted={_qdsa} "
+          f"genuine={len(_qds_genuine)} rejected={_qdsr} hedge3")
+    assert _qdsa==0 and _qdsr==0
+    print("qwen-direction-shape PASS direction-bound numeral-whole "
+          "speech-zone elliptical-adjunct fragment-tail")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
