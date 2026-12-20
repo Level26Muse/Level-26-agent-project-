@@ -2329,6 +2329,47 @@ def main():
     print("qwen-d2-frame-function PASS frame-function presenting "
           "future ascription cessation ellipsis sarcasm topic "
           "council-fronting")
+    # Qwen d525bd5b exact open list (7 walks, 3 false-rejects)
+    # plus shape variants: coordinating-conjunction frame
+    # bounds, conceive/cast/set-aside ascription, faded/ran-down
+    # cessation, dawn-class adjunct ellipsis, witness/put-
+    # plainly presenting, meal other-topic tails.
+    _d525_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "Conceive of the sky as blue.","Cast the sky as blue.",
+      "Set aside disbelief: the sky is blue.",
+      "Rain falls, and suppose the sky were blue.","It faded.",
+      "It ran down.","It would not be at dawn.")]
+    _d525_flag += [(_river,f"{_river}. {x}") for x in (
+      "Conceive of the river as wide.","Cast it as wide.",
+      "Set aside doubt: the river is wide.",
+      "Rain falls and imagine the river were wide.",
+      "Clouds gather, but suppose it were wide.","It dimmed.",
+      "It waned.","It ran down.","It would not be at dusk.",
+      "It could not be at daybreak.")]
+    _d525_genuine=[("The sky is blue",x) for x in (
+      "The sky is blue. Witness: the sky is blue.",
+      "The sky is blue. Put plainly, the sky is blue.",
+      "The sky is blue. That is breakfast.",
+      "The sky is blue. That is lunch.",
+      "The sky is blue. That is dinner.",
+      "Rain falls and the sky is blue.")]
+    _d525_genuine += [(_river,f"{_river}. {x}") for x in (
+      "Witness: the river is wide.",
+      "Put plainly, the river is wide.","That is supper.",
+      "That is brunch.")]
+    _d525a=sum(1 for c,q in _d525_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _d525r=sum(1 for c,q in _d525_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-d525-frame-bounds flag={len(_d525_flag)} "
+          f"accepted={_d525a} genuine={len(_d525_genuine)} "
+          f"rejected={_d525r}")
+    assert _d525a==0 and _d525r==0
+    print("qwen-d525-frame-bounds PASS conjunction-bounds "
+          "conceive cast set-aside cessation dawn witness "
+          "put-plainly meal-topic")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

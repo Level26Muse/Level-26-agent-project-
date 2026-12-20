@@ -1436,3 +1436,21 @@ verb/frame/sarcasm/topic lists; sarcasm beyond labelled shapes
 unread; support/ranking refused as truth; sealed canary
 withheld; CI unconfirmed through this lane; local only, not
 pushed or sent pending Patrick approval.
+
+Dec 20, 2026 Qwen d525bd5b frame-bounds joint (exact Qwen
+open list on disk, 7 walks + 3 false-rejects): a coordinating
+conjunction is a clause bound, so stipulative/ascription frames
+after and/but cap wherever they sit; conceive-of/cast-as
+ascribe, set-aside-disbelief plays along, bare
+faded/dimmed/waned/ran-down cessation and dawn-class adjunct
+auxiliary ellipsis cap semantic-negation; punctuated Witness:/
+Put plainly, present and assert; meal nouns are other-topic
+time tails. Guard stratum qwen-d525-frame-bounds flag17
+accepted 0 genuine10 rejected 0 (exact 7+3 plus shape
+variants); prior strata held incl. qwen-d2-frame-function
+flag91/0 genuine53/0; exact Qwen list house score 7/7 capped,
+3/3 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
+closed verb/frame/meal lists; unknown concrete-topic tails
+beyond the meal class still fail closed, labelled;
+support/ranking refused as truth; sealed canary withheld;
+CI unconfirmed through this lane.
