@@ -17,7 +17,11 @@ roles), and a bird that proposed a finding cannot vote on it. Every
 selected finding passes the guard first: a non-corroborating guard
 kind (attribution, hypothetical, negation, role-reversal, ...) can be
 selected for *investigation* but can never enter the ledger as
-corroboration, and support 0 never mints a proven drawer. Admitted
+corroboration, and Dot never mints a proven drawer at all: a
+bee-requested verdict="proven" is capped at admission to
+working-but-certified on a corroborating row, disputed on any
+other -- the proven drawer is not bee- or bird-mintable through
+this choke, exactly as no_hard_drive caps its drawer. Admitted
 findings are born quarantined in the Nursery and appended to the
 ledger through the one writer this module holds; promotion out of
 quarantine is the Nursery's provenance gate alone -- Dot's ranking,
@@ -482,8 +486,12 @@ class DotRanker:
                 f"bee {finding.bee_id} via {finding.source_uri}",
                 source_id=finding.source_id)
         verdict = finding.verdict
-        if not corroborates and verdict in ("proven",
-                                            "working-but-certified"):
+        if verdict == "proven":
+            # verdict cap (Qwen 6f final grade): proven is not
+            # bee/bird-mintable through Dot, corroborating or not
+            verdict = ("working-but-certified" if corroborates
+                       else "disputed")
+        elif not corroborates and verdict == "working-but-certified":
             verdict = "disputed"  # guard/lineage-gated: investigation
         entry = self._writer.append(
             self._token, ts=f"t{now}", claim_id=finding.claim_key,

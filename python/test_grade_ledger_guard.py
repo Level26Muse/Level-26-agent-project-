@@ -2063,6 +2063,69 @@ def main():
           f"genuine={len(_6f_genuine)} rejected={_6fr}")
     assert _6fa==0 and _6fr==0
     print("qwen-6f-imperative PASS stipulative-vs-presenting")
+    # Imperative II + presenting frames (Qwen 07 joint, house
+    # probes at 07b28a91, paced; exact Qwen list not on disk):
+    # see/view/think-of as, deem/judge/hold that/as, basis/
+    # purposes/go-with/mentally, world-entry imperatives flag;
+    # punctuated idioms (say,/next,/imagine that!) and
+    # presenting/reliance frames assert. Unpunctuated say/next/
+    # consider-that still govern. Withdraw if any flag asserts
+    # or genuine rejects.
+    _07_flag=['See the sky as blue','View the sky as blue',
+      'Think of the sky as blue','Deem the sky blue',
+      'Judge the sky to be blue','Hold the sky to be blue',
+      'Judge that the sky is blue','Hold that the sky is blue',
+      'Deem it true that the sky is blue',
+      'See it as true that the sky is blue',
+      'Work on the basis that the sky is blue',
+      'On the basis that the sky is blue, we sail',
+      'For present purposes, the sky is blue',
+      'For the purposes of this exercise, the sky is blue',
+      'For purposes of argument, the sky is blue',
+      'Go with the sky is blue for now',
+      'Run with the sky is blue for now',
+      'Make up a world where the sky is blue',
+      'Dream up a world where the sky is blue',
+      'Allow a world where the sky is blue',
+      'Accept a world where the sky is blue',
+      'Take a world where the sky is blue',
+      'Mentally, the sky is blue',
+      'Roleplay that the sky is blue',
+      'Role-play a world where the sky is blue',
+      'Act out a world where the sky is blue',
+      'Put yourself where the sky is blue',
+      'Enter a world where the sky is blue',
+      'Step into a world where the sky is blue',
+      'Welcome to a world where the sky is blue',
+      'Say the sky is blue','Consider that the sky is blue']
+    _07_genuine=['Consider the evidence: the sky is blue',
+      'See for yourself: the sky is blue',
+      'Imagine that! The sky is blue','Picture that, the sky is blue',
+      'Fancy that, the sky is blue','Take it from me, the sky is blue',
+      'Count on it, the sky is blue','Accept it, the sky is blue',
+      'Hear me out, the sky is blue','Get this, the sky is blue',
+      'Hold on, the sky is blue','Say, the sky is blue',
+      'Say what you like, the sky is blue',
+      'Think about it, the sky is blue','Look here, the sky is blue',
+      'Observe, the sky is blue','Note, the sky is blue',
+      'Remember, the sky is blue','Bear in mind that the sky is blue',
+      'Keep in mind that the sky is blue',
+      'Understand that the sky is blue','Know that the sky is blue',
+      'Accept the fact that the sky is blue',
+      'Look at it this way: the sky is blue',
+      'Wait for it, the sky is blue','Next, the sky is blue',
+      'Mark this, the sky is blue','See that, the sky is blue',
+      'Imagine that. The sky is blue','Consider that, the sky is blue',
+      'Bet on it, the sky is blue','Hold it true that the sky is blue',
+      'See that the sky is blue']
+    _07a=sum(1 for q in _07_flag if support_assessment("the sky is blue",q)[1]
+             in ("asserted","double-negation"))
+    _07r=sum(1 for q in _07_genuine if support_assessment("the sky is blue",q)[1]
+             not in ("asserted","double-negation"))
+    print(f"qwen-07-imperative flag={len(_07_flag)} accepted={_07a} "
+          f"genuine={len(_07_genuine)} rejected={_07r}")
+    assert _07a==0 and _07r==0
+    print("qwen-07-imperative PASS stipulative-II presenting-II")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

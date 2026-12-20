@@ -282,20 +282,52 @@ _ASSERTIVE_FRAMES=("if anything","if you ask me","picture this",
  # claim, they do not hypothesise it
  "look","see","listen","consider this","face it","admit it",
  "believe me","mark my words","mind you","check it out",
- "note that","remember that","observe that","trust me")
+ "note that","remember that","observe that","trust me",
+ # presenting imperatives II (Qwen 07 imperative joint, house
+ # probes at 07b28a91): evidence/fact/bear-in-mind present the
+ # claim; reliance idioms (count/bet/bank on it) endorse it
+ "consider the evidence","consider the facts",
+ "consider the record","see for yourself","check for yourself",
+ "hear me out","get this","hold on","hang on","wait for it",
+ "look here","see here","listen here","listen up",
+ "look at it this way","bear in mind","keep in mind",
+ "understand that","know that","realise that","realize that",
+ "understand this","know this","realise this","realize this",
+ "accept the fact","face the fact","face facts","take note",
+ "be aware that","be advised that","just so you know",
+ "please note","note well","mark this","watch this",
+ "get a load of this","would you look at that",
+ "take it from me","take my word for it","count on it",
+ "count on that","bet on it","bank on it","depend on it",
+ "rely on it","accept it","say what you like",
+ "think about it","think it over")
+# punctuated discourse openers assert only with their punctuation
+# ("Say, <claim>" / "Next, <claim>" / "Imagine that! <claim>");
+# unpunctuated they govern the clause ("Say <claim>" stipulates,
+# "Next week <claim>" futures, "Consider that <claim>" stipulates)
+_PUNCT_FRAMES=("say","next","observe","note","remember",
+ "see that","see this","hear that","hear this","look at that",
+ "consider that","think of that","imagine that","picture that",
+ "fancy that","picture this","consider this")
 def _assertive_frame(claim,quote):
     nq,nc=norm(quote),norm(claim)
     if not nc or nc not in nq: return False
     hit=[f for f in _ASSERTIVE_FRAMES if f in nq]
     # "imagine that <claim>" / "picture this <claim>" govern the
     # claim clause hypothetically; only the punctuated idiom
-    # ("imagine that, <claim>" / "picture this: <claim>") asserts
+    # ("imagine that, <claim>" / "picture this: <claim>" /
+    # "imagine that! <claim>") asserts
     _lq=quote.lower()
     for _f in ("imagine that","picture this"):
-        if _f in hit and not re.search(re.escape(_f)+r"\s*[,:\u2014-]",
+        if _f in hit and not re.search(re.escape(_f)+
+                                       r"\s*[,:\u2014.!;-]",
                                        _lq) and \
            not _lq.rstrip(".! ").endswith(_f):
             hit.remove(_f)
+    for _f in _PUNCT_FRAMES:
+        if _f not in hit and re.match(r"\s*"+re.escape(_f)+
+                                      r"\s*[,:\u2014.!;-]",_lq):
+            hit.append(_f)
     # bare look/see/listen assert only as discourse openers
     # ("Look, <claim>"), not governing a clause ("see if...")
     for _f in ("look","see","listen"):
@@ -2585,12 +2617,31 @@ def assertion_guard(claim,quote):
                 r"visualise|visualize|hypothesise|hypothesize|"
                 r"posit|stipulate|grant|fancy|dream|conjure|"
                 r"invent|feign|simulate|model|project|"
-                r"anticipate)\b[^.]*\b(that|a world|for a moment|"
+                r"anticipate|make up|dream up|roleplay|role play|"
+                r"act out|enter|step into|welcome to|"
+                r"put yourself|place yourself|transport yourself|"
+                r"bring yourself|imagine yourself|"
+                r"picture yourself|suppose yourself|"
+                r"see yourself|think yourself)\b[^.]*\b(that|"
+                r"a world|for a moment|"
                 +re.escape(norm(claim).split()[0] if norm(claim)
                           else "that")+r")\b",_nq2) or \
        re.match(r"\s*(just |please )?(take|treat|regard|count|"
                 r"call|accept|allow|concede)\b[^.]*\b(as|to be|"
-                r"that)\b",_nq2) or \
+                r"that|a world)\b",_nq2) or \
+       re.match(r"\s*(just |please )?(see|view|think of)\b"
+                r"[^.]*\b(as|to be)\b",_nq2) or \
+       re.match(r"\s*(just |please )?(deem|judge|hold(?! it true))"
+                r"\b[^.]*\b(as|to be|that|"
+                +re.escape(norm(claim).split()[0] if norm(claim)
+                          else "that")+r")\b",_nq2) or \
+       re.search(r"\b(on|work on|proceed on|start from|begin from) "
+                 r"the (basis|assumption) that\b|"
+                 r"\bfor (present|our|the) purposes\b|"
+                 r"\bfor purposes of (argument|this exercise|"
+                 r"the exercise)\b|"
+                 r"\b(go|run) with\b[^.]*\bfor now\b|"
+                 r"^\s*mentally\b",_nq2) or \
        re.search(r"\b(take|treat|regard|count|call) [^.]*"
                  r"\b(as|to be|for now|for the exercise)\b",_nq2) and \
        {canon(t) for t in ct if t not in STOP}&{canon(t) for t in qt} or \

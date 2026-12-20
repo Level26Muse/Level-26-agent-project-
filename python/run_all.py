@@ -49,7 +49,7 @@ ENTRIES = [
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,
-     "45 falsifiable checks; quorum, echo/caps, guard gate, dissent floor", {}),
+     "48 falsifiable checks; quorum, echo/caps, guard gate, dissent floor", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,
      "self-test assertions pass", {}),
     ("grok/feeding_system_v11.py", ["grok/feeding_system_v11.py"], 1,

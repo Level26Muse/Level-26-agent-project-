@@ -2,7 +2,8 @@
 """Falsifiable checks for the Dot ranking choke (Dec 19, 2026).
 
 Withdrawal, pre-stated: withdraw the choke claim if any bee admits
-its own finding, if a non-corroborating guard kind corroborates, if
+its own finding, if a bee-requested proven verdict is stored
+uncapped, if a non-corroborating guard kind corroborates, if
 ranking promotes/demotes/mutates, if echo or one root floods past
 caps, if a copy/relabel adds corroboration, if quorum 1 or a
 bee wearing a bird's name selects, if a bad batch partially mints,
@@ -251,6 +252,29 @@ def main():
             r7 = d.select("gb4", {"g7": ["gather", "sift"]})["rows"][0]
             check("failed batch id reusable, first row then admits",
                   r7["admitted"] and r7["corroborates"])
+            # verdict cap: bee-requested proven never stored proven
+            d.propose(F("g9", "bee-1", claim="hail",
+                        text="Hail is ice", quote="Hail is ice falling",
+                        family="wire", source="wire-c",
+                        verdict="proven", vector=(0.2, 0.9),
+                        cues=("hail",)))
+            r9 = d.select("gb5", {"g9": ["gather", "sift"]})["rows"][0]
+            check("corroborating proven capped to working",
+                  r9["corroborates"]
+                  and r9["verdict"] == "working-but-certified")
+            check("capped proven still corroborates one family",
+                  d.corroboration("hail") == 1
+                  and d.reader().corroboration("hail") == 1)
+            d.propose(F("g10", "bee-2", claim="fog",
+                        text="Fog is thick",
+                        quote="John says fog is thick",
+                        family="wire", source="wire-d",
+                        verdict="proven", vector=(0.9, 0.2),
+                        cues=("fog",)))
+            r10 = d.select("gb6", {"g10": ["sift", "check"]})["rows"][0]
+            check("non-corroborating proven capped to disputed",
+                  not r10["corroborates"]
+                  and r10["verdict"] == "disputed")
             # restart: replay of a minted batch refused from ledger
             d2 = DotRanker(str(Path(td2) / "g.db"))
             check("batch replay refused after restart", raises(

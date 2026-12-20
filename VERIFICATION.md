@@ -1360,3 +1360,24 @@ Nursery 192, Dot 45 unchanged. Boundaries: closed verb/
 frame lists; accept/allow/concede stipulative reading
 labelled; support refused as truth; sealed canary withheld;
 CI unconfirmed through this lane.
+
+Dec 20, 2026 Qwen 07 imperative-II + Dot verdict-cap joint
+(paced lane; house probes at 07b28a91, exact Qwen list not on
+disk in fixing lane): stipulative see/view/think-of as,
+deem/judge/hold that/as/to-be, basis/purposes/go-with/
+mentally frames, world-entry imperatives (make-up/dream-up/
+roleplay/act-out/enter/step-into/welcome-to/put-yourself)
+cap hypothetical; punctuated idioms (say,/next,/observe,/
+imagine-that!/picture-that,/consider-that,) and presenting/
+reliance frames (consider-the-evidence, bear/keep-in-mind,
+accept-the-fact, count/bet/bank-on-it, hear-me-out) assert;
+unpunctuated say/next-week/consider-that still govern.
+Guard stratum qwen-07-imperative flag32 accepted 0 genuine33
+rejected 0; prior strata held. Dot verdict cap: bee-requested
+verdict="proven" capped at admission to working-but-certified
+(corroborating) or disputed (non-corroborating); proven is not
+bee/bird-mintable through Dot. Dot suite 48 checks. Nursery
+192 unchanged. Boundaries: closed verb/frame lists;
+concede/grant-that stipulative reading labelled; believe-that
+imperative attribution labelled; support/ranking refused as
+truth; sealed canary withheld; CI unconfirmed through this lane.
