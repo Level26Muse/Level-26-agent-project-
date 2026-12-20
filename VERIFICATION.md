@@ -1103,3 +1103,48 @@ declared; vectors/cues caller-supplied; support/activation refused
 as truth; sealed canary withheld.
 
 Dec 19, 2026 direction/elliptical/fragment/claim-verb joint (Qwen areas; no Qwen break list on disk in lane, house probes at 89c1650f: direction 31 walks/38 false-rejects, elliptical 209/110, fragment-claimverb 50/8): direction is a vector -- comparative order, percent magnitude, net mix, motion toward/away from truth decide polarity, false-side token presence does not; elliptical denial survives adjuncts and lexical verbs (it is not today / that won't hold), sarcasm/chance/unlikely fragments deny, affirm fragments assert, answered question-ellipsis affirms, complete proposition + ellipsis is not truncation; headings/captions are not denials; claim-verbs attribute in base/plural/gerund and unlisted forms, colon/semicolon do not hide attribution, endorsed attribution and evidence-suggests assert, weak denial verbs (doubt/question/challenge/skeptical) deny without the noun "claim", assume/pretend hypotheticals flag. direction-elliptical-claimverb flag44 accepted 0 genuine24 rejected 0; prior strata held; guard/semantic/reader/no-hard-drive ALL PASS, nursery 145 checks, dot 45 checks, smoke 4/4, run_all ALL EXITS AS EXPECTED. Boundaries: direction/verb/fragment lists closed lexical; converse relations (swap+antonym) not composed; sarcasm beyond listed shapes unread; structural/lexical, support refused as truth, sealed canary withheld.
+
+Hermes Nursery joint (Dec 19, 2026): Hermes graded old 8c4ba4f8
+(661 lines, self-test pass) with 20 probes; house probe children
+re-measured P1/P4/P8/P11/validator at b0a1e4a0 before fixing.
+P1: cross-claim parents already refused; genuine verifier arm
+fixed by declared independent=True (verifier who read a parent
+but measured itself contributes its own root; undeclared child
+remains a copy -- declaration is a custody claim). P4: supersede
+authority -- only a root of the old claim or the keeper may
+retire it, non-empty reason required; stranger/successor-author
+censorship of a rival into junk refused, margin blocker stands,
+honest successor still promotes (tombstone margin-counting
+rejected: ancestor would block successor forever). P8:
+contradict carries contradictor + non-empty reason; resolve has
+no keeper default, false_alarm is contradictor-or-keeper,
+sustained is keeper alone; owner cannot clear genuine doubt,
+contradictor cannot spend the root set. P11: consolidation echo
+refused -- one source pushes an edge once per direction per
+decay epoch (50 same-source calls = one push, weight 0.1 not
+0.9948; fresh source and post-decay pushes count). Validator:
+working is not latched -- rival arrival margin-demotes working
+(restorable when separation returns), so honest snapshots stop
+refusing rollback (probe fuzz honest refusals 140/1000 sequences
+at b0a1e4a0 -> 0/1000 unrestricted + 0/1000 no-vector control,
+per-step snapshot checks 19592 + 19452, zero working-without-
+gate); rollback (snapshot v4) replays the event history and
+refuses any state history does not produce exactly (erased
+contradict/resolve/consolidate history, forged promotions,
+shrunk consumed roots, uncarried supersession disputes, forged
+edge weights/sources, authority violations in history);
+rehashed tamper probe 74/82 refused, remaining accepted are
+self-consistent fabrications (renamed roots, invented content/
+cues/vectors, inflated retrievals) -- hash is a checksum, not
+authentication, signed snapshots are the boundary. Nursery
+suite 174 checks ALL PASS (incl. seeded 1000-sequence fuzz);
+guard/semantic/reader/no-hard-drive ALL PASS, dot 45 checks.
+Two-sided withdrawal: withdraw if any P1/P4/P8/P11 walk above
+reproduces, any honest fuzz sequence refuses rollback, or any
+working claim lacks a passing gate after any operation.
+Boundaries: source labels are caller custody claims (caller
+must authenticate identity and reserve "keeper"); lineage and
+independence as declared; contradict-spam can still force
+disputed (attributable, rate-limitable by caller); rival
+injection can margin-demote (gate honesty, restorable);
+support/activation refused as truth; sealed canary withheld.

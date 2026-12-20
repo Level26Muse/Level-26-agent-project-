@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from nursery import Nursery  # noqa: E402
+from nursery import Association, Nursery  # noqa: E402
 
 PASS = 0
 
@@ -114,7 +114,7 @@ n8.observe("a2", "alpha", "alpha", "root-z", observed_at=1.0,
            vector=(0.99, 0.01), cues=("alpha-cue",))
 n8.promote("alpha")
 check("working before contradiction", n8.status("alpha") == "working")
-n8.contradict("alpha", "c1", "rival report")
+n8.contradict("alpha", "c1", "rival report", source_id="keeper")
 check("contradiction demotes", n8.status("alpha") == "disputed")
 check("disputed still rankable",
       any(r["claim_key"] == "alpha"
@@ -131,7 +131,7 @@ check("re-graduates on a fresh root", n8.status("alpha") == "working")
 
 # 9. Rollback is exact; tampered snapshots refused.
 snap = n8.snapshot()
-n8.contradict("alpha", "c2", "later doubt")
+n8.contradict("alpha", "c2", "later doubt", source_id="keeper")
 n8.observe("b2", "beta", "beta copy", "root-y", parents=("b1",),
            vector=(0.0, 1.0))
 check("rollback restores hash", n8.rollback(snap) == snap["sha256"])
@@ -196,7 +196,7 @@ ns = seeded()
 ns.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01))
 ns.promote("alpha")
 ns.observe("a9", "alpha-v2", "alpha revised", "root-a", vector=(1.0, 0.0))
-ns.supersede("alpha", "alpha-v2", source_id="keeper")
+ns.supersede("alpha", "alpha-v2", source_id="keeper", reason="revised")
 check("superseded tombstone retained",
       ns.status("alpha") == "superseded" and "a1" in ns.observations)
 check("canonical head follows supersession",
@@ -208,11 +208,11 @@ for name, fn in [
         ("observe into tombstone refused",
          lambda: ns.observe("ax", "alpha", "x", "r")),
         ("double supersession refused",
-         lambda: ns.supersede("alpha", "beta", source_id="k")),
+         lambda: ns.supersede("alpha", "beta", source_id="keeper", reason="revised")),
         ("supersede into tombstone refused",
-         lambda: ns.supersede("beta", "alpha", source_id="k")),
+         lambda: ns.supersede("beta", "alpha", source_id="keeper", reason="revised")),
         ("self supersession refused",
-         lambda: ns.supersede("beta", "beta", source_id="k"))]:
+         lambda: ns.supersede("beta", "beta", source_id="keeper", reason="revised"))]:
     try:
         fn(); check(name, False)
     except ValueError:
@@ -243,10 +243,10 @@ for name, fn in [
         ("observed_at bound",
          lambda: seeded().observe("z", "z", "z", "r", observed_at=-1)),
         ("strength bound",
-         lambda: seeded().consolidate("alpha", "beta", source_id="k",
+         lambda: seeded().consolidate("alpha", "beta", source_id="keeper",
                                       strength=2)),
         ("decay rate bound",
-         lambda: seeded().decay_edges(2, source_id="k"))]:
+         lambda: seeded().decay_edges(2, source_id="keeper"))]:
     try:
         fn(); check(name, False)
     except ValueError:
@@ -304,7 +304,7 @@ shrunk = nd.decay_edges(0.5, source_id="keeper")
 check("edge decay halves weight",
       abs(list(shrunk.values())[0] - 0.05) < 1e-12)
 check("decay changes no status", nd.status("alpha") == status_before)
-check("full decay prunes edges", nd.decay_edges(1.0, source_id="k") == {})
+check("full decay prunes edges", nd.decay_edges(1.0, source_id="keeper") == {})
 
 # 13. Gemini Nursery joint: laundering / rollback / diffusion / NaN /
 # tombstone / honest use.
@@ -319,11 +319,11 @@ check("honest single retrieve not blend",
 check("working check already_working",
       nh.promotion_check("only")["already_working"])
 # False alarm restores working, root set still spent; sustained traps.
-nh.contradict("only", "f1", "false alarm")
+nh.contradict("only", "f1", "false alarm", source_id="keeper")
 check("false alarm restores working",
-      nh.resolve("only", "f1", source_id="k") == "working")
-nh.contradict("only", "f2", "real")
-nh.resolve("only", "f2", source_id="k", disposition="sustained")
+      nh.resolve("only", "f1", source_id="keeper") == "working")
+nh.contradict("only", "f2", "real", source_id="keeper")
+nh.resolve("only", "f2", source_id="keeper", disposition="sustained")
 check("sustained needs fresh root",
       nh.status("only") == "quarantine"
       and not nh.promote("only")["eligible"])
@@ -331,10 +331,10 @@ nh.observe("h3", "only", "only", "r3", vector=(1.0, 0.0))
 check("fresh root re-graduates", nh.promote("only")["eligible"])
 for name, fn in [
         ("unknown resolve refused",
-         lambda: nh.resolve("only", "nope", source_id="k")),
+         lambda: nh.resolve("only", "nope", source_id="keeper")),
         ("duplicate contradiction refused",
-         lambda: (nh.contradict("only", "d", "x"),
-                  nh.contradict("only", "d", "y")))]:
+         lambda: (nh.contradict("only", "d", "x", source_id="keeper"),
+                  nh.contradict("only", "d", "y", source_id="keeper")))]:
     try:
         fn(); check(name, False)
     except ValueError:
@@ -375,7 +375,7 @@ nn = Nursery()
 nn.observe("n1", "alpha", "a", "r1")
 nn.observe("n2", "beta", "b", "r2")
 for _ in range(50):
-    nn.consolidate("alpha", "beta", source_id="k", strength=-1.0)
+    nn.consolidate("alpha", "beta", source_id="keeper", strength=-1.0)
 diff_neg = nn.diffusion(["alpha"])
 check("negative edge does not diffuse",
       diff_neg["beta"] == 0.0 and abs(sum(diff_neg.values()) - 1) < 1e-9)
@@ -392,7 +392,7 @@ for name, fn in [
         ("bool vector refused",
          lambda: Nursery().observe("z", "z", "z", "r", vector=(True, 0))),
         ("NaN strength refused",
-         lambda: nn.consolidate("alpha", "beta", source_id="k",
+         lambda: nn.consolidate("alpha", "beta", source_id="keeper",
                                 strength=float("nan")))]:
     try:
         fn(); check(name, False)
@@ -441,11 +441,11 @@ check("rollback honest snapshot still exact",
       nr.rollback(snap_r) == snap_r["sha256"])
 # Tombstone: resolve/actr refused, head still works.
 nt = seeded()
-nt.contradict("alpha", "c1", "doubt")
-nt.supersede("alpha", "beta", source_id="keeper")
+nt.contradict("alpha", "c1", "doubt", source_id="keeper")
+nt.supersede("alpha", "beta", source_id="keeper", reason="revised")
 for name, fn in [
         ("resolve tombstone refused",
-         lambda: nt.resolve("alpha", "c1", source_id="k")),
+         lambda: nt.resolve("alpha", "c1", source_id="keeper")),
         ("actr tombstone refused",
          lambda: nt.actr_activation("alpha", [], now=1.0))]:
     try:
@@ -458,12 +458,12 @@ nsup = Nursery()
 nsup.observe("s1", "old", "x", "src-a", vector=(1.0, 0.0))
 nsup.observe("s2", "old", "x", "src-b", vector=(1.0, 0.0))
 nsup.promote("old")
-nsup.contradict("old", "c1", "doubt")
+nsup.contradict("old", "c1", "doubt", source_id="keeper")
 nsup.observe("t1", "new", "x", "src-a", vector=(1.0, 0.0))
 nsup.observe("t2", "new", "x", "src-b", vector=(1.0, 0.0))
-nsup.supersede("old", "new", source_id="keeper")
+nsup.supersede("old", "new", source_id="keeper", reason="revised")
 check("supersession carries dispute", nsup.status("new") == "disputed")
-nsup.resolve("new", "c1", source_id="k", disposition="sustained")
+nsup.resolve("new", "c1", source_id="keeper", disposition="sustained")
 check("supersession cannot re-spend roots",
       not nsup.promote("new")["eligible"])
 nsup.observe("t3", "new", "x", "src-c", vector=(1.0, 0.0))
@@ -477,7 +477,7 @@ ng.observe("g1", "live", "x", "r1", cues=("shared",))
 ng.observe("g2", "dead", "x", "r2", cues=("shared",))
 ng.observe("g3", "head", "x", "r3")
 before_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
-ng.supersede("dead", "head", source_id="keeper")
+ng.supersede("dead", "head", source_id="keeper", reason="revised")
 after_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
 check("tombstone excluded from fan", after_fan > before_fan)
 
@@ -533,26 +533,27 @@ for oid, claim, root in [("a1", "a", "s1"), ("a2", "a", "s2")]:
 nchain.promote("a")
 for oid, claim, root in [("b1", "b", "s3"), ("b2", "b", "s4")]:
     nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
-nchain.supersede("a", "b", source_id="k")
+nchain.supersede("a", "b", source_id="keeper", reason="revised")
 nchain.promote("b")
 check("chain consumed union kept",
       nchain.associations["b"].consumed_roots
       == frozenset({"s1", "s2", "s3", "s4"}))
 for oid, claim, root in [("c1", "c", "s1"), ("c2", "c", "s2")]:
     nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
-nchain.supersede("b", "c", source_id="k")
+nchain.supersede("b", "c", source_id="keeper", reason="revised")
 check("chain cannot re-spend ancestor roots",
       not nchain.promote("c")["eligible"])
 # Carried contradiction collision never overwrites successor's own.
 ncoll = Nursery()
 ncoll.observe("o1", "old", "x", "r1")
 ncoll.observe("n1", "new", "x", "r2")
-ncoll.contradict("old", "c1", "old doubt")
-ncoll.contradict("new", "c1", "new doubt")
-ncoll.contradict("new", "old:c1", "new prefixed doubt")
-ncoll.supersede("old", "new", source_id="k", reason="revised")
+ncoll.contradict("old", "c1", "old doubt", source_id="keeper")
+ncoll.contradict("new", "c1", "new doubt", source_id="keeper")
+ncoll.contradict("new", "old:c1", "new prefixed doubt", source_id="keeper")
+ncoll.supersede("old", "new", source_id="keeper", reason="revised")
 check("carried contradiction collision keeps all",
-      set(ncoll.associations["new"].contradictions.values())
+      {v["reason"] for v in
+       ncoll.associations["new"].contradictions.values()}
       == {"old doubt", "new doubt", "new prefixed doubt"})
 check("supersede reason logged",
       any(e[0] == "supersede" and e[4] == "revised"
@@ -582,7 +583,7 @@ nveto = Nursery()
 nveto.observe("a", "a", "x", "r1", cues=("x",))
 nveto.observe("b", "b", "x", "r2", cues=("x",))
 for _ in range(50):
-    nveto.consolidate("a", "b", source_id="k", strength=-1.0)
+    nveto.consolidate("a", "b", source_id="keeper", strength=-1.0)
 check("negative edge vetoes shared-cue diffusion",
       nveto.diffusion(["a"], steps=1)["b"] == 0.0)
 # ACT-R: future excluded, probability open interval at saturation.
@@ -671,8 +672,8 @@ check("rollback honest still exact after breaks",
 # Tombstone edge: live supersede migrates edges to head.
 nedge = seeded()
 nedge.observe("g1", "gamma", "x", "root-g", vector=(-1.0, 0.0))
-nedge.consolidate("alpha", "gamma", source_id="k")
-nedge.supersede("alpha", "beta", source_id="k")
+nedge.consolidate("alpha", "gamma", source_id="keeper")
+nedge.supersede("alpha", "beta", source_id="keeper", reason="revised")
 check("edges migrate off tombstone",
       all("alpha" not in key for key in nedge.edges)
       and ("beta", "gamma") in nedge.edges)
@@ -687,5 +688,206 @@ for i in range(1, 3000):
 snap_deep = ndeep.snapshot()
 check("deep chain rollback exact",
       ndeep.rollback(snap_deep) == snap_deep["sha256"])
+
+# --- Hermes joint: P1 verifier, P4 authority, P8 provenance,
+# P11 consolidation echo, margin latch, validator fuzz. ---
+# P1 genuine arm: declared independent verifier contributes root;
+# undeclared child remains a copy.
+np1 = Nursery()
+np1.observe("a1", "claim", "x", "s1", vector=(1.0, 0.0))
+np1.observe("a2", "claim", "verified x", "s2", parents=("a1",),
+            independent=True, vector=(1.0, 0.0))
+check("independent verifier is a root",
+      np1.roots_for("claim") == {"s1", "s2"}
+      and np1.promote("claim")["eligible"])
+check("independent snapshot rollbacks exact",
+      np1.rollback(np1.snapshot()) == np1.snapshot()["sha256"])
+np1b = Nursery()
+np1b.observe("a1", "claim", "x", "s1")
+np1b.observe("a2", "claim", "copy x", "s2", parents=("a1",))
+check("undeclared child still a copy",
+      np1b.roots_for("claim") == {"s1"}
+      and not np1b.promote("claim")["eligible"])
+# P4: rival cannot be censored into junk by a stranger; margin
+# blocker stands. Root of old claim and keeper may supersede,
+# with a stated reason. Honest successor still promotes.
+np4 = Nursery()
+np4.observe("r1", "rival", "x", "root-r1", vector=(1.0, 0.1))
+np4.observe("r2", "rival", "x", "root-r2", vector=(1.0, 0.1))
+np4.promote("rival")
+np4.observe("t1", "target", "x", "root-t1", vector=(1.0, 0.0))
+np4.observe("t2", "target", "x", "root-t2", vector=(1.0, 0.0))
+np4.observe("j1", "junk", "junk", "mallory")
+check("near-duplicate target blocked before attack",
+      not np4.promotion_check("target")["eligible"])
+for name, fn in [
+        ("stranger supersede rival refused", lambda:
+         np4.supersede("rival", "junk", source_id="mallory",
+                       reason="because")),
+        ("successor author supersede refused", lambda:
+         np4.supersede("rival", "target", source_id="root-t1",
+                       reason="mine now")),
+        ("supersede without reason refused", lambda:
+         np4.supersede("rival", "junk", source_id="keeper")),
+        ("supersede blank reason refused", lambda:
+         np4.supersede("rival", "junk", source_id="keeper",
+                       reason="  "))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+check("rival margin-demoted not censored, target still blocked",
+      np4.status("rival") == "quarantine"
+      and np4.associations["rival"].margin_demoted
+      and not np4.promote("target")["eligible"])
+np4.supersede("rival", "target", source_id="root-r1",
+              reason="rival withdrawn by its root")
+check("old-root supersession clears margin, target promotes",
+      np4.promote("target")["eligible"]
+      and np4.status("target") == "working")
+# P8: contradict carries contradictor; resolve authority split.
+np8 = Nursery()
+np8.observe("o1", "claim", "x", "alice", vector=(1.0, 0.0))
+np8.observe("o2", "claim", "x", "bob", vector=(1.0, 0.0))
+np8.promote("claim")
+for name, fn in [
+        ("contradict empty reason refused", lambda:
+         np8.contradict("claim", "c0", "", source_id="mallory")),
+        ("contradict without source refused", lambda:
+         np8.contradict("claim", "c0", "doubt"))]:
+    try:
+        fn(); check(name, False)
+    except (ValueError, TypeError):
+        check(name, True)
+np8.contradict("claim", "c1", "genuine doubt", source_id="carol")
+check("contradictor recorded",
+      np8.associations["claim"].contradictions["c1"]
+      == {"reason": "genuine doubt", "source_id": "carol"})
+for name, fn in [
+        ("owner cannot clear genuine doubt", lambda:
+         np8.resolve("claim", "c1", source_id="alice")),
+        ("stranger cannot clear doubt", lambda:
+         np8.resolve("claim", "c1", source_id="mallory")),
+        ("contradictor cannot sustain own doubt", lambda:
+         np8.resolve("claim", "c1", source_id="carol",
+                     disposition="sustained")),
+        ("resolve without source refused", lambda:
+         np8.resolve("claim", "c1"))]:
+    try:
+        fn(); check(name, False)
+    except (ValueError, TypeError):
+        check(name, True)
+check("contradictor withdrawal restores working",
+      np8.resolve("claim", "c1", source_id="carol") == "working")
+np8.contradict("claim", "c2", "spam doubt", source_id="mallory")
+check("keeper sustained spends root set",
+      np8.resolve("claim", "c2", source_id="keeper",
+                  disposition="sustained") == "quarantine"
+      and not np8.promote("claim")["eligible"])
+check("provenance snapshot rollbacks exact",
+      np8.rollback(np8.snapshot()) == np8.snapshot()["sha256"])
+# P11: one source, fifty calls, one push; fresh source pushes;
+# decay epoch lets the same source push again.
+np11 = seeded()
+first = np11.consolidate("alpha", "beta", source_id="same")
+for _ in range(49):
+    last = np11.consolidate("alpha", "beta", source_id="same")
+check("consolidation echo one push", first == last and first < 0.2)
+second = np11.consolidate("alpha", "beta", source_id="other")
+check("fresh source pushes again", second > first)
+np11.decay_edges(0.5, source_id="keeper")
+third = np11.consolidate("alpha", "beta", source_id="same")
+check("decay epoch reopens source", third > second * 0.5)
+check("edge-source snapshot rollbacks exact",
+      np11.rollback(np11.snapshot()) == np11.snapshot()["sha256"])
+# Margin latch: rival arriving demotes working; separation
+# returning restores; honest snapshot rollbacks throughout.
+nlatch = Nursery()
+nlatch.observe("a1", "alpha", "x", "s1", vector=(1.0, 0.0))
+nlatch.observe("a2", "alpha", "x", "s2", vector=(1.0, 0.0))
+nlatch.promote("alpha")
+nlatch.observe("b1", "beta", "near x", "s3", vector=(1.0, 0.01))
+check("rival arrival demotes working (not latched)",
+      nlatch.status("alpha") == "quarantine"
+      and nlatch.associations["alpha"].margin_demoted)
+check("latched-state snapshot rollbacks exact",
+      nlatch.rollback(nlatch.snapshot()) == nlatch.snapshot()["sha256"])
+nlatch.observe("b2", "beta", "far x", "s4", vector=(0.0, 1.0),
+               observed_at=1.0)
+nlatch.observe("b3", "beta", "far x", "s5", vector=(0.0, 1.0),
+               observed_at=2.0)
+check("separation returning restores working",
+      nlatch.status("alpha") == "working")
+# Validator fuzz (Hermes bar): 1000 random public-API sequences,
+# snapshot-rollback identical hash, zero honest refusals, and no
+# working claim without a passing gate after any sequence.
+import random as _random
+_rng = _random.Random(26)
+_fuzz_refusals = 0
+_fuzz_gate_breaks = 0
+for _seq in range(1000):
+    _n = Nursery()
+    _claims = [f"c{i}" for i in range(4)]
+    _oid = 0
+    for _step in range(14):
+        _op = _rng.randrange(8)
+        _claim = _rng.choice(_claims)
+        try:
+            if _op <= 2:
+                _oid += 1
+                _ang = _rng.random() * 6.283185307179586
+                import math as _math
+                _n.observe(f"o{_oid}", _claim, "x",
+                           _rng.choice(["s1", "s2", "s3", "keeper"]),
+                           observed_at=float(_step),
+                           vector=(_math.cos(_ang), _math.sin(_ang)),
+                           cues=("cue",))
+            elif _op == 3:
+                _n.promote(_claim)
+            elif _op == 4:
+                _n.contradict(_claim, f"k{_seq}-{_step}", "doubt",
+                              source_id="carol")
+            elif _op == 5:
+                _open = list(_n.associations.get(
+                    _claim, Association(_claim)).contradictions)
+                if _open:
+                    _n.resolve(_claim, _open[0], source_id="keeper",
+                               disposition=_rng.choice(
+                                   ["false_alarm", "sustained"]))
+            elif _op == 6:
+                _other = _rng.choice(_claims)
+                if _other != _claim:
+                    _n.supersede(_claim, _other, source_id="keeper",
+                                 reason="fuzz revision")
+            else:
+                _other = _rng.choice(_claims)
+                if _other != _claim:
+                    _n.consolidate(_claim, _other,
+                                   source_id=_rng.choice(
+                                       ["s1", "s2", "keeper"]),
+                                   strength=_rng.choice(
+                                       [1.0, -1.0, 0.5]))
+        except (ValueError, KeyError):
+            pass
+    for _key, _assoc in _n.associations.items():
+        if _assoc.status == "working":
+            _check = _n.promotion_check(_key)
+            if _assoc.contradictions or len(
+                    _n.roots_for(_key)) < _n.min_roots or (
+                    _check["hopfield"]["margin"] is not None and
+                    _check["hopfield"]["margin"]
+                    < _n.margin_threshold) or _check["hopfield"][
+                    "margin_status"] == "degenerate_centroid":
+                _fuzz_gate_breaks += 1
+    _snap = _n.snapshot()
+    try:
+        if _n.rollback(_snap) != _snap["sha256"]:
+            _fuzz_refusals += 1
+    except ValueError:
+        _fuzz_refusals += 1
+check("fuzz 1000 honest rollbacks zero refusals",
+      _fuzz_refusals == 0)
+check("fuzz no working without passing gate",
+      _fuzz_gate_breaks == 0)
 
 print(f"nursery suite ALL PASS ({PASS} checks)")

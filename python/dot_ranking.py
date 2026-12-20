@@ -432,7 +432,8 @@ class DotRanker:
             if finding.relation == "contradicts":
                 sim_nursery.contradict(
                     finding.claim_key, f"contra-{finding.finding_id}",
-                    f"bee {finding.bee_id} via {finding.source_uri}")
+                    f"bee {finding.bee_id} via {finding.source_uri}",
+                    source_id=finding.source_id)
             for root in roots:
                 key = _identity(root)
                 sim_root_counts[key] = sim_root_counts.get(key, 0) + 1
@@ -478,7 +479,8 @@ class DotRanker:
         if finding.relation == "contradicts":
             self.nursery.contradict(
                 finding.claim_key, f"contra-{finding.finding_id}",
-                f"bee {finding.bee_id} via {finding.source_uri}")
+                f"bee {finding.bee_id} via {finding.source_uri}",
+                source_id=finding.source_id)
         verdict = finding.verdict
         if not corroborates and verdict in ("proven",
                                             "working-but-certified"):
