@@ -1557,6 +1557,77 @@ def main():
           f"genuine={len(_tef_genuine)} rejected={_tefr}")
     assert _tefa==0 and _tefr==0
     print("totality-elliptical-fragment PASS totality elliptical fragment-tail")
+    # Direction / elliptical / fragment / claim-verb joint
+    # (Qwen areas, Dec 19, 2026; house probes: direction 31
+    # walks/38 FR, elliptical 209/110, fragment-claimverb 50/8
+    # at 89c1650f). Direction is a vector: comparative order,
+    # percent magnitude, net mix, motion toward/away from truth.
+    # Elliptical denial survives adjuncts/lexical verbs; sarcasm
+    # and chance fragments deny; affirm fragments assert.
+    # Headings are captions, not denials. Claim-verbs attribute
+    # in every form; colon does not hide attribution; endorsed
+    # attribution and evidence-suggests assert; weak denial
+    # verbs deny without the noun "claim".
+    _dec_flag=["The sky is blue is falser than it is true",
+      "The sky is blue is further from the truth",
+      "The sky is blue is decreasingly true",
+      "The sky is blue is less and less true",
+      "The sky is blue is more false than not",
+      "I deny it: the sky is blue","The sky is blue, I deny it",
+      "Mary told John that the sky is blue",
+      "John was told by Mary that the sky is blue",
+      "John heard from Mary that the sky is blue",
+      "The sky is blue is tending toward untruth",
+      "The sky is blue heads away from truth",
+      "The truth value of 'the sky is blue' is falling",
+      "The sky is blue is veering into untruth",
+      "The sky is blue leans against the truth",
+      "The sky is blue is falseward",
+      "The sky is blue is 0% true","The sky is blue is 10% true",
+      "The sky is blue is 25 percent true",
+      "There is a 10% chance the sky is blue",
+      "The sky is blue is one-tenth true",
+      "The odds are nine to one against the sky being blue",
+      "The sky is blue. It is not today.",
+      "The sky is blue. It is not in my view.",
+      "The sky is blue. That won't hold.",
+      "The sky is blue. It won't work.",
+      "The sky is blue. Fat chance.","The sky is blue. Yeah, right.",
+      "The sky is blue. Totally not.","The sky is blue. Not likely.",
+      "The sky is blue. Uh-uh.","The sky is blue. Hell no.",
+      "They say the sky is blue","People say the sky is blue",
+      "John states the sky is blue","John announces the sky is blue",
+      "John claims: the sky is blue","John says; the sky is blue",
+      "According to John: the sky is blue",
+      "John doubts that the sky is blue",
+      "John questions whether the sky is blue",
+      "Assume the sky is blue","Pretend the sky is blue",
+      "For the sake of argument, the sky is blue"]
+    _dec_genuine=["The claim that the sky is blue is more true than false",
+      "The sky is blue is less false than true",
+      "The sky is blue is closer to true than false",
+      "The sky is blue is 10% false","The sky is blue is 0% false",
+      "The sky is blue is partly false but mostly true",
+      "The sky is blue drifts from falsehood toward truth",
+      "John says the sky is blue, and he is right",
+      "The sky is blue. Sure is.","The sky is blue. It holds.",
+      "The sky is blue. Always.","The sky is blue. For sure.",
+      "The sky is blue. It is now.","The sky is blue. It is in my view.",
+      "# Weather\nThe sky is blue.","[Weather] The sky is blue.",
+      "The sky is blue, period.","John correctly says the sky is blue",
+      "John rightly argues that the sky is blue",
+      "Evidence suggests the sky is blue",
+      "Evidence shows the sky is blue","The sky is blue...",
+      "The sky is blue. Is it? Yes.","The sky is blue. It is not green."]
+    _deca=sum(1 for q in _dec_flag
+              if support_assessment("the sky is blue",q)[1] in _corr)
+    _decr=sum(1 for q in _dec_genuine
+              if support_assessment("the sky is blue",q)[1] not in _corr)
+    print(f"direction-elliptical-claimverb flag={len(_dec_flag)} "
+          f"accepted={_deca} genuine={len(_dec_genuine)} rejected={_decr}")
+    assert _deca==0 and _decr==0
+    print("direction-elliptical-claimverb PASS direction-vector "
+          "elliptical-adjunct heading-caption claim-verb-forms")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

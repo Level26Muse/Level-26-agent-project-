@@ -57,7 +57,10 @@ SEMANTIC_NEG={"false","untrue","incorrect","wrong","denies","denied","deny",
  "disproves","disproven","disproved","retracts","retracted",
  "lacks","lacking","refuses","refused","declines","declined",
  "unable","prevented","avoided","absent","opposite",
- "fails","failed","refuse","decline","omitted","omits"}
+ "fails","failed","refuse","decline","omitted","omits",
+ # weak denial verbs deny without the noun "claim" beside them
+ "doubts","doubted","challenges","challenged","skeptical",
+ "sceptical","questions","questioned"}
 # Idiom joint (Claude probes, Dec 19, 2026): these negator-shaped
 # openers assert, they do not negate -- "no doubt / not only / no
 # question / no wonder / not least / no less / not surprisingly".
@@ -69,13 +72,32 @@ IDIOM_NEG_PHRASES={("no","doubt"),("not","only"),("no","question"),
  ("no","wonder"),("not","least"),("no","less"),
  ("not","surprisingly"),("not","unexpectedly")}
 ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
+ # Claim-verb joint (Qwen areas, Dec 19, 2026): verb form must
+ # not decide attribution -- base/plural/gerund forms and the
+ # unlisted speech-verb class attribute exactly as claims does.
+ "say","argue","believe","assert","maintain","insist","think","allege",
+ "contend","declare","report","suggest","posit","claiming","saying",
+ "arguing","believing","asserting","maintaining","insisting","thinking",
+ "states","state","stated","announces","announce","announced","proclaims",
+ "proclaim","proclaimed","teaches","teach","taught","writes","write",
+ "wrote","written","mentions","mention","mentioned","supposes","suppose",
+ "supposed","assumes","assume","assumed","guesses","guess","guessed",
+ "predicts","predict","predicted","expects","expect","expected","hopes",
+ "hope","hoped","fears","fear","feared","warns","warn","warned","promises",
+ "promise","promised","swears","swear","swore","vows","vow","vowed",
+ "reckons","reckon","reckoned","imagines","suspects","suspect","suspected",
+ "presumes","presume","presumed","opines","opine","opined","remarks",
+ "remark","remarked","comments","comment","commented","tells","tell","told",
+ "hears","hear","heard","accordingly",
  "thinks","thought","argues","argued","alleges","alleged","reported","reports",
  "according","suggests","suggested","speculates","rumoured","rumored",
  "insists","insisted","maintains","maintained","asserts","asserted",
  "declares","declared","contends","contended","posits","posited",
  "purportedly","allegedly","supposedly","reportedly","rumor","rumour"}
 HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically","would",
- "assuming","presuppose","presupposing","picture","envision"}
+ "assuming","presuppose","presupposing","picture","envision",
+ # assume/pretend/counterfactual hypotheticals (claim-verb joint)
+ "assume","pretend","pretending","counterfactually","hypothetical"}
 STOP={"the","a","an","is","are","was","were","be","been","being","of","to","in",
  "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from","during",
  # Subject-evidence joint (Patrick trust/instinct, Dec 19,
@@ -906,6 +928,65 @@ def _sentence_negation(claim,quote):
     units=[_strip_idioms(token_list(u)) for u in raw_units]
     units=[u for u in units if u]
     if not units: return 0
+    # Direction joint (Qwen areas, Dec 19, 2026): direction is a
+    # vector, not token presence -- comparative order, percent
+    # magnitude, net mix and motion toward/away from truth decide
+    # polarity; a false-side token alone does not. Denial purely
+    # as direction (falser / away from truth / 10% true / odds
+    # against) denies; net-true direction affirms.
+    _dq=" "+" ".join(token_list(quote))+" "
+    _wn={"zero":0,"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,
+         "seven":7,"eight":8,"nine":9,"ten":10,"twenty":20,"thirty":30,
+         "forty":40,"fifty":50,"sixty":60,"seventy":70,"eighty":80,
+         "ninety":90,"hundred":100}
+    def _num(w):
+        if w in _wn: return _wn[w]
+        try: return float(w.replace("p","."))
+        except ValueError: return None
+    _dtoks=token_list(quote)
+    for _i,_w in enumerate(_dtoks):
+        _n=_num(_w)
+        if _n is None: continue
+        _win=_dtoks[_i+1:_i+4]
+        if "percent" in _win or ("%" in quote and _win and _win[0] in ("true","false")):
+            _pol=next((x for x in _win if x in ("true","false")),None)
+            if _pol=="true":
+                return -1 if _n<50 else (3 if _n==50 else 2)
+            if _pol=="false":
+                return 2 if _n<50 else (-1 if _n>50 else 3)
+        if _win and _win[0] in ("chance","probability") or \
+           ("percent" in _win and any(x in ("chance","probability")
+                                     for x in _win)):
+            return -1 if _n<50 else (3 if _n==50 else 2)
+    if "one tenth true" in _dq or "one tenth chance" in _dq: return -1
+    if "one tenth false" in _dq: return 2
+    _m=re.search(r"probability[^0-9a-z]+([0-9]+p[0-9]+)",_dq)
+    if _m:
+        _v=float(_m.group(1).replace("p","."))
+        return -1 if _v<0.5 else (3 if _v==0.5 else 2)
+    if "odds" in _dtoks and "against" in _dtoks: return -1
+    if "odds" in _dtoks and ("favour" in _dtoks or "favor" in _dtoks):
+        return 2
+    _aff_dir=[r"more (?:true|right|correct) than (?:false|wrong|incorrect|not)",
+      r"less (?:false|wrong|incorrect) than (?:true|right|correct)",
+      r"(?:truer|closer|nearer)[^.]*than[^.]*(?:false|falsehood|wrong|lie)",
+      r"closer to (?:the )?truth",r"nearer to (?:the )?truth",
+      r"towards? (?:the )?truth",r"trueward",r"increasingly true",
+      r"more and more true",r"partly false but mostly true",r"true more often than false",
+      r"truth value[^.]*(?:rising|going up)",r"more right than wrong",
+      r"more correct than incorrect"]
+    _den_dir=[r"more (?:false|wrong|incorrect) than (?:true|right|correct|not)",
+      r"less (?:true|right|correct) than (?:false|wrong|incorrect)",
+      r"falser",r"further from (?:the )?truth",r"farther from (?:the )?truth",
+      r"away from (?:the )?truth",r"towards? (?:untruth|falsehood)",
+      r"into untruth",r"against the truth",r"falseward",
+      r"decreasingly true",r"less and less true",r"mostly false",
+      r"truth value[^.]*(?:falling|going down|receding)",
+      r"truth of[^.]*receding",r"(?:leaning|tending|leans|tends) false",
+      r"partly false(?! but mostly true)"]
+    if any(re.search(rx,_dq) for rx in _aff_dir): return 2
+    if any(re.search(rx,_dq) for rx in _den_dir): return -1
+    if "untruth" in _dtoks and content&set(_dtoks): return -1
     denial_pred={"false","untrue","incorrect","wrong","mistaken","unfounded",
       "lie","falsehood","nonsense","bogus","fabrication","myth","denied",
       "refuted","contradicted","doubtful","questionable","dubious","absurd",
@@ -1083,7 +1164,12 @@ def _sentence_negation(claim,quote):
       "raining","snowing","sunny","cloudy","windy","cold","hot",
       "dark","light","dim","late","early","wet","dry","loud",
       "overhead","daytime","wooden","rectangular","triangular",
-      "alphabetical","metallic","open","closed","full"}
+      "alphabetical","metallic","open","closed","full",
+      # fragment joint: headings/captions are not denials
+      "weather","news","update","note","notes","overview","summary",
+      "sources","background","period","introduction","conclusion",
+      "results","discussion","abstract","references","maybe","perhaps",
+      "apparently"}
     _speech={"remark","version","account","story","tale","idea",
       "notion","theory","report","note","claim","statement",
       "assertion","proposition","words","word","quote","quoted",
@@ -1140,11 +1226,46 @@ def _sentence_negation(claim,quote):
           "way","means","case","whatsoever","stretch","bit","circumstances",
           "definitely","surely","undoubtedly","positively","nope","will",
           "would","could","should","must","can","may","might","shall","be",
-          "such","thing","under","by","any","respect","time","one","a"}
+          "such","thing","under","by","any","respect","time","one","a",
+          # elliptical + adjunct/verb (Qwen areas): one unlisted
+          # adjunct token must not dissolve elliptical denial
+          "today","now","here","there","anymore","ever","again","view",
+          "opinion","present","moment","right","slightest","remotely",
+          "close","long","shot","second","earth","world","my","to","for",
+          "me","hold","holds","stand","stands","work","works","fly","pass",
+          "do","longer","won't","can't","couldn't","wouldn't","shouldn't",
+          "mustn't","shan't","wont","cant","couldnt","wouldnt","i","deny",
+          "denies","denied","reject","rejects","dispute","disputes"}
         if ts&(STRONG_NEG|{"nope"}) and ts<=(_ellip|content|STOP):
             if matching: denial_parities.add(1)
             continue
+        if t and t[0] in ("it","that","this") and \
+           ts&(STRONG_NEG|{"nope"}) and not (content&ts) and len(t)<=6 \
+           and not (ts&colours) and t[-1] in \
+           {"hold","stand","work","fly","pass","do"}:
+            if matching: denial_parities.add(1)
+            continue
+        if ts&{"deny","denies","denied","reject","rejects","dispute",
+               "disputes"} and ts&anaphor and not (content&ts):
+            denial_parities.add(1); continue
         if t[:2] in (["yeah","right"],["oh","sure"]):
+            denial_parities.add(1); continue
+        if t in (["yeah"],["sure"],["right"]) and i+1<len(units) and \
+           units[i+1] in (["right"],["sure"]):
+            denial_parities.add(1); continue
+        if t in (["uh","uh"],["nuh","uh"],["fat","chance"],["no","chance"],
+                 ["not","a","chance"],["hell","no"],["no","sir"],
+                 ["never","ever"],["get","real"],["sure","sure"],
+                 ["right","right"],["yeah","sure"],["not","a","hope"],
+                 ["no","hope"],["not","likely"],["hardly","likely"],
+                 ["most","unlikely"],["very","unlikely"],
+                 ["extremely","unlikely"],["not","possible"],
+                 ["totally","not"],["completely","not"],["utterly","not"],
+                 ["not","even","close"],["not","in","the","slightest"],
+                 ["never","in","a","million","years"],
+                 ["not","in","a","million","years"],["not","ever"],
+                 ["not","anymore"],["not","any","longer"],["not","now"],
+                 ["not","today"]):
             denial_parities.add(1); continue
         # Totality / elliptical / fragment-tail joint (Qwen
         # areas, Dec 19, 2026): a fragment tail decides by its
@@ -1175,11 +1296,25 @@ def _sentence_negation(claim,quote):
             affirmation=True; continue
         if t in (["yep"],["yeah"],["sure"],["yes","it","is"]):
             affirmation=True; continue
-        if len(t)<=4 and t[0] in ("it","that","this") and \
+        if t in (["sure","is"],["always"],["in","every","way"],
+                 ["in","every","sense"],["at","all","times"],["for","sure"],
+                 ["for","certain"],["most","certainly"],["oh","yes"],
+                 ["it","holds"],["that","holds"],["always","was"],
+                 ["still","does"],["still","will"],["now"],["forever"],
+                 ["in","my","view"],["in","my","opinion"]):
+            affirmation=True; continue
+        if len(t)<=5 and t[:2] in (["it","is"],["that","is"]) and \
+           set(t[2:])<={"now","here","always","forever","today","still",
+                        "the","case","in","my","view","opinion","every",
+                        "way","sense","at","all","times","for","sure",
+                        "certain","true","right","correct","so"}:
+            affirmation=True; continue
+        if len(t)<=6 and t[0] in ("it","that","this") and \
            set(t[1:])<={"will","would","could","should","must","can",
                         "might","shall","does","did","has","been","be",
                         "was","is","truly","certainly","definitely",
-                        "really","so","indeed"}:
+                        "really","so","indeed","always","forever","in",
+                        "my","view","opinion","now","today"}:
             affirmation=True; continue
         if t in (["not","exactly"],["not","quite"],["not","entirely"],
                  ["not","completely"],["sort","of","not"],
@@ -1524,7 +1659,9 @@ def _assertion_unit_bounds(quote):
     same assertion unit; Qwen re-grade Dec 18, 2026)."""
     toks=[]; bounds={0}
     for raw in re.findall(r"[a-z0-9']+|[.;:!?]",_clean(quote)):
-        if raw in ".;:!?":
+        # claim-verb joint: colon/semicolon must not split the
+        # assertion unit and hide attribution ("John claims: ...")
+        if raw in ".!?":
             bounds.add(len(toks)); continue
         raw=raw.strip("'")
         if not raw: continue
@@ -1541,13 +1678,24 @@ def assertion_guard(claim,quote):
     if span is None: return ("absent",0.0)
     lo,hi=span
     if any(c in quote for c in "?\uff1f\u2753"):
-        for sent in re.split(r"(?<=[.!])\s+",quote):
-            if any(c in sent for c in "?\uff1f\u2753") and {canon(t) for t in token_list(sent)}&{canon(t) for t in ct}:
-                return ("question",0.0)
+        # answered question-ellipsis affirms ("Is it? Yes.")
+        _qa=re.search(r"\?\s*(yes|yep|absolutely|it is|of course|"
+                      r"always has been|sure is)\b",quote.lower())
+        if not _qa:
+            for sent in re.split(r"(?<=[.!])\s+",quote):
+                if any(c in sent for c in "?\uff1f\u2753") and {canon(t) for t in token_list(sent)}&{canon(t) for t in ct}:
+                    return ("question",0.0)
     _ut,ub=_assertion_unit_bounds(quote)
     unit=[qt[i] for i in range(len(qt))
           if not (lo<=i<=hi) and _same_clause(ub,min(i,lo),max(i,hi))]
     _attr=set(unit)&ATTRIBUTION
+    if _attr and set(unit)&{"evidence","data","studies","study"}:
+        _attr-={"suggests","suggest","suggested"}
+    if _attr and (set(unit)&{"correctly","rightly","accurately",
+                            "truthfully"} or
+                  re.search(r"\b(he|she|they|it) is (right|correct)\b",
+                            norm(quote))):
+        _attr=set()  # endorsed attribution asserts in speaker voice
     # "The claim '...' is (not) false/true": the speaker endorses
     # or denies the proposition; the negation guard decides, the
     # noun "claim" alone is not attribution (Claude probes).
@@ -1563,12 +1711,21 @@ def assertion_guard(claim,quote):
         return ("hypothetical",0.20)
     if norm(quote).startswith("word is "):
         return ("attribution",0.20)
-    if "..." in quote or "\u2026" in quote or re.search(
+    if re.search(r"\bin (?!my\b|our\b)[a-z']+ view\b|\bview is that\b|"
+                 r"\bof the opinion that\b|\bsake of argument\b",
+                 norm(quote)):
+        return ("attribution",0.20)
+    if re.match(r"\s*let\b[^.]*\bbe\b",norm(quote)):
+        return ("hypothetical",0.20)
+    _complete=norm(claim) and norm(claim) in norm(quote) and \
+        not re.search(r"\b(and|or|but|the|a|of|to|is|are|was|with)"
+                      r"\s*(\.\.\.|\u2026|--|\u2014)\s*$",quote.strip())
+    if not _complete and ("..." in quote or "\u2026" in quote or re.search(
             r"(\u2014|--|\.\s*\.\s*\.|\.\.)\s*$",quote.strip()) or \
             (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}
              and qt[-2:] not in (["it","is"],["that","is"])
              and not (qt[-1] in {"is","are","was"}
-                      and re.search(r"[.!;]\s+[^.!;]*\.?$",quote.strip()))):
+                      and re.search(r"[.!;]\s+[^.!;]*\.?$",quote.strip())))):
         return ("truncated",0.20)
     return ("asserted",1.0)
 def content_floor(claim,quote):
