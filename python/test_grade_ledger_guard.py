@@ -1859,6 +1859,135 @@ def main():
     assert _e143a==0 and _e143r==0
     print("qwen-e143 PASS antonym-parity elliptical-adjunct "
           "genuine-tail direction-drift counterfactual")
+    # Qwen 386 areas: auxiliary ellipsis, cessation verbs,
+    # hypothetical mood, governing verbs/tails (17 walks / 22
+    # false-rejects open at 386a86c7; exact Qwen list not on
+    # disk in this lane, house probes measured the named
+    # classes). Cessation/continuation, governing verbs
+    # that-clause and postposed, conditional connectives,
+    # wish/dream/granted/on-paper, possessive/evidential
+    # attribution, bare-auxiliary and works/holds affirmation,
+    # positive tails, fronting/other-topic genuine. Degree
+    # (barely/not-entirely true) caps as hedge. Ambiguous
+    # sarcasm (sure thing/good one/right on) and
+    # evidence-suggests asserting remain labelled design.
+    # Withdraw if any flag asserts, genuine rejects, or
+    # degree pair is not hedge.
+    _386_flag=[
+      'The sky is blue. That ceased holding.',
+      'The sky is blue. That quit being true.',
+      'The sky is blue. That ended.',
+      'The sky is blue. That expired.',
+      'The sky is blue. That lapsed.',
+      'The sky is blue. That ran out.',
+      'The sky is blue. That is done.',
+      'The sky is blue. That belongs to the past.',
+      'The sky is blue. That ceased to be true.',
+      'The sky is blue. That stopped being the case.',
+      'The sky is blue. That no longer applies.',
+      'The sky ceased to be blue.',
+      'The sky quit being blue.',
+      'The sky is blue. That has ceased.',
+      'The sky is blue. Formerly true.',
+      'The sky is blue. Once true.',
+      'The sky is blue. In the past, true.',
+      'The sky is blue. It stopped working.',
+      "The sky is blue. It's not working.",
+      "The sky is blue. It's not today.",
+      'John abandons that the sky is blue.',
+      'John disowns that the sky is blue.',
+      'John reverses that the sky is blue.',
+      'John quashes that the sky is blue.',
+      'John kills that the sky is blue.',
+      'John opposes that the sky is blue.',
+      'John attacks that the sky is blue.',
+      'John mocks that the sky is blue.',
+      'The sky is blue, John denies.',
+      'The sky is blue, John refutes.',
+      'The sky is blue, John debunks.',
+      'The sky is blue, John retracts.',
+      'The sky is blue, John refuses.',
+      'The sky is blue, John doubts.',
+      'The sky is blue, John challenges.',
+      'The sky is blue. Reversed.',
+      'The sky is blue. A fib.',
+      'The sky is blue. Ha ha.',
+      'The sky is blue. Over my dead body.',
+      'The sky is blue. Seriously?',
+      'Had the sky been blue, it would have been blue.',
+      'The sky would be blue in a perfect world.',
+      'I wish the sky were blue.',
+      'The sky is blue in my dreams.',
+      'Granted the sky is blue, still...',
+      'The sky is blue on paper only.',
+      'In the story, the sky is blue.',
+      'Provided the sky is blue, we go.',
+      'As long as the sky is blue, we go.',
+      'Unless the sky is blue, we stay.',
+      'When the sky is blue, we go.',
+      'Whenever the sky is blue, we go.',
+      'Until the sky is blue, we wait.',
+      'In case the sky is blue, we go.',
+      "John's opinion is the sky is blue.",
+      "In John's words, the sky is blue.",
+      'Apparently, the sky is blue.',
+      'Seemingly, the sky is blue.',
+      'Word has it the sky is blue.',
+    ]
+    _386_genuine=[
+      'The sky is blue. Does.',
+      'The sky is blue. Will.',
+      'The sky is blue. Can.',
+      'The sky is blue. It works.',
+      'The sky is blue. It does work.',
+      'That will work. The sky is blue.',
+      'The sky is blue. It is working.',
+      'The sky is blue. That still holds.',
+      'The sky is blue. That endures.',
+      'The sky is blue. That persists.',
+      'The sky is blue. That is current.',
+      'The sky is blue. That still applies.',
+      'The sky is blue. That continues.',
+      'The sky is blue. That has not ceased.',
+      'The sky is blue. That never stopped.',
+      'John admits that the sky is blue.',
+      'John concedes that the sky is blue.',
+      'My claim is that the sky is blue.',
+      'In my words, the sky is blue.',
+      'The sky is blue. Final.',
+      'The sky is blue. Definitive.',
+      'The sky is blue. Reliable.',
+      'The sky is blue. Strong.',
+      'The sky is blue. Permanent.',
+      'The sky is blue. Perfect.',
+      'The sky is blue. Incontestable.',
+      'Not green, the grass. The sky is blue.',
+      'Blue, the sky is.',
+      'Above, blue sky.',
+      'As ever, the sky is blue.',
+      'The sky is blue in fact.',
+      'Because the sky is blue, we smile.',
+    ]
+    _386_hedge=[
+      'The sky is blue. Barely true.',
+      'The sky is blue. Hardly true.',
+      'The sky is blue. Almost true.',
+      'The sky is blue. Not quite true.',
+      'The sky is blue. Not entirely true.',
+      'The sky is blue. Not fully true.',
+    ]
+    _386a=sum(1 for q in _386_flag
+              if support_assessment("the sky is blue",q)[1]
+              in ("asserted","double-negation"))
+    _386r=sum(1 for q in _386_genuine
+              if support_assessment("the sky is blue",q)[1]
+              not in ("asserted","double-negation"))
+    _386h=[support_assessment("the sky is blue",q) for q in _386_hedge]
+    print(f"qwen-386 flag={len(_386_flag)} accepted={_386a} "
+          f"genuine={len(_386_genuine)} rejected={_386r} hedge6")
+    assert _386a==0 and _386r==0 and all(k=="hedge" for _,k in _386h), _386h
+    print("qwen-386 PASS auxiliary-ellipsis cessation hypothetical "
+          "governing-verb-tail degree-hedge")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

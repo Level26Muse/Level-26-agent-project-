@@ -1271,3 +1271,49 @@ Boundaries: closed lexical lists; ambiguous sarcasm (sure
 thing/good one/right on) remains asserted, labelled;
 support/activation refused as truth; sealed canary
 withheld; CI unconfirmed through this lane.
+
+Dec 19, 2026 late — Qwen 386 joint (parent 386a86c7).
+Qwen custody 472/472, edition MANIFEST 64/64, twelve suites
+green in the extracted tree, run_all ALL EXITS AS EXPECTED;
+Nursery 192 and Dot 45 not withdrawn, semantic/reader/
+no-hard-drive/smoke ran at Qwen's end for the first time and
+held. Grade/guard withdrawal both arms: carried e143 families
+0/8 walks and 0/14 false-rejects closed, 9 new walks, 16 new
+false-rejects (17 walks, 22 false-reject items open; exact
+list not on disk in this lane, house probes measured the four
+named classes). Only edition finding: run_all annotations
+stale (68 vs 192 nursery checks, 29 vs 45 dot) -- fixed here.
+Auxiliary ellipsis: contracted it's/that's expands to the
+same shape (it's not today / it's not working deny); bare
+auxiliary affirmation (Does. Will. Can.) and works/holds/
+working affirm like It is. Cessation by shape: ceased/
+stopped/quit/ended/finished/expired/lapsed/ran-out/gave-out
++ holding/being/applying/working/to-be, formerly/once/
+previously/in-the-past true, belongs to the past, no longer
+applies, is done deny; negated cessation and continuation
+(still holds/applies, endures, persists, is current/ongoing,
+continues) affirm. Hypothetical mood: had...would, would-be
+<predicate>, wish/dream/granted/on-paper-only/in-the-story
+and conditional connectives (provided/as-long-as/unless/
+when/whenever/once/until/before/after/in-case) governing
+the claim clause are hypothetical, not assertion. Governing
+verbs: abandon/disown/reverse/quash/kill/destroy/oppose/
+attack/mock class deny governing a that-clause and postposed
+(the sky is blue, John denies); denial verbs are not concrete
+topic. Possessive/evidential: another's opinion/words,
+apparently/seemingly, word-has-it attribute; speaker's own
+claim/words and reluctant admission (admits/concedes) assert.
+Degree: barely/hardly/almost/not-entirely true cap as hedge;
+slipping toward false denies. Positive tails final/definitive/
+reliable/strong/permanent/perfect/incontestable assert;
+definite noun-phrase fragment (the grass) is topic, fronted
+predicate (Blue, the sky is) is inversion not truncation;
+negated antonym/axis member is not contradiction. Guard
+stratum qwen-386 flag59 accepted 0 genuine32 rejected 0
+hedge6; prior strata held. Two-sided withdrawal: withdraw
+if any 386 flag corroborates, any genuine rejects, or a
+degree pair is not hedge. Boundaries: closed lexical lists;
+ambiguous sarcasm (sure thing/good one/right on) and
+evidence-suggests asserting remain labelled design;
+support refused as truth; sealed canary withheld; CI
+unconfirmed through this lane.

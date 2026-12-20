@@ -764,14 +764,22 @@ def semantic_guard(claim,quote):
     claim_nums=_nums(claim); quote_nums=_nums(quote)
     if claim_nums and quote_nums and not claim_nums<=quote_nums:
         return ("numeric-mismatch",0.25)
+    _qtoks=token_list(quote)
+    def _negated_tok(w):
+        return any(canon(x)==w and any(y in STRONG_NEG
+                   for y in _qtoks[max(0,i-3):i])
+                   for i,x in enumerate(_qtoks))
     for t in ct:
-        if t not in qt and _ANT.get(t,set())&qt:
+        _ants=_ANT.get(t,set())&qt
+        if t not in qt and _ants and not all(
+                _negated_tok(a) for a in _ants):
             return ("antonym-contradiction",0.0)
     _craw={canon(t) for t in token_list(claim)}
     for _axis in _AXES:
         _ca={canon(t) for t in _axis}&_craw
         _qa={canon(t) for t in _axis}&qt
-        if _ca and _qa and not _ca&_qa and len(ct&qt)>=1:
+        if _ca and _qa and not _ca&_qa and len(ct&qt)>=1 and not all(
+                _negated_tok(a) for a in _qa-_ca):
             return ("antonym-contradiction",0.0)
     # Role reversal (Qwen re-grades Dec 18-19, 2026): cap WITHDRAWN. A
     # lexical detector cannot separate "dog bit man/man bit dog"
@@ -1104,6 +1112,7 @@ def _sentence_negation(claim,quote):
       r"less (?:truer|closer to truth|nearer to truth)",
       r"(?:drifting|moving|sliding|veering|heading) (?:away )?from (?:the )?truth",
       r"falling short of (?:the )?(?:truth|true)",r"short of (?:the )?truth",
+      r"(?:slipping|sliding|turning|growing|drifting) (?:toward|towards|into)? ?(?:false|falsehood|falsity|untruth)",
       r"(?:heads|veering|veers) away from (?:the )?truth",
       # comparative valence by shape (Qwen eb19 areas): more
       # <negative-adjective> than true denies however the
@@ -1258,8 +1267,10 @@ def _sentence_negation(claim,quote):
                          ("partially","partial"),("somewhat","partial")):
             if _q in _ts:
                 _rest=_t[_t.index(_q)+1:_t.index(_q)+3]
+                _qneg=_t.index(_q)>0 and _t[_t.index(_q)-1] in STRONG_NEG
                 if any(x in _true_side for x in _rest):
-                    _u("strong_aff" if _sigq=="strong" else "hedge")
+                    _u("hedge" if _qneg else
+                       ("strong_aff" if _sigq=="strong" else "hedge"))
                 if any(x in _false_side for x in _rest):
                     _u("strong_den" if _sigq=="strong" else "partial_den")
         for _pats,_sigp,_flip in ((_aff_dir,"aff","den"),
@@ -1352,11 +1363,37 @@ def _sentence_negation(claim,quote):
       "annulled","void","voids","voided","nullify","nullifies",
       "nullified","undermine","undermines","undermined","weaken",
       "weakens","weakened","erode","erodes","eroded","damage",
-      "damages","damaged","harm","harms","harmed","hurt","hurts"}
+      "damages","damaged","harm","harms","harmed","hurt","hurts",
+      # governing-verb joint (Qwen 386 areas): a denial verb
+      # governing a that-clause, or postposed after the
+      # proposition ("the sky is blue, John denies"), denies
+      # however the verb is spelled -- abandon/disown/reverse/
+      # quash/kill/oppose/attack/mock class, all forms; and
+      # cessation predicates (expired/lapsed/defunct/reversed)
+      "abandon","abandons","abandoned","disown","disowns","disowned",
+      "reverse","reverses","reversed","quash","quashes","quashed",
+      "squash","squashes","squashed","kill","kills","killed",
+      "destroy","destroys","destroyed","demolish","demolishes",
+      "demolished","dismantle","dismantles","dismantled",
+      "oppose","opposes","opposed","object","objects","objected",
+      "protest","protests","protested","attack","attacks","attacked",
+      "criticise","criticises","criticised","criticize","criticizes",
+      "criticized","condemn","condemns","condemned","denounce",
+      "denounces","denounced","decry","decries","decried","deride",
+      "derides","derided","mock","mocks","mocked","ridicule",
+      "ridicules","ridiculed","scorn","scorns","scorned","spurn",
+      "spurns","spurned","shun","shuns","shunned","avoid","avoids",
+      "avoided","evade","evades","evaded","escape","escapes","escaped",
+      "expired","lapsed","defunct","fib","fibs",
+      "obsolete","outdated","antiquated"}
     affirm_pred={"true","correct","right","accurate","valid","sound","truth",
       "yes","indeed","exactly",
       "tenable","credible","plausible","real","established","verified",
-      "confirmed","proven","proved","hold","stand"}
+      "confirmed","proven","proved","hold","stand","holds","stands",
+      "work","works","working","holding","standing","apply","applies",
+      "applying","endure","endures","persist","persists","continue",
+      "continues","remain","remains","stay","stays","last","lasts",
+      "survive","survives","current","ongoing"}
     weak_denial={"doubtful","questionable","dubious","unsupported","unproven"}
     anaphor={"that","this","it","these","those","which","such","above",
       "everything","nothing","whole","entire","all","every","each","none",
@@ -1401,7 +1438,12 @@ def _sentence_negation(claim,quote):
         # bit/bite spelling must not decide position (Qwen
         # position probes, Dec 19, 2026)
         if _content_c<={canon(w) for w in u}:
-            if set(u)&{"stopped","ceased"} and "being" in u or \
+            if (set(u)&{"stopped","ceased","quit","ended","finished",
+                        "expired","lapsed"} and not set(u)&STRONG_NEG
+                    and ({"being","holding","working","applying"}&set(u)
+                         or u[:3]==["used","to","be"]
+                         or set(u)>={"used","to"} and "be" in u
+                         or "to" in u)) or \
                u[:3]==["used","to","be"] or \
                set(u)>={"used","to"} and "be" in u:
                 opposite=True; opposite_governed=True
@@ -1526,7 +1568,12 @@ def _sentence_negation(claim,quote):
             " oh wow sure "," uh huh sure "," and i am the pope ",
             " in a pig's eye "," when pigs fly "," yeah sure thing ",
             " pull the other one ")) or \
-       (matching and " no kidding " in _nq and "?" in quote):
+       (matching and " no kidding " in _nq and "?" in quote) or \
+       (matching and re.search(r"\b(seriously|really)\?\s*$",
+                               quote.strip().lower())) or \
+       (matching and any(ph in _nq for ph in (
+            " ha ha "," over my dead body ",
+            " yeah and i am the queen "," yeah and i'm the queen "))):
         denial_parities.add(1)
     _positive={"beautiful","remarkable","interesting","surprising",
       "wonderful","amazing","lovely","great","good","nice","fine",
@@ -1553,7 +1600,12 @@ def _sentence_negation(claim,quote):
       "evident","apparent","plain","manifest","irrefutable",
       "incontrovertible","understood","acknowledged","recognised",
       "recognized","accepted","agreed","noted","observed","measured",
-      "documented","recorded","established"}
+      "documented","recorded","established","final","definitive",
+      "authoritative","reliable","trustworthy","believable","strong",
+      "robust","sturdy","durable","permanent","eternal","universal",
+      "absolute","complete","total","entire","whole","perfect",
+      "incontestable","unchallengeable","current","ongoing","works",
+      "holds","stands","applies","endures","persists","continues"}
     _neutral={"monday","tuesday","wednesday","thursday","friday",
       "saturday","sunday","january","february","march","april",
       "may","june","july","august","september","october",
@@ -1579,7 +1631,9 @@ def _sentence_negation(claim,quote):
       "analysis","findings","evidence","materials","procedure",
       "here","there","knowledge","view","opinion",
       "methodology","limitations","acknowledgements","acknowledgments",
-      "ethics","keywords","contents","preface","glossary","index","timeline"}
+      "ethics","keywords","contents","preface","glossary","index","timeline",
+      "above","below","overhead","inside","outside","upstairs",
+      "downstairs","ever","always","forever","still","currently"}
     _speech={"remark","version","account","story","tale","idea","talk","affair","sum","lot",
       "notion","theory","report","note","claim","statement",
       "assertion","proposition","words","word","quote","quoted",
@@ -1646,6 +1700,87 @@ def _sentence_negation(claim,quote):
                    not any(w.endswith("ing") and _rest[1] not in {"any","my","the","a"} for w in _rest))):
                 if matching: denial_parities.add(1)
                 continue
+        # contracted pronoun+copula is the same shape expanded
+        # ("it's not today" == "it is not today"; "it's not
+        # working" elliptical denial, Qwen 386 areas)
+        if t and t[0] in ("it's","that's","its"):
+            t=[t[0][:-2] if t[0].endswith("'s") else "it","is"]+t[1:]
+            ts=set(t)
+        # cessation by shape: anaphor/content subject + cessation
+        # verb (ceased/stopped/quit/ended/finished/expired/lapsed,
+        # ran/gave out) + holding/being/applying/working/to-be
+        # complement, formerly/once/previously true, belongs to
+        # the past, no longer applies, is done -- the proposition
+        # held and no longer does, however spelled. Negated
+        # cessation ("has not ceased", "never stopped") affirms.
+        _cess={"ceased","cease","stopped","stop","quit","ended","end",
+               "finished","finish","expired","expire","lapsed","lapse"}
+        _cess_comp={"holding","being","applying","working","hold",
+                    "true","case","blue"}|content
+        if ts&_cess and not (ts&STRONG_NEG) and (
+                ts&{"it","that","this"} or content&ts or len(t)<=4) and (
+                ts&_cess_comp or "to" in ts or len(t)<=4
+                or t[-1] in _cess):
+            if matching: denial_parities.add(1)
+            continue
+        if ts&_cess and ts&STRONG_NEG:
+            affirmation=True; continue
+        if t[:2] in (["ran","out"],["gave","out"]) or \
+           (t and t[0] in ("it","that","this") and
+            t[1:] in (["ran","out"],["gave","out"],["is","done"],
+                      ["belongs","to","the","past"],
+                      ["no","longer","applies"],
+                      ["ceased","applying"],["stopped","applying"])) or \
+           t in (["formerly","true"],["once","true"],
+                 ["previously","true"],["at","one","time","true"],
+                 ["that","was","once","true"],
+                 ["it","was","once","true"],["was","once","true"],
+                 ["once","was","true"],["formerly","held"],
+                 ["once","held"],["no","longer","applies"]):
+            if matching: denial_parities.add(1)
+            continue
+        if t in (["in","the","past"],["the","past"],["past"]) and i+1<len(units) and \
+           set(units[i+1])&{"true","holds","held","correct"}:
+            if matching: denial_parities.add(1)
+            continue
+        if t in (["in","my","words"],["in","our","words"],
+                 ["my","words"],["our","words"]):
+            affirmation=True; continue
+        # continuation affirmation: still holds/applies, endures,
+        # persists, is current/ongoing, continues -- cessation's
+        # mirror, asserts however spelled
+        if t and t[0] in ("it","that","this") and (
+                set(t[1:])<={"still","holds","hold","applies","apply",
+                             "endures","persists","continues","remains",
+                             "stays","lasts","survives","is","current",
+                             "ongoing","true","working","holding"} and
+                set(t[1:])&{"holds","applies","endures","persists",
+                             "continues","current","ongoing","working"}):
+            affirmation=True; continue
+        # degree by shape: barely/hardly/scarcely/almost/nearly
+        # true and not quite/entirely/fully/completely/wholly/
+        # altogether true are weak affirmation (hedge cap), not
+        # full assertion and not denial
+        if ts&{"barely","hardly","scarcely","almost","nearly"} and \
+           ts&affirm_pred and not (ts&denial_pred):
+            weak_affirm=True; continue
+        if t[:1]==["not"] and ts&affirm_pred and ts&{
+                "quite","entirely","fully","completely","wholly",
+                "altogether","exactly","really"}:
+            weak_affirm=True; continue
+        # bare auxiliary affirmation: "Does. / Will. / Can." and
+        # elliptical works/holds/working affirm like "It is."
+        if t in (["does"],["will"],["can"],["could"],["would"],
+                 ["should"],["must"],["is"],["are"],["was"],["were"],
+                 ["has"],["have"],["had"],["do"],["did"],["shall"],
+                 ["it","works"],["that","works"],["it","does","work"],
+                 ["that","will","work"],["it","will","work"],
+                 ["it","can","work"],["it","could","work"],
+                 ["it","would","work"],["it","should","work"],
+                 ["it","must","work"],["it","is","working"],
+                 ["that","is","working"],["it","works","today"],
+                 ["that","will","work","today"]):
+            affirmation=True; continue
         if t[:3]==["that","doesn't","hold"] or t[:3]==["it","doesn't","hold"] \
            or t[:3]==["that","doesnt","hold"]:
             denial_parities.add(1); continue
@@ -1694,7 +1829,8 @@ def _sentence_negation(claim,quote):
           "around","over","back","then","just","after","things",
           "considered","all",
           "years","held","worked","wash","cut","up","survive","scrutiny",
-          "holding","standing","simply","certainly","absolutely"}
+          "holding","standing","simply","certainly","absolutely",
+          "working","applying","it's","that's"}
         if ts&{"stopped","ceased"} and "being" in ts and content&ts:
             denial_parities.add(1); continue
         if ts&(STRONG_NEG|{"nope"}) and ts<=(_ellip|content|STOP) \
@@ -1704,7 +1840,8 @@ def _sentence_negation(claim,quote):
         if t and t[0] in ("it","that","this") and \
            ts&(STRONG_NEG|{"nope"}) and not (content&ts) and len(t)<=6 \
            and not (ts&colours) and t[-1] in \
-           {"hold","stand","work","fly","pass","do"}:
+           {"hold","stand","work","fly","pass","do","working",
+            "holding","standing","applying"}:
             if matching: denial_parities.add(1)
             continue
         if ts&{"deny","denies","denied","reject","rejects","dispute",
@@ -1871,6 +2008,10 @@ def _sentence_negation(claim,quote):
                              "ms","prof","st","etc","eg","ie","vs"}]
         if len(_core)==1:
             _w=_core[0]
+            if t[:1] in (["the"],["a"],["an"]) and len(t)==2 and \
+               _w not in denial_pred and _w not in SEMANTIC_NEG and \
+               _w not in colours and canon(_w) not in _ants_all:
+                continue  # "the grass": concrete topic fragment
             if _w in _positive or _w in _neutral or _w in affirm_pred \
                or _w in content or canon(_w) in _content_c:
                 continue
@@ -1939,7 +2080,8 @@ def _sentence_negation(claim,quote):
                 and w not in affirm_pred and w not in anaphor
                 and w not in _speech and _stem(w) not in _speech
                 and w not in _neutral and w not in content
-                and w not in STRONG_NEG and w not in _positive
+                and w not in STRONG_NEG and w not in SEMANTIC_NEG
+                and w not in _positive
                 and w not in {"_idiom_","doubt","only","question","whole","entire",
                               "everything","nothing","all","every","each",
                               "none","thing","part","percent","bit","detail",
@@ -2263,6 +2405,15 @@ def assertion_guard(claim,quote):
         _attr=set()
     if _attr<={"see","note","notes"}:
         _attr=set()  # bracket/heading caption, not attribution
+    if _attr and _attr<={"admit","admits","admitted","concede",
+            "concedes","conceded","acknowledge","acknowledges",
+            "acknowledged","recognise","recognises","recognize",
+            "recognizes"}:
+        _attr=set()  # reluctant admission endorses the proposition
+    if _attr<={"claim","say","says"} and re.search(
+            r"\b(my|our) (claim|opinion|view|words)\b|"
+            r"\bin (my|our) words\b",norm(quote)):
+        _attr=set()  # speaker's own claim/words assert
     if _attr and set(unit)&{"evidence","data","studies","study"}:
         _attr-={"suggests","suggest","suggested"}
     if _attr and (set(unit)&{"correctly","rightly","accurately",
@@ -2291,6 +2442,58 @@ def assertion_guard(claim,quote):
         return ("hypothetical",0.20)  # counterfactual shape
     if norm(quote).startswith("word is "):
         return ("attribution",0.20)
+    _nq2=norm(quote)
+    # possessive speech-noun / evidential attribution by shape:
+    # another's opinion/words attribute, speaker's own assert;
+    # apparently/seemingly/word-has-it are evidential hedges,
+    # not assertion (evidence-suggests asserting is the prior
+    # stratum's labelled design and stands)
+    if re.search(r"\b(?!my\b|our\b)[a-z]+'s "
+                 r"(opinion|view|claim|assertion|words|account|"
+                 r"version|story)\b|\bin (?!my\b|our\b)[a-z]+'s words\b|"
+                 r"\bword has it\b",_clean(quote)):
+        return ("attribution",0.20)
+    if re.search(r"\b(apparently|seemingly|ostensibly)\b",_nq2) and \
+       not (set(ct)&{"apparently","seemingly","ostensibly"}):
+        return ("attribution",0.20)
+    # conditional connectives governing the claim clause do not
+    # assert it now, however spelled: provided/as-long-as/
+    # unless/when/whenever/once/until/before/after/in-case...
+    _cond=re.match(r"\s*(provided|providing|as long as|so long as|"
+                r"on condition that|in case|in the event that|"
+                r"unless|but for)\b",_nq2)
+    _temp=re.match(r"\s*(when|whenever|once|until|before|after|"
+                r"should)\b",_clean(quote))
+    # temporal connectives cap only a comma-bounded claim clause
+    # ("Before the sky is blue, we wait"), not a fronted adjunct
+    # ("Before noon the train arrived" asserts the arrival)
+    if _temp and "," in quote:
+        _first=quote.split(",",1)[0]
+        if not ({canon(t) for t in ct if t not in STOP}
+                &{canon(t) for t in token_list(_first)}):
+            _temp=None
+    else:
+        _temp=None
+    if (_cond or _temp) and \
+       {canon(t) for t in ct if t not in STOP}&{canon(t) for t in qt}:
+        return ("hypothetical",0.20)
+    # hypothetical mood by shape: wish/dream/granted/on-paper-
+    # only/would-be-<predicate>/had...would/were-it-ever-so
+    if not (set(ct)&{"wish","dream","dreams","granted"}) and (
+            re.search(r"\b(wish|wishes|wished|wishing)\b",_nq2)
+            or re.search(r"\bin (my|our|his|her|their) dreams?\b|"
+                         r"\bis a dream\b|\bdreaming\b",_nq2)
+            or re.match(r"\s*(granted|granting)\b",_nq2)
+            or re.search(r"\bon paper only\b|\bonly on paper\b",_nq2)
+            or re.search(r"\bwere it ever so\b",_nq2)
+            or re.search(r"\bin the (story|novel|fiction|film|play|"
+                         r"movie|tale)\b",_nq2)
+            or re.search(r"\bhad\b[^.]*\bwould\b",_nq2)
+            or (re.search(r"\bwould be\b",_nq2) and
+                {canon(t) for t in ct if t not in STOP}
+                &{canon(t) for t in qt} and
+                not re.search(r"\bwould (work|hold|stand)\b",_nq2))):
+        return ("hypothetical",0.20)
     if re.search(r"\b(per|via) [a-z']+\b|\bh t [a-z']+\b",norm(quote)) \
        and not re.search(r"\b(per|via) (my|our|the claim|this|cent|centage|se)\b",
                          norm(quote)):
@@ -2313,6 +2516,9 @@ def assertion_guard(claim,quote):
     if re.search(r"\b(that|this) is\s*(\.\.\.|\u2026)\s*$",
                  quote.strip().lower()):
         return ("truncated",0.20)
+    if {canon(t) for t in ct if t not in STOP}<={canon(t) for t in qt} \
+       and qt and qt[-1] in {"is","are","was","were"}:
+        _complete=True  # "Blue, the sky is": inversion, not truncation
     if not _complete and ("..." in quote or "\u2026" in quote or re.search(
             r"(\u2014|--|\.\s*\.\s*\.|\.\.)\s*$",quote.strip()) or \
             (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}
