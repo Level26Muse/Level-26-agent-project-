@@ -939,3 +939,45 @@ Boundaries, labelled: denial-predicate and colour lists are
 closed/lexical; an unknown concrete predicate can walk; pronoun
 reference is structural, not resolved understanding; support
 refused as truth; sealed canary withheld.
+
+Shape / fail-closed / parity / axis joint (Qwen re-grade of
+c96d61df, Dec 19, 2026): Qwen withdrew the anaphoric sweep as a
+corroboration gate -- 26 walks (subject-noun gate, denial-
+predicate list, colour list, exclusive non-colour predicates),
+5 corroborating, not-a-X parity asymmetry 2/7 false-rejected.
+Admission to the sweep is now by shape, not membership: any
+no-claim-content unit [subject NP] + copula/modal + [evaluative
+predicate] enters ("the remark is false" flags as "that is
+false" does); unknown predicate in the anaphoric zone fails
+closed (abstains, never corroborates); one parity rule for
+every denial-shaped predicate, known, morphological
+(un-/dis-/non-/-less/-free), abstract-suffix, or noun-shaped --
+predicate flips once, negators flip each, so "that is not
+fiction" asserts exactly as "that is not a lie" does, and the
+abstract-suffix single-flip heuristic is deleted. Exclusive-
+property contradiction is by axis, not colour list: antonym
+axis units ("box is full. it is empty"), weekday/month/
+direction/colour axes (expanded colour lexicon), numeric axis
+(5 vs 5,000 and 3 vs 3.5 mismatch; 1,000 == 1000 and
+3.50 == 3.5 assert). Shape normalisation: NFKC, curly
+apostrophes, Cf/invisible stripping inside tokens, combining
+marks, contraction shapes (ain't/shouldn't/isnt/n't), hyphenated
+negative prefixes, trailing negators, parenthetical negator,
+symbol negation, fullwidth question. Genuine shapes restored:
+passive by-phrase modifiers ("by the big brown dog", got-
+passive), pronoun-subject fronting, dative shift, adjunct+
+reversal pivot hole closed, pronoun-predicate assertion
+("not green; it is blue"). Guard suite: shape-parity-axis
+flag82 accepted 0, genuine37 rejected 0; anaphoric-sweep
+flag280/genuine49, idiom-double, sentence-negator, collective
+and plural strata held; guard/semantic/reader/no-hard-drive
+ALL PASS, nursery 68 checks, dot 45 checks, smoke 4/4, run_all
+ALL EXITS AS EXPECTED. Two-sided withdrawal: withdraw if any
+shape-parity-axis flag pair is accepted/corroborates, or any
+genuine pair is rejected; wider genuine arm >5% false-rejected
+also withdraws. Boundaries, labelled: positive-evaluative and
+neutral-tail lists are closed (an unknown positive tail in the
+anaphoric zone can false-reject, measured on the genuine arm);
+unknown negative adjective outside morphology in a concrete
+subject can walk; structural/lexical, not understanding;
+support refused as truth; sealed canary withheld.

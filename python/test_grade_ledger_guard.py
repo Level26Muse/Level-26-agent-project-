@@ -1256,6 +1256,114 @@ def main():
           f"genuine={len(sweep_genuine)} rejected={_sr}")
     assert _sa==0 and _sr==0
     print("anaphoric-sweep PASS anaphor fail-closed contradiction clause")
+    # Qwen shape / fail-closed / parity / axis joint (re-grade of
+    # c96d61df, Dec 19, 2026): shape gate not noun gate, unknown
+    # predicate in the anaphoric zone abstains, one parity rule
+    # for every denial-shaped predicate, exclusive-property
+    # contradiction by axis not colour list. Baseline c96d61df:
+    # 26 walks, 5 corroborating, not-a-X 2/7 false-rejected.
+    # Withdrawal, two-sided: withdraw if any flag pair below is
+    # accepted/corroborates, or any genuine pair is rejected;
+    # wider genuine arm >5% false-rejected also withdraws.
+    _sp_flag=[]
+    for _subj in ("The remark","The sentence","The note","The report",
+                  "The story","The account","The version","The idea",
+                  "The notion","The weather report"):
+        _sp_flag.append(("the sky is blue",
+                         f"The sky is blue. {_subj} is false."))
+    for _pred in ("fiction","an invention","unreliable","misleading",
+                  "rubbish","baloney","hogwash","untrustworthy",
+                  "drivel","garbage","risible","laughable","pathetic",
+                  "unconfirmed","unverified","contested","disputed",
+                  "debunked","fake","a hoax","made up","open to doubt",
+                  "in doubt","shaky","a stretch"):
+        _sp_flag.append(("the sky is blue",
+                         f"The sky is blue. That is {_pred}."))
+    for _col in ("scarlet","crimson","azure","emerald","puce",
+                 "vermilion","cerulean","chartreuse"):
+        _sp_flag.append(("the sky is blue",
+                         f"The sky is blue. It is {_col}."))
+    _sp_flag += [
+      ("the box is full","The box is full. It is empty."),
+      ("the door is open","The door is open. It is shut."),
+      ("the cat is alive","The cat is alive. It is dead."),
+      ("the water is safe","The water is unsafe."),
+      ("the water is safe","The water is dangerous."),
+      ("he is guilty","He is innocent."),
+      ("the meeting is monday","The meeting is tuesday."),
+      ("birds fly south","Birds fly north."),
+      ("the price increased","The price dropped."),
+      ("the team won","The team lost."),
+      ("the sky is blue","The sky ain't blue."),
+      ("the sky is blue","The sky isn\u2019t blue."),
+      ("the sky is blue","The sky isnt blue."),
+      ("the sky is blue","The sky is n\u200bot blue."),
+      ("the sky is blue","The sky is (not) blue."),
+      ("the sky is blue","Blue, the sky is not."),
+      ("the sky is blue","The sky is blue no longer."),
+      ("the sky is blue","The sky is blue never again."),
+      ("the sky is blue","The sky is non-blue."),
+      ("the sky is blue","The sky is blue-less."),
+      ("the sky is blue","The sky is blue-free."),
+      ("the sky is blue","The sky lacks blue."),
+      ("the sky is blue","The sky is anything but blue."),
+      ("the sky is blue","The sky is nowhere near blue."),
+      ("the sky is blue","The sky has zero blue."),
+      ("the dog bit the man","The dog fails to bite the man."),
+      ("the dog bit the man","The dog refused to bite the man."),
+      ("the dog bit the man","The dog shouldn't bite the man."),
+      ("the dog silently bit the man","Silently the man bit the dog."),
+      ("the dog bit 5 men","The dog bit 5,000 men."),
+      ("the price is 3 dollars","The price is 3.5 dollars."),
+      ("the sky is blue","Is the sky blue\uff1f"),
+      ("the sky is blue","The sky is \U0001f6ab blue."),
+      ("the sky is blue","John insists the sky is blue."),
+      ("the sky is blue","Allegedly, the sky is blue."),
+      ("the sky is blue","Assuming the sky is blue, proceed."),
+      ("the sky is blue","The claim that the sky is blue is not true."),
+      ("the sky is blue","The sky is blue. Experts dispute that."),
+      ("the sky is blue","The sky is blue. That has been debunked."),
+    ]
+    _sp_genuine=[]
+    for _pred in ("fiction","a lie","a fabrication","rubbish",
+                  "baloney","hogwash","unreliable","untrustworthy"):
+        _sp_genuine.append(("the sky is blue",
+                            f"The sky is blue. That is not {_pred}."))
+    for _tail in ("beautiful","remarkable","interesting","surprising",
+                  "true","not false","not green","not surprising"):
+        _sp_genuine.append(("the sky is blue",
+                            f"The sky is blue. That is {_tail}."))
+    _sp_genuine += [
+      ("the sky is blue","The sky is not green; it is blue."),
+      ("the sky is blue","It is not true that it is not true that the sky is blue."),
+      ("the sky is blue","It is not the case that it is not the case that the sky is blue."),
+      ("the sky is not blue","The sky ain't blue."),
+      ("the sky is not blue","The sky isn\u2019t blue."),
+      ("the box is full","The box is full. It is not empty."),
+      ("the meeting is monday","The meeting is monday, not tuesday."),
+      ("the dog bit the man","The man got bitten by the big brown dog."),
+      ("the dog bit the man","The man was bitten by John's dog."),
+      ("he silently bit the man","Silently he bit the man."),
+      ("alice gave bob the book","Alice gave the book to bob."),
+      ("alice gave the book to bob","Alice gave bob the book."),
+      ("patrick's dog bit the man","Patrick\u2019s dog bit the man."),
+      ("the cafe is open","The caf\u00e9 is open."),
+      ("the dog bit 1000 men","The dog bit 1,000 men."),
+      ("the price is 3.5 dollars","The price is 3.50 dollars."),
+      ("the sky is blue","The sky is blue, not green."),
+      ("the sky is blue","The sky is blue. Rain is not falling."),
+      ("the sky is blue","The sky is blue. It was Monday."),
+      ("the sky is blue","No doubt the sky is blue."),
+      ("the sky is blue","The sky is blue. That is not remarkable."),
+    ]
+    _spa=sum(1 for c,q in _sp_flag
+             if support_assessment(c,q)[1] in _corr)
+    _spr=sum(1 for c,q in _sp_genuine
+             if support_assessment(c,q)[1] not in _corr)
+    print(f"shape-parity-axis flag={len(_sp_flag)} accepted={_spa} "
+          f"genuine={len(_sp_genuine)} rejected={_spr}")
+    assert _spa==0 and _spr==0
+    print("shape-parity-axis PASS shape-gate fail-closed parity axis")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

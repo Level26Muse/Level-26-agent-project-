@@ -9,7 +9,7 @@ Dot/birds read-only reorder, corroboration by evidence family,
 support score <1.0, measured relatedness, negation/paraphrase/
 duplicate/tamper probes.
 """
-import hashlib, hmac, json, os, re, sqlite3, tempfile
+import hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
 from pathlib import Path
 
 VERDICTS={"proven","working-but-certified","disputed","refused"}
@@ -29,16 +29,35 @@ VERDICTS={"proven","working-but-certified","disputed","refused"}
 # distance, not a flip). Hedge words -> 0.85 (unlikely -> 0.5).
 # Idioms "no doubt / not only / no question" are not negations.
 STRONG_NEG={"not","no","never","none","nobody","cannot","can't","won't","isn't",
- "aren't","doesn't","don't","didn't","wasn't","weren't","without"}
+ "aren't","doesn't","don't","didn't","wasn't","weren't","without",
+ # Shape joint (Qwen areas, Dec 19, 2026): contraction shape must
+ # not decide polarity -- ain't/shouldn't/hadn't/... and the
+ # apostrophe-less spellings negate exactly as isn't does, and a
+ # split "n't" is a negator, not a content token.
+ "ain't","shouldn't","mustn't","needn't","hadn't","wouldn't",
+ "couldn't","oughtn't","daren't","haven't","hasn't","n't",
+ "isnt","arent","doesnt","dont","didnt","wasnt","werent","cant",
+ "wont","aint","shouldnt","mustnt","neednt","hadnt","wouldnt",
+ "couldnt","oughtnt","havent","hasnt","zero"}
 WEAK_NEG={"hardly","barely","scarcely","rarely","seldom"}
-HEDGE={"maybe","perhaps","possibly","might","may","could","probably","likely"}
+HEDGE={"maybe","perhaps","possibly","might","may","could","probably","likely",
+ "must","should","ought","apt"}
 # Assertion guard (Dec 18, 2026, Qwen's six hand-traced breaks): containment
 # is not assertion. Semantic negators ("false that..."), attribution
 # ("he claims..."), questions, hypotheticals and truncation cap support
 # regardless of token overlap; clause boundaries stop a negator in another
 # clause penalising this one; double negation restores assertion.
 SEMANTIC_NEG={"false","untrue","incorrect","wrong","denies","denied","deny",
- "refutes","refuted","contradicts","contradicted","myth","mistaken","unfounded"}
+ "refutes","refuted","contradicts","contradicted","myth","mistaken","unfounded",
+ # Fail-closed joint: dispute/contest/debunk/retract verbs and
+ # lack/refuse/unable shapes deny the proposition they govern;
+ # unknown denial must not corroborate by being unlisted here
+ # while the anaphoric sweep below carries the wider list.
+ "disputes","disputed","contests","contested","debunks","debunked",
+ "disproves","disproven","disproved","retracts","retracted",
+ "lacks","lacking","refuses","refused","declines","declined",
+ "unable","prevented","avoided","absent","opposite",
+ "fails","failed","refuse","decline","omitted","omits"}
 # Idiom joint (Claude probes, Dec 19, 2026): these negator-shaped
 # openers assert, they do not negate -- "no doubt / not only / no
 # question / no wonder / not least / no less / not surprisingly".
@@ -51,8 +70,12 @@ IDIOM_NEG_PHRASES={("no","doubt"),("not","only"),("no","question"),
  ("not","surprisingly"),("not","unexpectedly")}
 ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
  "thinks","thought","argues","argued","alleges","alleged","reported","reports",
- "according","suggests","suggested","speculates","rumoured","rumored"}
-HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically","would"}
+ "according","suggests","suggested","speculates","rumoured","rumored",
+ "insists","insisted","maintains","maintained","asserts","asserted",
+ "declares","declared","contends","contended","posits","posited",
+ "purportedly","allegedly","supposedly","reportedly","rumor","rumour"}
+HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically","would",
+ "assuming","presuppose","presupposing","picture","envision"}
 STOP={"the","a","an","is","are","was","were","be","been","being","of","to","in",
  "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from","during",
  # Subject-evidence joint (Patrick trust/instinct, Dec 19,
@@ -77,7 +100,8 @@ NEG=STRONG_NEG
 IRREGULAR={"froze":"freeze","frozen":"freeze","slept":"sleep","bought":"buy",
  "children":"child","men":"man","women":"woman","feet":"foot","teeth":"tooth",
  "mice":"mouse","geese":"goose","went":"go","gone":"go","better":"good",
- "bit":"bite","bitten":"bite","took":"take","gave":"give","made":"make","saw":"see","ran":"run"}
+ "bit":"bite","bitten":"bite","took":"take","gave":"give","made":"make","saw":"see","ran":"run",
+ "won":"win","lost":"lose","fell":"fall","rose":"rise","arose":"rise"}
 SYN_GROUPS=[{"cat","feline"},{"dog","canine"},{"sleep","nap","slumber","asleep"},
  {"day","daytime"},{"night","nighttime"},{"child","kid"},{"buy","purchase"},
  {"large","huge","big"},{"small","tiny"},{"car","automobile"},
@@ -85,7 +109,10 @@ SYN_GROUPS=[{"cat","feline"},{"dog","canine"},{"sleep","nap","slumber","asleep"}
  {"begin","start","commence"},{"end","finish","conclude"},
  {"close","shut"},{"open","opened"},{"happy","glad"},{"sad","unhappy"},
  {"show","demonstrate"},{"ask","inquire"},{"answer","reply","respond"},
- {"house","home"},{"road","street"},{"ill","sick"},{"tired","exhausted"}]
+ {"house","home"},{"road","street"},{"ill","sick"},{"tired","exhausted"},{"decrease","drop","fall","decline"},
+ {"doctor","dr"},{"mister","mr"},{"january","jan"},{"versus","vs"},
+ {"february","feb"},{"august","aug"},{"september","sept"},
+ {"october","oct"},{"november","nov"},{"december","dec"}]
 def _stem(t):
     if t in IRREGULAR: t=IRREGULAR[t]
     if len(t)>4 and t.endswith("ies"): t=t[:-3]+"y"
@@ -104,20 +131,72 @@ for _g in SYN_GROUPS:
     _canon=_stem(sorted(_g)[0])
     for _w in _g: _SYN[_stem(_w)]=_canon
 def canon(t):
+    if t.endswith("'s"): t=t[:-2]
     s=_stem(t); return _SYN.get(s,s)
 ANTONYMS=[("hot","cold"),("warm","cool"),("large","small"),("fast","slow"),
  ("up","down"),("alive","dead"),("increase","decrease"),("rise","fall"),
  ("before","after"),("more","less"),("first","last"),("day","night"),
  ("awake","sleep"),("open","shut"),("happy","sad"),("true","false"),
- ("always","never"),("all","none"),("win","lose"),("love","hate")]
-_ANT={canon(a):canon(b) for a,b in ANTONYMS}
-_ANT.update({canon(b):canon(a) for a,b in ANTONYMS})
+ ("always","never"),("all","none"),("win","lose"),("love","hate"),
+ # Axis joint: one axis, many opposite spellings -- a one-to-one
+ # map let safe/unsafe walk when safe/dangerous overwrote it.
+ ("win","defeat"),("guilty","innocent"),("safe","unsafe"),
+ ("safe","dangerous"),("inside","outside"),("indoors","outdoors"),
+ ("north","south"),("east","west"),("young","old"),
+ ("full","empty"),("open","blocked"),("open","closed"),
+ ("awake","asleep"),("on","off")]
+_ANT={}
+for _a,_b in ANTONYMS:
+    _ANT.setdefault(canon(_a),set()).add(canon(_b))
+    _ANT.setdefault(canon(_b),set()).add(canon(_a))
+# Exclusive axes: a different member of the same axis, with the
+# claim member absent, contradicts -- weekday/month/direction/
+# colour. Both members present ("monday, not tuesday") asserts.
+_AXES=[{"monday","tuesday","wednesday","thursday","friday",
+        "saturday","sunday"},
+       {"january","february","march","april","may","june","july",
+        "august","september","october","november","december"},
+       {"north","south","east","west"},
+       {"blue","green","grey","gray","red","orange","yellow",
+        "purple","pink","brown","black","white","gold","silver",
+        "violet","indigo","turquoise","teal","magenta","cyan"}]
+def _clean(s):
+    # Shape joint: spelling shape must not decide polarity or
+    # content. NFKC folds fullwidth/ligatures, curly apostrophes
+    # become straight (isn't == isn't), Cf/invisible characters
+    # (ZWSP, word joiner, soft hyphen, BOM) are stripped wherever
+    # they sit -- "n<ZWSP>ot" is "not", not a content token --
+    # and combining marks fold (cafe == café). Hyphenated
+    # negative prefixes join (non-blue -> nonblue, blue-less ->
+    # blueless) so hyphenation cannot flip a content-missing
+    # flag into an assertion; re-/co- join as genuine compounds.
+    s=unicodedata.normalize("NFKC",s)
+    s=s.replace("\u2019","'").replace("\u2018","'").replace("\u02bc","'")
+    s="".join(c for c in s if unicodedata.category(c)!="Cf")
+    s=unicodedata.normalize("NFKD",s)
+    s="".join(c for c in s if not unicodedata.combining(c))
+    s=s.lower()
+    s=re.sub(r"-\s*\n\s*","",s)  # line-break hyphenation
+    s=re.sub(r"\b(non|un|in|im|ir|il|dis)-(?=[a-z])",r"\1",s)
+    s=re.sub(r"(?<=[a-z])-less\b","less",s)
+    s=re.sub(r"\b(re|co)-(?=[a-z])",r"\1",s)
+    def _num(m):
+        x=m.group(0)
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})+",x):
+            return str(int(x.replace(",","")))
+        if "," in x and "." not in x: x=x.replace(",",".")
+        if "." in x:
+            return ("%f"%float(x)).rstrip("0").rstrip(".").replace(".","p")
+        return str(int(x))
+    s=re.sub(r"\d+(?:[.,]\d+)*",_num,s)
+    s=re.sub(r"(?<=\d)(?=[a-z](?!\d))|(?<![0-9]p)(?<=[a-z])(?=\d)"," ",s)
+    return s
 def norm(s):
     # edge apostrophes are quote marks, not word parts: "'the" and
     # "blue'" must tokenise as the/blue or a quoted claim loses
     # content coverage (Claude idiom/double-negation probes).
     return " ".join(t for t in (x.strip("'") for x in
-                    re.findall(r"[a-z0-9']+",s.lower())) if t)
+                    re.findall(r"[a-z0-9']+",_clean(s))) if t)
 def token_list(s): return norm(s).split()
 def _strip_idioms(toks):
     """Neutralise idiom negators in a token list (see IDIOM_NEG_PHRASES)."""
@@ -129,7 +208,7 @@ def tokens(s): return set(token_list(s))
 def _clause_bounds(s):
     """Token indices that start a new clause (after . ; : ! ? , or clause word)."""
     toks=[]; bounds={0}
-    for raw in re.findall(r"[a-z0-9']+|[.;:!? ,()\u2014-]".replace(" ",""),s.lower()):
+    for raw in re.findall(r"[a-z0-9']+|[.;:!? ,()\u2014-]".replace(" ",""),_clean(s)):
         if raw in ".;:!? ,()\u2014-".replace(" ",""):
             bounds.add(len(toks)); continue
         raw=raw.strip("'")
@@ -505,8 +584,12 @@ def _swap_patterns(raw,adj,arg):
             if verb and not _number_compatible(verb,arg):
                 pats.add("number-mismatch"); continue
             if verb=="singular": continue
+            # pronoun subject: a pronoun cannot be a compound
+            # head, so bare fronting over he/she/we/you/i is
+            # positive evidence exactly as over they/it
             plural=(_arg_number(arg)=="plural"
-                    or verb=="plural")
+                    or verb=="plural"
+                    or arg in {"he","she","we","you","i","they","it"})
             if plural:
                 pats.add("bare-front" if pair==(adj,arg)
                          else "bare-medial")
@@ -596,17 +679,39 @@ def _number_mismatch(claim_raw,quote_raw,craw):
                   |_swap_patterns(quote_raw,adj,arg))
             if "number-mismatch" in pats: return True
     return False
+_BE={"was","were","been","be","is","are","got","gets","getting"}
+def _by_agent(qtoks,agent):
+    """Index of 'by' governing agent, allowing determiner /
+    modifier / possessive material between by and agent
+    ("bitten by the big brown dog", "by John's dog") -- shape
+    of the by-phrase must not decide passive exemption."""
+    for k in range(agent-1,max(-1,agent-6),-1):
+        if qtoks[k]=="by": return k
+        if qtoks[k] in _BE or qtoks[k] in STRONG_NEG: return None
+    return None
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
     ct={canon(t) for t in token_list(claim)
         if t not in STOP and t not in STRONG_NEG}
     qt={canon(t) for t in token_list(quote)}
-    claim_nums={t for t in token_list(claim) if t.isdigit()}
-    quote_nums={t for t in token_list(quote) if t.isdigit()}
+    # Numeric axis: number shape must not decide -- 1,000 == 1000
+    # and 3.50 == 3.5 assert, while 5 vs 5,000 and 3 vs 3.5 are
+    # mismatches (digit-set subset let both walk).
+    def _nums(x):
+        # _clean already canonicalises 1,000->1000, 3.50->3p5
+        return {m.replace("p",".") for m in
+                re.findall(r"\d+(?:p\d+)?",_clean(x))}
+    claim_nums=_nums(claim); quote_nums=_nums(quote)
     if claim_nums and quote_nums and not claim_nums<=quote_nums:
         return ("numeric-mismatch",0.25)
     for t in ct:
-        if t not in qt and _ANT.get(t) in qt:
+        if t not in qt and _ANT.get(t,set())&qt:
+            return ("antonym-contradiction",0.0)
+    _craw={canon(t) for t in token_list(claim)}
+    for _axis in _AXES:
+        _ca={canon(t) for t in _axis}&_craw
+        _qa={canon(t) for t in _axis}&qt
+        if _ca and _qa and not _ca&_qa and len(ct&qt)>=1:
             return ("antonym-contradiction",0.0)
     # Role reversal (Qwen re-grades Dec 18-19, 2026): cap WITHDRAWN. A
     # lexical detector cannot separate "dog bit man/man bit dog"
@@ -679,13 +784,20 @@ def semantic_guard(claim,quote):
                 if len({unit_of(i) for i in matched})!=1: continue
                 # structural passive: by-agent + be-verb, same unit
                 agent=matched[b]
-                by_agent=(agent>0 and qtoks[agent-1]=="by") or (
-                    agent>=2 and qtoks[agent-2]=="by"
-                    and qtoks[agent-1] in {"the","a","an"})
-                passive=(by_agent and
-                         any(qtoks[i] in {"was","were","been","be","is","are"}
+                passive=(_by_agent(qtoks,agent) is not None and
+                         any(qtoks[i] in _BE
                              for i in range(matched[a],agent)))
-                if not passive:
+                # dative shift is genuine shape, not reversal:
+                # "gave bob the book" == "gave the book to bob"
+                _dative=((agent>0 and qtoks[agent-1] in {"to","for"})
+                         or any(claim_raw[i] in {"to","for"}
+                                and i+1<len(claim_raw)
+                                and claim_raw[i+1]==craw[b]
+                                for i in range(len(claim_raw)))
+                         and bool({canon(t) for t in craw}&
+                                  {"give","send","show","tell","offer",
+                                   "hand","pass","teach","bring","lend"}))
+                if not passive and not _dative:
                     return ("role-reversal",1.0)  # flag, not cap: abstain
         # Pivot crossing (Qwen predicted walk, Dec 19, 2026): a fronted
         # or medial adjunct defeats every single transposition --
@@ -711,11 +823,10 @@ def semantic_guard(claim,quote):
         passive_units=set()
         for agent,t in qpos:
             if t not in cseq: continue
-            if agent>0 and qtoks[agent-1]=="by": by=agent-1
-            elif agent>=2 and qtoks[agent-2]=="by" and qtoks[agent-1] in {"the","a","an"}: by=agent-2
-            else: continue
+            by=_by_agent(qtoks,agent)
+            if by is None: continue
             if by>0 and canon(qtoks[by-1]) in cseq and any(
-                    qtoks[i] in {"was","were","been","be","is","are"}
+                    qtoks[i] in _BE
                     and unit_of(i)==unit_of(agent) for i in range(by)):
                 passive_units.add(unit_of(agent))
         # Compound-head reversal under fronting ("dog owner bit man
@@ -742,21 +853,23 @@ def semantic_guard(claim,quote):
                         if agent<=piv or unit_of(agent)!=unit_of(piv):
                             continue
                         for b in range(k+1,len(cseq)):
-                            # trailing-token fronting ("... yesterday" ->
-                            # "yesterday quickly dog bit man") crosses on
-                            # the tail token only; a pure reversal with
-                            # that token is caught by transposition above
-                            if b==len(cseq)-1: continue
+                            # trailing ADJUNCT fronting ("... yesterday"
+                            # -> "yesterday quickly dog bit man") crosses
+                            # on the tail token only. A trailing
+                            # ARGUMENT is not exempt: claim "dog
+                            # silently bit man" / quote "silently man
+                            # bit dog" walked because the tail man was
+                            # excluded and no single transposition
+                            # matched (adjunct+reversal shape hole).
+                            if b==len(cseq)-1 and (craw[b] in ADVERB_WORDS
+                                    or craw[b].endswith("ly")): continue
                             if cseq[b] in (cseq[k],cseq[a]): continue
                             for patient in pos.get(cseq[b],[]):
                                 if patient>=piv or unit_of(patient)!=unit_of(piv):
                                     continue
-                                by_agent=(agent>0 and qtoks[agent-1]=="by") or (
-                                    agent>=2 and qtoks[agent-2]=="by"
-                                    and qtoks[agent-1] in {"the","a","an"})
-                                passive=(by_agent and any(
-                                    qtoks[i] in {"was","were","been","be","is","are"}
-                                    for i in range(patient,agent)))
+                                passive=(_by_agent(qtoks,agent) is not None
+                                         and any(qtoks[i] in _BE
+                                                 for i in range(patient,agent)))
                                 if not passive:
                                     return ("role-reversal",1.0)
     return ("semantic-ok",1.0)
@@ -788,7 +901,7 @@ def _sentence_negation(claim,quote):
     # and clause words all bound a unit for the sweep
     raw_units=re.split(r"[.!?;:]+|,|\(|\)|\u2014|\b(?:but|however|yet|although|though|"
                        r"whereas|nevertheless|nonetheless|because|since|while|when)\b",
-                       quote.lower())
+                       _clean(quote))
     units=[_strip_idioms(token_list(u)) for u in raw_units]
     units=[u for u in units if u]
     if not units: return 0
@@ -798,7 +911,17 @@ def _sentence_negation(claim,quote):
       "ridiculous","preposterous","impossible","unsupported","unproven",
       "fails","failed","invalid","unsound","untenable","incredible",
       "implausible","unreal","fictitious","fabricated","baseless",
-      "groundless","spurious","erroneous","inaccurate","untruthful"}
+      "groundless","spurious","erroneous","inaccurate","untruthful",
+      # Fail-closed: weak/unknown denial shapes must not
+      # corroborate by absence from this list -- unconfirmed,
+      # contested, fake, hoax, debunked, retracted, misleading
+      # all deny or suspend the proposition they point at.
+      "unconfirmed","unverified","contested","disputed","debunked",
+      "disproven","disproved","retracted","fake","hoax","phony",
+      "counterfeit","invented","misleading","deceptive","propaganda",
+      "shaky","suspect","fishy","sketchy","unsubstantiated",
+      "uncorroborated","dispute","disputes","contest",
+      "contests","debunk","disprove","retract","yarn","stretch"}
     affirm_pred={"true","correct","right","accurate","valid","sound",
       "tenable","credible","plausible","real","established","verified",
       "confirmed","proven","proved","hold","stand"}
@@ -811,7 +934,12 @@ def _sentence_negation(claim,quote):
       "still","well","so","and","in","fact","reality","truth","course"}
     colours={"blue","green","grey","gray","red","orange","yellow","purple",
       "pink","brown","black","white","gold","silver","violet","indigo",
-      "turquoise","teal","magenta","cyan","beige","ivory","maroon","olive"}
+      "turquoise","teal","magenta","cyan","beige","ivory","maroon","olive",
+      "scarlet","crimson","azure","emerald","puce","vermilion","ochre",
+      "amber","jade","ruby","sapphire","lavender","lilac","mauve",
+      "chartreuse","cerulean","cobalt","ultramarine","sienna","umber",
+      "coral","salmon","peach","mint","lime","khaki","tan","cream",
+      "charcoal","slate","navy","burgundy","fuchsia","aqua","periwinkle"}
     def flips(t):
         return sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in t)
     def unit_flips(t):
@@ -826,10 +954,12 @@ def _sentence_negation(claim,quote):
     for i,u in enumerate(units):
         if content<=set(u):
             prop_idx.add(i)
+            _gov=bool(set(u)&(SEMANTIC_NEG|denial_pred)) or (
+                bool(set(u)&STRONG_NEG) and bool(set(u)&affirm_pred))
             if unit_flips(u)%2==claim_strong:
-                matching=True; matching_flips=max(matching_flips,unit_flips(u)); matching_governed=matching_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+                matching=True; matching_flips=max(matching_flips,unit_flips(u)); matching_governed=matching_governed or _gov
             else:
-                opposite=True; opposite_governed=opposite_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+                opposite=True; opposite_governed=opposite_governed or _gov
     # partial pronoun repetition / colour contradiction
     claim_colours=content&colours
     subject=next((w for w in ct if w in content),None)
@@ -837,6 +967,12 @@ def _sentence_negation(claim,quote):
         if i in prop_idx: continue
         us=set(u)
         pronoun=bool(us&{"it","that","this"})
+        if pronoun and content and (content-{subject})<=us and len(content)>=2:
+            # "the sky is not green; it is blue": pronoun unit
+            # asserts the predicate; parity decides matching
+            if (flips(u)%2)!=claim_strong: opposite=True
+            else: matching=True
+            prop_idx.add(i); continue
         if pronoun and (content&us) and flips(u):
             # "it is not blue": predicate repeated under negation
             if (flips(u)%2)!=claim_strong: opposite=True
@@ -845,24 +981,46 @@ def _sentence_negation(claim,quote):
         if claim_colours and (pronoun or subject in us):
             other=(us&colours)-claim_colours
             if other and not flips(u):
-                opposite=True; prop_idx.add(i)
+                opposite=True; prop_idx.add(i); continue
+        # exclusive-property axis, not colour list: a unit
+        # carrying the antonym of a claim predicate ("box is
+        # full. it is empty") contradicts however the claim
+        # predicate itself appears in the matching unit;
+        # negated antonym ("it is not empty") asserts
+        if pronoun or subject in us:
+            _ants=set()
+            for _w in content: _ants|=_ANT.get(canon(_w),set())
+            if {canon(w) for w in us}&_ants:
+                if (flips(u)%2)==claim_strong:
+                    opposite=True
+                else:
+                    matching=True
+                prop_idx.add(i)
     if not (matching or opposite):
         # proposition may span comma clauses ("the sky, which is
         # not green, is blue"): fall back to sentence units
         sents=[_strip_idioms(token_list(x)) for x in
-               re.split(r"[.!?;:\n]+",quote.lower())]
-        for raw in re.split(r"[.!?;:\n]+",quote.lower()):
+               re.split(r"[.!?;:\n]+",_clean(quote))]
+        for raw in re.split(r"[.!?;:\n]+",_clean(quote)):
             # drop parenthetical/relative segments with no claim
             # content before counting flips
             segs=[_strip_idioms(token_list(x)) for x in
                   re.split(r",|\(|\)|\u2014",raw)]
-            kept=[x for x in segs if content&set(x)]
+            # keep negator-only segments ("sky is (not) blue"):
+            # dropping them by shape erased the negation
+            kept=[x for x in segs if content&set(x) or
+                  (set(x)&(STRONG_NEG|SEMANTIC_NEG) and not
+                   [w for w in x if w not in STOP
+                    and w not in STRONG_NEG
+                    and w not in SEMANTIC_NEG])]
             u=[w for x in kept for w in x] or _strip_idioms(token_list(raw))
             if u and content<=set(u):
+                _gov=bool(set(u)&(SEMANTIC_NEG|denial_pred)) or (
+                    bool(set(u)&STRONG_NEG) and bool(set(u)&affirm_pred))
                 if unit_flips(u)%2==claim_strong:
-                    matching=True; matching_flips=max(matching_flips,unit_flips(u)); matching_governed=matching_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+                    matching=True; matching_flips=max(matching_flips,unit_flips(u)); matching_governed=matching_governed or _gov
                 else:
-                    opposite=True; opposite_governed=opposite_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+                    opposite=True; opposite_governed=opposite_governed or _gov
         if not (matching or opposite): return 0
     if matching and opposite:
         return -1  # contradiction sweep: both polarities present
@@ -885,23 +1043,88 @@ def _sentence_negation(claim,quote):
         if t in (["not","so"],["not","true"],["false"],["wrong"],
                  ["untrue"],["falsehood"],["nonsense"]):
             denial_parities.add(1); continue
-        if not (ts&anaphor): continue
         if content&ts: continue
-        # predicate zone: after copula/modal if present
-        pred=t
+        # Shape gate, not noun gate (Qwen re-grade of c96d61df):
+        # any no-claim-content unit [subject NP] + copula/modal +
+        # [evaluative predicate] enters the sweep -- "the remark
+        # is false" flags exactly as "that is false" does, one
+        # subject noun no longer decides. Unknown predicate in
+        # the anaphoric zone fails closed (abstains, never
+        # corroborates); one parity rule for every denial-shaped
+        # predicate, known or shaped: predicate flips once,
+        # negators flip each -- "that is not fiction" asserts
+        # exactly as "that is not a lie" does. Positive
+        # evaluative tails (beautiful/remarkable/interesting)
+        # and concrete other-content negation (rain falling,
+        # not green) assert; the positive list is closed and
+        # labelled, an unknown positive tail can false-reject.
+        pred=t; _cop=None
         for j,w in enumerate(t):
             if w in {"is","are","was","were","be","been","seems","seem",
-                     "cannot","can't","does","do","did"}:
-                pred=t[j+1:]; break
+                     "cannot","can't","does","do","did","holds","hold",
+                     "stands","stand","fails","fail"}:
+                pred=t[j+1:]; _cop=j; break
+        if _cop is None and not (ts&anaphor): continue
         ps=set(pred)
-        has_denial=bool(ps&denial_pred) or bool(ps&SEMANTIC_NEG)
+        _positive={"beautiful","remarkable","interesting","surprising",
+          "wonderful","amazing","lovely","great","good","nice","fine",
+          "clear","obvious","important","useful","helpful","impressive",
+          "striking","notable","significant","pleasant","pretty",
+          "bright","calm","quiet","warm","cool","fresh","clean"}
+        _pred_core=[w for w in pred if w not in STOP
+                    and w not in STRONG_NEG and w not in discourse
+                    and w not in {"a","an","the","simply","absolutely",
+                                  "just","really","truly","very","so","case"}]
+        _known=bool(ps&denial_pred) or bool(ps&SEMANTIC_NEG)
+        _morph=any((w.startswith(("un","dis","non")) and len(w)>5
+                    and w not in _positive)
+                   or w in {"invalid","incorrect","impossible",
+                            "irregular","illegal","inaccurate",
+                            "incredible","implausible","insufficient",
+                            "incomplete","inconsistent","incoherent"}
+                   or w.endswith(("less","free"))
+                   for w in _pred_core)
+        _abstract=any(w.endswith(("ness","ity","hood","tion","sion",
+                                  "ment","ance","ence","ism"))
+                      for w in _pred_core)
+        _noun_pred=bool(pred and pred[0] in {"a","an"}) or (
+            len(_pred_core)==1 and not _pred_core[0].endswith(
+                ("ing","ed","ly","ful","able","ible","ic","al","ous",
+                 "ive","ant","ent","est","er")))
+        _zone=bool(ts&anaphor)
+        _neutral={"monday","tuesday","wednesday","thursday","friday",
+          "saturday","sunday","january","february","march","april",
+          "may","june","july","august","september","october",
+          "november","december","today","tomorrow","yesterday",
+          "morning","afternoon","evening","night","noon","midnight",
+          "raining","snowing","sunny","cloudy","windy","cold","hot",
+          "dark","light","dim","late","early","wet","dry","loud"}
+        _unknown=(_zone and _pred_core
+                  and not (ps&_positive) and not (ps&colours)
+                  and not (ps&_neutral)
+                  and not (ps&affirm_pred)
+                  and not all(w.endswith(("ing","ed")) for w in _pred_core))
+        has_denial=(_known or _morph or _abstract
+                    or (_noun_pred and not (ps&_positive)
+                        and not (ps&_neutral) and not (ps&colours)
+                        and not (ps&affirm_pred))
+                    or _unknown
+                    or "made up" in " ".join(pred)
+                    or "to doubt" in " ".join(pred)
+                    or pred[:2]==["in","doubt"])
+        # outside the anaphoric zone, only known/morphological/
+        # abstract denial enters -- concrete subjects with
+        # concrete predicates ("rain is falling") assert
+        if not _zone and not (_known or _morph or _abstract):
+            has_denial=False
         has_affirm=bool(ps&affirm_pred)
         negated=bool(set(t)&STRONG_NEG)
-        abstract=any(w.endswith(("ness","ity","hood","tion","sion",
-                                 "ment","ance","ence")) for w in ps)
-        if has_denial or (negated and (has_affirm or ps&{"so","case"}
-                                       or abstract)):
-            denial_parities.add(unit_flips(t)%2)
+        if has_denial or (negated and (has_affirm or ps&{"so","case"})):
+            _extra=0
+            if has_denial and not _known: _extra=1
+            if "made up" in " ".join(pred) or "doubt" in pred:
+                _extra=max(_extra,1)
+            denial_parities.add((unit_flips(t)+_extra)%2)
         elif has_affirm and not negated:
             affirmation=True
         elif negated and ps&weak_denial:
@@ -918,8 +1141,12 @@ def _sentence_negation(claim,quote):
         return 1 if d else -1
     if affirmation:
         return 0 if matching else -1
+    if matching and matching_flips>=2 and matching_flips%2==claim_strong:
+        return 1  # parity: even flips in the proposition unit assert
     if matching and matching_governed and matching_flips+claim_strong>=2:
         return 1  # governed double negation in the proposition unit
+    if matching and not opposite:
+        return 2  # asserted; other-content negation is out of scope
     # governed opposite proposition flags here; plain opposite
     # proposition is named strong/semantic by negation_assessment
     return -1 if opposite_governed else 0
@@ -930,7 +1157,23 @@ def negation_assessment(claim,quote):
     if span is None: return ("absent",1.0)  # base score already ~0
     sent=_sentence_negation(claim,quote)
     if sent<0: return ("semantic-negation",0.0)
-    if sent>0: return ("double-negation",1.0)
+    if sent==1: return ("double-negation",1.0)
+    # symbol negation shape: no lexical token to catch
+    if any(c in quote for c in "\U0001f6ab\u00ac\u2260\u2717\u2718") and \
+            not any(c in claim for c in "\U0001f6ab\u00ac\u2260\u2717\u2718"):
+        return ("semantic-negation",0.0)
+    _qt=token_list(quote)
+    _content={w for w in token_list(claim) if w not in STOP}
+    if any(w=="free" and i>0 and _qt[i-1] in _content
+           for i,w in enumerate(_qt)):
+        return ("semantic-negation",0.0)  # "blue-free" shape
+    _nq=" "+norm(quote)+" "
+    if any(ph in _nq for ph in (" anything but "," other than ",
+            " nowhere near "," far from "," opposite of ",
+            " free of "," devoid of "," absent from ")) and \
+            not any(ph in " "+norm(claim)+" " for ph in
+                    (" anything but "," other than "," opposite of ")):
+        return ("semantic-negation",0.0)
     lo,hi=span
     # strip idiom negators in quote (no doubt / not only / ...)
     qt2=_strip_idioms(qt)
@@ -944,7 +1187,11 @@ def negation_assessment(claim,quote):
     _segs=sorted(bounds)+[len(qt2)]
     _ignored=set()
     for _a,_b in zip(_segs,_segs[1:]):
-        if lo<_a and _b-1<hi and not (_content&set(qt2[_a:_b])):
+        # "(not green)" is out of scope; "(not)" alone is the
+        # negation itself and must not be ignored by its shape
+        _seg=[w for w in qt2[_a:_b] if w not in STOP
+              and w not in STRONG_NEG and w not in SEMANTIC_NEG]
+        if lo<_a and _b-1<hi and not (_content&set(qt2[_a:_b])) and _seg:
             _ignored.update(range(_a,_b))
     strong_at=[i for i in window if qt2[i] in STRONG_NEG and i not in _ignored]
     semantic_at=[i for i in window if qt2[i] in SEMANTIC_NEG and qt2[i] not in ct and i not in _ignored]
@@ -960,10 +1207,10 @@ def negation_assessment(claim,quote):
      "quote","quoted","_idiom_","doubt","only","question","wonder",
      "least","less","surprisingly","unexpectedly","one","anyone",
      "anybody","can","could"}
-    chain=[i for i in window if i<lo and i not in _ignored and (qt2[i] in STRONG_NEG or
+    chain=[i for i in range(max(0,lo-16),lo) if i not in _ignored and (qt2[i] in STRONG_NEG or
            (qt2[i] in SEMANTIC_NEG and qt2[i] not in ct)) and
            all(qt2[m] in _chain_words for m in range(i+1,lo))]
-    if chain:
+    if chain and sent!=2:
         inner=len([i for i in strong_at if lo<=i<=hi])
         total=len(chain)+inner+(1 if claim_strong else 0)
         if total%2==0: return ("double-negation",1.0)
@@ -971,15 +1218,28 @@ def negation_assessment(claim,quote):
             return ("semantic-negation",0.0)
         return ("strong",0.0)
     # double negation: strong+strong in same clause, no chain
-    if not claim_strong and len(strong_at)>=2:
+    if sent!=2 and not claim_strong and len(strong_at)>=2:
         return ("double-negation",1.0)
-    if not claim_strong and semantic_at and any(lo-6<=i<lo for i in semantic_at):
+    # semantic negator governing or inside the span ("fails to
+    # bite", "lacks blue") denies; before-span only was the hole
+    if sent!=2 and not claim_strong and semantic_at and \
+            any(lo-6<=i<=hi for i in semantic_at):
         return ("semantic-negation",0.0)
-    if claim_strong and not strong_at:
+    # trailing negator shape: "blue no longer / never again /
+    # not" denies; "blue, not green" (clause-bound) asserts
+    if sent!=2 and not claim_strong:
+        _tail=qt2[hi+1:hi+5]
+        if _tail and (_tail[0] in STRONG_NEG and (
+                len(_tail)==1 or _tail[1] in
+                {"longer","more","again","sense","way","means"})):
+            return ("strong",0.0)
+        if _tail[:3]==["in","no","sense"] or _tail[:2]==["no","longer"]:
+            return ("strong",0.0)
+    if sent!=2 and claim_strong and not strong_at:
         # claim negated, quote window asserts it plainly: flip,
         # but only when overlap is real (span from shared tokens)
         if relatedness(claim,quote)>=0.3: return ("strong",0.0)
-    if not claim_strong and strong_at:
+    if sent!=2 and not claim_strong and strong_at:
         if any(lo-2<=i<=hi for i in strong_at): return ("strong",0.0)
         return ("distant",0.35)
     if not (set(ct)&WEAK_NEG) and any(qt2[i] in WEAK_NEG for i in window if i>=lo-4):
@@ -997,7 +1257,7 @@ def _assertion_unit_bounds(quote):
     attribution -- "The sky is blue, according to John" -- is the
     same assertion unit; Qwen re-grade Dec 18, 2026)."""
     toks=[]; bounds={0}
-    for raw in re.findall(r"[a-z0-9']+|[.;:!?]",quote.lower()):
+    for raw in re.findall(r"[a-z0-9']+|[.;:!?]",_clean(quote)):
         if raw in ".;:!?":
             bounds.add(len(toks)); continue
         raw=raw.strip("'")
@@ -1014,9 +1274,9 @@ def assertion_guard(claim,quote):
     span=_span(ct,qt)
     if span is None: return ("absent",0.0)
     lo,hi=span
-    if "?" in quote:
+    if any(c in quote for c in "?\uff1f\u2753"):
         for sent in re.split(r"(?<=[.!])\s+",quote):
-            if "?" in sent and {canon(t) for t in token_list(sent)}&{canon(t) for t in ct}:
+            if any(c in sent for c in "?\uff1f\u2753") and {canon(t) for t in token_list(sent)}&{canon(t) for t in ct}:
                 return ("question",0.0)
     _ut,ub=_assertion_unit_bounds(quote)
     unit=[qt[i] for i in range(len(qt))
@@ -1033,7 +1293,13 @@ def assertion_guard(claim,quote):
         return ("attribution",0.20)
     if set(unit)&HYPOTHETICAL and not (set(ct)&HYPOTHETICAL):
         return ("hypothetical",0.20)
-    if "..." in quote or "\u2026" in quote or (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}):
+    if "in a world where" in norm(quote):
+        return ("hypothetical",0.20)
+    if norm(quote).startswith("word is "):
+        return ("attribution",0.20)
+    if "..." in quote or "\u2026" in quote or re.search(
+            r"(\u2014|--|\.\s*\.\s*\.|\.\.)\s*$",quote.strip()) or \
+            (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}):
         return ("truncated",0.20)
     return ("asserted",1.0)
 def content_floor(claim,quote):
