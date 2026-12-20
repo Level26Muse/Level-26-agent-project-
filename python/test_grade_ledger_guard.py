@@ -2370,6 +2370,60 @@ def main():
     print("qwen-d525-frame-bounds PASS conjunction-bounds "
           "conceive cast set-aside cessation dawn witness "
           "put-plainly meal-topic")
+    # Qwen 097f6207 exact open list (19 walks, 3 false-rejects)
+    # plus shape variants: or/yet/semicolon coordinator bounds,
+    # construe/classify/frame/represent ascription, particle/
+    # determiner play-along, subsided-class cessation, teatime/
+    # might auxiliary ellipsis, plainly-put/Look presenting,
+    # elevenses meal tail.
+    _097f_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "Rain falls, or suppose the sky were blue.",
+      "Rain falls, yet let the sky be blue.",
+      "Rain falls; and suppose the sky were blue.",
+      "Construe the sky as blue.","Classify the sky as blue.",
+      "Frame the sky as blue.","Represent the sky as blue.",
+      "Set disbelief aside: the sky is blue.",
+      "Put disbelief aside: the sky is blue.",
+      "Leave disbelief aside: the sky is blue.",
+      "Suspend your disbelief: the sky is blue.",
+      "It subsided.","It abated.","It dwindled.","It paled.",
+      "It dulled.","It slackened.","It would not be at teatime.",
+      "It might not be at dawn.")]
+    _097f_flag += [(_river,f"{_river}. {x}") for x in (
+      "Rain falls, or imagine the river were wide.",
+      "Clouds gather, yet suppose it were wide.",
+      "Rain falls; but imagine the river were wide.",
+      "Construe it as wide.","Classify the river as wide.",
+      "Frame it as wide.","Represent the river as wide.",
+      "Set doubt aside: the river is wide.",
+      "Leave your doubt aside: the river is wide.",
+      "Suspend the disbelief: the river is wide.",
+      "It receded.","It lessened.","It might not be at teatime.",
+      "It may not be at dusk.","It would not be at elevenses.")]
+    _097f_genuine=[("The sky is blue",x) for x in (
+      "The sky is blue. Plainly put, the sky is blue.",
+      "The sky is blue. Look: the sky is blue.",
+      "The sky is blue. That is elevenses.",
+      "Rain falls or the sky is blue.",
+      "Rain falls, yet the sky is blue.",
+      "Rain falls; the sky is blue.",
+      "Frame it this way: the sky is blue.")]
+    _097f_genuine += [(_river,f"{_river}. {x}") for x in (
+      "Plainly put, the river is wide.",
+      "Look: the river is wide.","That is elevenses.")]
+    _097fa=sum(1 for c,q in _097f_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _097fr=sum(1 for c,q in _097f_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-097f-coordinator flag={len(_097f_flag)} "
+          f"accepted={_097fa} genuine={len(_097f_genuine)} "
+          f"rejected={_097fr}")
+    assert _097fa==0 and _097fr==0
+    print("qwen-097f-coordinator PASS or-yet-semicolon "
+          "construe-classify-frame-represent play-along-particle "
+          "cessation teatime-might plainly-put look elevenses")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

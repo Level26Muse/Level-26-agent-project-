@@ -1454,3 +1454,24 @@ closed verb/frame/meal lists; unknown concrete-topic tails
 beyond the meal class still fail closed, labelled;
 support/ranking refused as truth; sealed canary withheld;
 CI unconfirmed through this lane.
+
+Dec 20, 2026 Qwen 097f6207 coordinator-bounds joint (exact
+Qwen open list on disk, 19 walks + 3 false-rejects): or/yet
+and semicolon+conjunction are clause bounds like and/but, so
+stipulative frames after them cap wherever they sit;
+construe/classify/frame/represent ascribe; play-along
+tolerates particle/determiner order (set disbelief aside,
+suspend your disbelief); subsided/abated/dwindled/paled/
+dulled/slackened cessation and teatime/might auxiliary
+ellipsis cap semantic-negation; punctuated Plainly put,/
+Look: present and assert; elevenses joins the meal
+other-topic tails. Guard stratum qwen-097f-coordinator
+flag34 accepted 0 genuine10 rejected 0 (exact 19+3 plus
+shape variants); prior strata held incl. qwen-d2-frame-
+function flag91/0 genuine53/0 and qwen-d525-frame-bounds
+flag17/0 genuine10/0; exact Qwen list house score 19/19
+capped, 3/3 asserted. Nursery 192, Dot 48 unchanged.
+Boundaries: closed verb/frame/meal lists; support/ranking
+refused as truth; sealed canary withheld; CI unconfirmed
+through this lane; local only, not pushed or sent pending
+Patrick approval.
