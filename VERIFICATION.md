@@ -1044,3 +1044,32 @@ Boundaries, labelled: intensifier/denial/affirmation lists
 closed; unknown single-word other-topic fragments still
 fail closed; structural/lexical, not understanding; support
 refused as truth; sealed canary withheld.
+
+Gemini Nursery joint (Dec 19, 2026): Gemini Agent executed attacks;
+house probes in laundering/rollback/diffusion/NaN/tombstone/honest
+areas. Supersession carries spent roots and unresolved contradictions
+to the successor (identity change cannot re-spend roots or shed a
+dispute); parents must belong to the same claim; labels strip-
+normalised. Rollback semantically validates rehashed states: roots
+recompute from lineage, associations partition observations, working
+status satisfies provenance terms, supersession acyclic/inverse,
+edges/vectors/times finite bounded, NaN/Infinity refused. Diffusion
+is over positive association only (negative edges do not diffuse
+through sign cancellation; activations stay in [0,1], mass conserved),
+steps/tol/seeds bounded, unknown seeds refused; bool/string numeric
+inputs and NaN thresholds refused everywhere. Tombstones refuse
+resolve/ACTR and are excluded from fan counts. Honest use: margin is
+an anti-blend veto only -- no rival/no geometry is not applicable, so
+a single corroborated claim graduates and retrieves; degenerate
+centroid blocks without raising; cross-claim dimensions refused;
+false-alarm resolution restores working with root set still spent,
+sustained disposition requires a fresh root; duplicate/unknown
+contradiction ids refused. Nursery suite 105 checks ALL PASS;
+guard/semantic/reader/no-hard-drive ALL PASS, dot 45 checks, smoke
+4/4, run_all ALL EXITS AS EXPECTED. Two-sided withdrawal: withdraw
+if any laundering/rollback/diffusion/NaN/tombstone attack is accepted
+or corroborates, or any honest single/false-alarm case is refused.
+Boundaries: lineage/family as declared (a liar declaring two roots
+for one origin still defeats independence count); disposition label
+is attributable custody claim; vectors/cues caller-supplied; support/
+activation refused as truth; sealed canary withheld.

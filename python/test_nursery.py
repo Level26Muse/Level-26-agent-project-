@@ -120,8 +120,8 @@ check("disputed still rankable",
       any(r["claim_key"] == "alpha"
           for r in n8.rank(["alpha-cue"], now=10.0)))
 check("disputed cannot promote", not n8.promote("alpha")["eligible"])
-n8.resolve("alpha", "c1")
-check("resolved returns to quarantine", n8.status("alpha") == "quarantine")
+n8.resolve("alpha", "c1", source_id="keeper", disposition="sustained")
+check("sustained returns to quarantine", n8.status("alpha") == "quarantine")
 check("consuming gate: spent roots cannot re-graduate",
       not n8.promote("alpha")["eligible"])
 n8.observe("a3", "alpha", "alpha", "root-fresh", observed_at=2.0,
@@ -300,5 +300,180 @@ check("edge decay halves weight",
       abs(list(shrunk.values())[0] - 0.05) < 1e-12)
 check("decay changes no status", nd.status("alpha") == status_before)
 check("full decay prunes edges", nd.decay_edges(1.0, source_id="k") == {})
+
+# 13. Gemini Nursery joint: laundering / rollback / diffusion / NaN /
+# tombstone / honest use.
+# Honest: single corroborated claim, no rival, graduates + retrieves.
+nh = Nursery()
+nh.observe("h1", "only", "only", "r1", vector=(1.0, 0.0))
+nh.observe("h2", "only", "only", "r2", vector=(1.0, 0.0))
+check("honest single claim graduates", nh.promote("only")["eligible"]
+      and nh.status("only") == "working")
+check("honest single retrieve not blend",
+      not nh.retrieve((1.0, 0.0))["abstain"])
+check("working check already_working",
+      nh.promotion_check("only")["already_working"])
+# False alarm restores working, root set still spent; sustained traps.
+nh.contradict("only", "f1", "false alarm")
+check("false alarm restores working",
+      nh.resolve("only", "f1", source_id="k") == "working")
+nh.contradict("only", "f2", "real")
+nh.resolve("only", "f2", source_id="k", disposition="sustained")
+check("sustained needs fresh root",
+      nh.status("only") == "quarantine"
+      and not nh.promote("only")["eligible"])
+nh.observe("h3", "only", "only", "r3", vector=(1.0, 0.0))
+check("fresh root re-graduates", nh.promote("only")["eligible"])
+for name, fn in [
+        ("unknown resolve refused",
+         lambda: nh.resolve("only", "nope", source_id="k")),
+        ("duplicate contradiction refused",
+         lambda: (nh.contradict("only", "d", "x"),
+                  nh.contradict("only", "d", "y")))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+# Laundering: parents from another claim / tombstone, label whitespace.
+nl = seeded()
+for name, fn in [
+        ("cross-claim parent laundering refused",
+         lambda: nl.observe("x1", "alpha", "alpha", "copier",
+                            parents=("b1",), vector=(1.0, 0.0))),
+        ("string parents refused",
+         lambda: nl.observe("x2", "alpha", "alpha", "c", parents="a1")),
+        ("string cues refused",
+         lambda: nl.observe("x3", "alpha", "alpha", "c", cues="shared"))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+nl.observe("w1", "alpha", "alpha", " root-a ", vector=(1.0, 0.0))
+check("whitespace source is same root",
+      nl.roots_for("alpha") == frozenset({"root-a"}))
+# Degenerate centroid + cross-claim dimension mismatch.
+ndg = Nursery()
+ndg.observe("d1", "deg", "deg", "r1", vector=(1.0, 0.0))
+ndg.observe("d2", "deg", "deg", "r2", vector=(-1.0, 0.0))
+check("degenerate centroid blocks, no raise",
+      not ndg.promote("deg")["eligible"]
+      and ndg.hopfield_margin("deg")["margin_status"]
+      == "degenerate_centroid")
+ndm = seeded()
+ndm.observe("m1", "gamma", "g", "r3", vector=(1.0, 0.0, 0.0))
+try:
+    ndm.promotion_check("alpha"); check("dimension mismatch refused", False)
+except ValueError:
+    check("dimension mismatch refused", True)
+# Diffusion: negative edge does not diffuse positive; bounds/seeds.
+nn = Nursery()
+nn.observe("n1", "alpha", "a", "r1")
+nn.observe("n2", "beta", "b", "r2")
+for _ in range(50):
+    nn.consolidate("alpha", "beta", source_id="k", strength=-1.0)
+diff_neg = nn.diffusion(["alpha"])
+check("negative edge does not diffuse",
+      diff_neg["beta"] == 0.0 and abs(sum(diff_neg.values()) - 1) < 1e-9)
+for name, fn in [
+        ("diffusion steps bound", lambda: nn.diffusion(["alpha"], steps=0)),
+        ("diffusion tol NaN refused",
+         lambda: nn.diffusion(["alpha"], tol=float("nan"))),
+        ("diffusion unknown seed refused",
+         lambda: nn.diffusion(["alpha", "ghost"])),
+        ("retrieve threshold bound",
+         lambda: seeded().retrieve((1.0, 0.0), margin_threshold=-1)),
+        ("bool min_roots refused", lambda: Nursery(min_roots=True)),
+        ("bool beta refused", lambda: Nursery(beta=True)),
+        ("bool vector refused",
+         lambda: Nursery().observe("z", "z", "z", "r", vector=(True, 0))),
+        ("NaN strength refused",
+         lambda: nn.consolidate("alpha", "beta", source_id="k",
+                                strength=float("nan")))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+# Rollback: rehashed cycle / NaN edge / fabricated roots / working.
+import hashlib as _h2, json as _j2
+def rehashed(state):
+    return {"sha256": _h2.sha256(_j2.dumps(
+        state, sort_keys=True, allow_nan=False).encode()).hexdigest(),
+        "state": state}
+nr = seeded()
+snap_r = nr.snapshot()
+def mutated(fn):
+    st = copy.deepcopy(snap_r["state"]); fn(st); return rehashed(st)
+rollback_breaks = [
+    ("rollback supersession cycle refused", lambda st: (
+        st["associations"]["alpha"].update(
+            status="superseded", superseded_by="beta"),
+        st["associations"]["beta"].update(
+            status="superseded", superseded_by="alpha"),
+        st["associations"]["alpha"].update(supersedes=["beta"]),
+        st["associations"]["beta"].update(supersedes=["alpha"]))),
+    ("rollback fabricated roots refused", lambda st:
+        st["observations"]["a1"].update(roots=["root-a", "ghost"])),
+    ("rollback fabricated working refused", lambda st:
+        st["associations"]["alpha"].update(status="working")),
+    ("rollback unknown edge refused", lambda st:
+        st["edges"].append(["alpha", "ghost", 0.5])),
+    ("rollback parent cycle refused", lambda st: (
+        st["observations"]["a1"].update(parents=["a1"]))),
+]
+for name, fn in rollback_breaks:
+    try:
+        nr.rollback(mutated(fn)); check(name, False)
+    except ValueError:
+        check(name, True)
+nan_state = copy.deepcopy(snap_r["state"])
+nan_state["edges"] = [["alpha", "beta", float("nan")]]
+try:
+    nr.rollback({"sha256": "0" * 64, "state": nan_state})
+    check("rollback NaN edge refused", False)
+except ValueError:
+    check("rollback NaN edge refused", True)
+check("rollback honest snapshot still exact",
+      nr.rollback(snap_r) == snap_r["sha256"])
+# Tombstone: resolve/actr refused, head still works.
+nt = seeded()
+nt.contradict("alpha", "c1", "doubt")
+nt.supersede("alpha", "beta", source_id="keeper")
+for name, fn in [
+        ("resolve tombstone refused",
+         lambda: nt.resolve("alpha", "c1", source_id="k")),
+        ("actr tombstone refused",
+         lambda: nt.actr_activation("alpha", [], now=1.0))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+
+# Supersession laundering: spent roots + contradictions travel.
+nsup = Nursery()
+nsup.observe("s1", "old", "x", "src-a", vector=(1.0, 0.0))
+nsup.observe("s2", "old", "x", "src-b", vector=(1.0, 0.0))
+nsup.promote("old")
+nsup.contradict("old", "c1", "doubt")
+nsup.observe("t1", "new", "x", "src-a", vector=(1.0, 0.0))
+nsup.observe("t2", "new", "x", "src-b", vector=(1.0, 0.0))
+nsup.supersede("old", "new", source_id="keeper")
+check("supersession carries dispute", nsup.status("new") == "disputed")
+nsup.resolve("new", "c1", source_id="k", disposition="sustained")
+check("supersession cannot re-spend roots",
+      not nsup.promote("new")["eligible"])
+nsup.observe("t3", "new", "x", "src-c", vector=(1.0, 0.0))
+check("successor fresh root graduates",
+      nsup.promote("new")["eligible"] and nsup.status("new") == "working")
+check("carried-consumed snapshot rollbacks exact",
+      nsup.rollback(nsup.snapshot()) == nsup.snapshot()["sha256"])
+# Tombstone ghost does not vote in ACT-R fan.
+ng = Nursery()
+ng.observe("g1", "live", "x", "r1", cues=("shared",))
+ng.observe("g2", "dead", "x", "r2", cues=("shared",))
+ng.observe("g3", "head", "x", "r3")
+before_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
+ng.supersede("dead", "head", source_id="keeper")
+after_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
+check("tombstone excluded from fan", after_fan > before_fan)
 
 print(f"nursery suite ALL PASS ({PASS} checks)")
