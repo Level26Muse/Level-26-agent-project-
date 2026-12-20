@@ -49,10 +49,14 @@ decay only by explicit provenance-bearing event, and decay never
 promotes or demotes by itself.
 
 Boundaries, labelled: vectors and cues are supplied by the caller --
-this module does not embed, parse, or understand content. Lineage is
-as declared; a liar who declares two roots for one origin defeats the
-independence count, so roots are custody claims, not proof of
-independence. Hopfield margin measures separation in the supplied
+this module does not embed, parse, or understand content, so content
+that contradicts its claim key is a caller custody claim it cannot
+judge (empty content is refused structurally). Labels are canonical
+(NFKC, format characters removed, case folded), so relabelling a
+source by case or zero-width characters is not a new witness.
+Lineage is as declared; a liar who declares two roots for one origin
+defeats the independence count, so roots are custody claims, not
+proof of independence. Hopfield margin measures separation in the supplied
 geometry, not truth. ACT-R parameters are modelling choices, not
 constants of nature. Support/activation scores are refused as truth
 measures throughout.
@@ -62,16 +66,20 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import unicodedata
 from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded")
-SNAPSHOT_VERSION = 2
+SNAPSHOT_VERSION = 3
 
 
 def _bounded(value, lo, hi, name, *, lo_open=False, hi_open=False):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a number")
-    value = float(value)
+    try:
+        value = float(value)
+    except OverflowError:
+        raise ValueError(f"{name} out of bounds") from None
     if not math.isfinite(value):
         raise ValueError(f"{name} must be finite")
     if value < lo or (lo_open and value == lo):
@@ -82,23 +90,36 @@ def _bounded(value, lo, hi, name, *, lo_open=False, hi_open=False):
 
 
 def _label(value, name):
-    if not isinstance(value, str) or not value.strip() or len(value) > 128:
+    # Canonical identity: NFKC, format characters (zero-width etc.)
+    # removed, whitespace collapsed, case folded. "Root-A", "root-a"
+    # and "root-a<ZWSP>" are one source, not three witnesses.
+    if not isinstance(value, str) or len(value) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
-    return value.strip()
+    cleaned = "".join(
+        ch for ch in unicodedata.normalize("NFKC", value)
+        if unicodedata.category(ch) != "Cf")
+    cleaned = " ".join(cleaned.split()).casefold()
+    if not cleaned or len(cleaned) > 128:
+        raise ValueError(f"{name} must be a non-empty label <= 128 chars")
+    return cleaned
 
 
 def _labels(values, name):
-    if isinstance(values, (str, bytes)) or values is None:
+    if isinstance(values, (str, bytes, dict, set, frozenset)) \
+            or values is None:
         raise ValueError(f"{name} must be an iterable of labels")
     try:
         items = tuple(values)
     except TypeError:
         raise ValueError(f"{name} must be an iterable of labels") from None
+    if len(items) > 128:
+        raise ValueError(f"{name} must have <= 128 entries")
     return tuple(_label(v, name) for v in items)
 
 
 def _finite_vector(vector, name="vector"):
-    if isinstance(vector, (str, bytes)) or vector is None:
+    if isinstance(vector, (str, bytes, dict, set, frozenset)) \
+            or vector is None:
         raise ValueError(f"{name} must be an iterable of numbers")
     try:
         raw = tuple(vector)
@@ -107,15 +128,22 @@ def _finite_vector(vector, name="vector"):
     if any(isinstance(v, bool) or not isinstance(v, (int, float))
            for v in raw):
         raise ValueError(f"{name} must be numbers")
-    values = tuple(float(v) for v in raw)
+    try:
+        values = tuple(float(v) for v in raw)
+    except OverflowError:
+        raise ValueError(f"{name} must be finite") from None
     if not values or len(values) > 1024:
         raise ValueError(f"{name} must be non-empty and <= 1024 dims")
     if not all(math.isfinite(v) for v in values):
         raise ValueError(f"{name} must be finite")
-    norm = math.sqrt(sum(v * v for v in values))
-    if norm == 0.0:
+    # Scale before squaring: 1e308 must not overflow to a stored zero
+    # vector, and 1e-320 must not underflow to a false refusal.
+    scale = max(abs(v) for v in values)
+    if scale == 0.0:
         raise ValueError(f"{name} must be non-zero")
-    return tuple((v / norm) + 0.0 for v in values)  # -0.0 -> 0.0 canonical
+    scaled = tuple(v / scale for v in values)
+    norm = math.sqrt(sum(v * v for v in scaled))
+    return tuple((v / norm) + 0.0 for v in scaled)  # -0.0 -> 0.0
 
 
 @dataclass
@@ -182,16 +210,18 @@ class Nursery:
         obs_id = _label(obs_id, "obs_id")
         claim_key = _label(claim_key, "claim_key")
         source_id = _label(source_id, "source_id")
-        if not isinstance(content, str) or len(content) > 10000:
-            raise ValueError("content must be a string <= 10000 chars")
+        if not isinstance(content, str) or not content.strip() \
+                or len(content) > 10000:
+            raise ValueError(
+                "content must be a non-empty string <= 10000 chars")
         observed_at = _bounded(observed_at, 0.0, 1e12, "observed_at")
         if obs_id in self.observations:
             raise ValueError(f"duplicate observation {obs_id!r}")
         existing = self.associations.get(claim_key)
         if existing is not None and existing.status == "superseded":
             raise ValueError(
-                f"{claim_key!r} is superseded by "
-                f"{existing.superseded_by!r}: observe the canonical head")
+                f"{claim_key!r} is superseded: observe the canonical "
+                f"head {self.canonical_head(claim_key)!r}")
         parents = _labels(parents, "parent")
         if len(set(parents)) != len(parents):
             raise ValueError("duplicate parents")
@@ -204,14 +234,26 @@ class Nursery:
                 raise ValueError(
                     "parent observation belongs to another claim: "
                     "lineage cannot be laundered across claims")
+            if observed_at < self.observations[parent].observed_at:
+                raise ValueError(
+                    "child observation predates its parent")
             roots |= self.observations[parent].roots
         if not parents:
             roots = {source_id}
+        # Only the exact empty tuple means "no vector"; falsy junk
+        # (0, False, "", None, []) is refused, not silently dropped.
+        parsed_vector = () if vector == () else _finite_vector(vector)
+        if parsed_vector:
+            dims = {len(o.vector) for o in self.observations.values()
+                    if o.vector}
+            if dims and len(parsed_vector) not in dims:
+                raise ValueError(
+                    "vector dimensions must agree across claims")
         obs = Observation(
             obs_id=obs_id, claim_key=claim_key, content=content,
             source_id=source_id, parents=parents,
             observed_at=float(observed_at),
-            vector=_finite_vector(vector) if vector else (),
+            vector=parsed_vector,
             cues=tuple(sorted(set(_labels(cues, "cue")))),
             roots=frozenset(roots))
         self.observations[obs_id] = obs
@@ -277,12 +319,20 @@ class Nursery:
         # unresolved contradictions travel to the successor, so
         # re-observing the same sources under a new name cannot
         # re-spend them or shed a dispute onto the tombstone.
+        carried_items, taken = [], set(new.contradictions)
+        for cid, why in old.contradictions.items():
+            carried = cid
+            while carried in taken:
+                # Never overwrite the successor's own contradiction,
+                # even one already wearing the carried prefix.
+                carried = f"{old_key}:{carried}"
+                if len(carried) > 128:
+                    raise ValueError("carried contradiction id too long")
+            taken.add(carried)
+            carried_items.append((carried, why))
         new.consumed_roots = frozenset(
             set(new.consumed_roots) | set(old.consumed_roots))
-        for cid, why in old.contradictions.items():
-            carried = cid if cid not in new.contradictions \
-                else f"{old_key}:{cid}"
-            new.contradictions[carried] = why
+        new.contradictions.update(carried_items)
         if new.contradictions and new.status != "disputed":
             new.disputed_from = new.status
             if new.status == "working":
@@ -292,7 +342,20 @@ class Nursery:
         old.status = "superseded"
         old.superseded_by = new_key
         new.supersedes.append(old_key)
-        self.events.append(("supersede", old_key, new_key, source_id))
+        # Edges migrate to the head (merged, capped); a tombstone
+        # holds no live ranking glue. The old-new edge is dropped.
+        migrated = {}
+        for (a, b), weight in self.edges.items():
+            a = new_key if a == old_key else a
+            b = new_key if b == old_key else b
+            if a == b:
+                continue
+            key = tuple(sorted((a, b)))
+            migrated[key] = max(-self.edge_cap, min(
+                self.edge_cap, migrated.get(key, 0.0) + weight))
+        self.edges = migrated
+        self.events.append(
+            ("supersede", old_key, new_key, source_id, reason))
         return new_key
 
     # -- Hopfield margin -------------------------------------------------
@@ -330,6 +393,9 @@ class Nursery:
         claim_key = _label(claim_key, "claim_key")
         if claim_key not in self.associations:
             raise KeyError(claim_key)
+        if self.associations[claim_key].status == "superseded":
+            return {"margin": None, "self_mass": None, "rival": None,
+                    "margin_status": "superseded"}
         centroids, degenerate = self._centroids()
         if claim_key in degenerate:
             return {"margin": None, "self_mass": None, "rival": None,
@@ -364,13 +430,15 @@ class Nursery:
         threshold = (self.margin_threshold if margin_threshold is None
                      else _bounded(margin_threshold, 0.0, 2.0,
                                    "margin_threshold"))
-        self.retrievals += 1
         centroids, degenerate = self._centroids()
         ranked = []
         for key, centroid in centroids.items():
             if len(centroid) != len(cue):
                 raise ValueError("cue dimension must match stored vectors")
             ranked.append((key, sum(a * b for a, b in zip(cue, centroid))))
+        # Counter moves only on a completed retrieval, never on a
+        # refused one.
+        self.retrievals += 1
         if not ranked:
             reason = ("degenerate centroid: measured confusion"
                       if degenerate else "no vectored claims")
@@ -382,6 +450,13 @@ class Nursery:
         out = [{"claim_key": key, "score": score, "mass": mass / total,
                 "status": self.status(key)}
                for (key, score), mass in zip(ranked, masses)]
+        if degenerate:
+            # A self-cancelling claim is measured confusion; it is
+            # named and abstained on, never silently dropped.
+            return {"abstain": True,
+                    "reason": "degenerate centroid present: "
+                              + ", ".join(sorted(degenerate)),
+                    "margin": None, "ranked": out}
         if len(ranked) == 1:
             return {"abstain": False, "reason": "single ranked claim",
                     "margin": None, "ranked": out}
@@ -401,8 +476,13 @@ class Nursery:
         if assoc.status == "superseded":
             raise ValueError("superseded tombstone does not rank: "
                              f"head is {self.canonical_head(claim_key)!r}")
+        # Future observations do not exist yet at `now`; they neither
+        # max out the base level nor count as present evidence.
         ages = [max(now - self.observations[i].observed_at, 1e-9)
-                for i in assoc.observation_ids]
+                for i in assoc.observation_ids
+                if self.observations[i].observed_at <= now]
+        if not ages:
+            raise ValueError("no observations at or before now")
         base = math.log(sum(age ** -self.decay for age in ages))
         cues = list(dict.fromkeys(_labels(cue_elements, "cue")))
         assoc_term = 0.0
@@ -422,6 +502,9 @@ class Nursery:
         z = (activation - self.tau) / self.noise
         probability = (1.0 / (1.0 + math.exp(-z)) if z >= 0
                        else math.exp(z) / (1.0 + math.exp(z)))
+        # Open interval (0, 1) even at float saturation.
+        probability = min(max(probability, math.nextafter(0.0, 1.0)),
+                          math.nextafter(1.0, 0.0))
         return {"base_level": base, "association": assoc_term,
                 "activation": activation, "probability": probability}
 
@@ -443,14 +526,11 @@ class Nursery:
                 raise ValueError("unknown seed claim")
             return {}
         index = {node: i for i, node in enumerate(nodes)}
-        adjacency = {node: {} for node in nodes}
-        for (a, b), weight in self.edges.items():
-            # Diffusion is over positive association only: a negative
-            # (anti-correlation) edge must not diffuse as a positive
-            # link through sign cancellation in the normaliser.
-            if a in index and b in index and weight > 0:
-                adjacency[a][b] = adjacency[a].get(b, 0.0) + weight
-                adjacency[b][a] = adjacency[b].get(a, 0.0) + weight
+        # Pair weights: a shared cue is one link however many cues
+        # are shared (cue count cannot dwarf the edge cap); a
+        # positive edge adds; a negative edge vetoes the cue link
+        # it contradicts, down to zero, never below.
+        pair = {}
         cue_claims = {}
         for key in nodes:
             assoc = self.associations[key]
@@ -460,8 +540,21 @@ class Nursery:
         for claims in cue_claims.values():
             for a in claims:
                 for b in claims:
-                    if a != b:
-                        adjacency[a][b] = adjacency[a].get(b, 0.0) + 1.0
+                    if a < b:
+                        pair[(a, b)] = 1.0
+        for (a, b), weight in self.edges.items():
+            if a in index and b in index:
+                key = tuple(sorted((a, b)))
+                # A negative explicit edge vetoes the shared-cue
+                # link outright: column normalisation would cancel
+                # any merely-smaller positive remainder.
+                pair[key] = 0.0 if weight < 0 \
+                    else pair.get(key, 0.0) + weight
+        adjacency = {node: {} for node in nodes}
+        for (a, b), weight in pair.items():
+            if weight > 0:
+                adjacency[a][b] = weight
+                adjacency[b][a] = weight
         seed = [0.0] * len(nodes)
         seeds = list(dict.fromkeys(seed_claims))
         if not seeds or any(s not in index for s in seeds):
@@ -488,10 +581,15 @@ class Nursery:
 
     def rank(self, cue_elements, *, now, seed_claims=()):
         """Combined ranking with the decomposition kept visible."""
-        diffusion = self.diffusion(seed_claims) if seed_claims else {}
+        # Materialise once: a generator must serve every claim, not
+        # exhaust on the first; `now` validates even when empty.
+        cues = _labels(cue_elements, "cue")
+        seeds = _labels(seed_claims, "seed_claim")
+        now = _bounded(now, 0.0, 1e12, "now")
+        diffusion = self.diffusion(seeds) if seeds else {}
         rows = []
         for key in self._active():
-            actr = self.actr_activation(key, cue_elements, now=now)
+            actr = self.actr_activation(key, cues, now=now)
             rows.append({
                 "claim_key": key, "status": self.status(key),
                 "actr": actr["activation"],
@@ -562,7 +660,10 @@ class Nursery:
         if check["eligible"] and assoc.status != "working":
             assoc.status = "working"
             assoc.promotions += 1
-            assoc.consumed_roots = frozenset(check["roots"])
+            # Union, never overwrite: roots carried from a
+            # supersession ancestor stay spent across the chain.
+            assoc.consumed_roots = frozenset(
+                set(assoc.consumed_roots) | set(check["roots"]))
             assoc.disputed_from = ""
             self.events.append(("promote", claim_key))
         return check
@@ -643,10 +744,13 @@ class Nursery:
                 raise ValueError("no edges to a superseded tombstone")
         key = tuple(sorted((claim_a, claim_b)))
         old = self.edges.get(key, 0.0)
-        updated = old + self.oja_eta * strength * (1.0 - old)
+        # Symmetric Oja-style approach to +/-1: negative strength
+        # mirrors positive, it does not accelerate past it.
+        updated = old + self.oja_eta * strength * (1.0 - strength * old)
         self.edges[key] = max(-self.edge_cap,
                               min(self.edge_cap, updated))
-        self.events.append(("consolidate", claim_a, claim_b, source_id))
+        self.events.append(("consolidate", claim_a, claim_b, source_id,
+                            repr(strength)))
         return self.edges[key]
 
     def decay_edges(self, rate, *, source_id):
@@ -702,6 +806,7 @@ class Nursery:
                 for key, a in sorted(self.associations.items())},
             "edges": [[a, b, w] for (a, b), w in sorted(self.edges.items())],
             "events": [list(e) for e in self.events],
+            "retrievals": self.retrievals,
         }
 
     def canonical_hash(self):
@@ -714,6 +819,7 @@ class Nursery:
         """
         state = self._canonical_state()
         state.pop("events")
+        state.pop("retrievals")
         blob = json.dumps(state, sort_keys=True, allow_nan=False).encode()
         return hashlib.sha256(blob).hexdigest()
 
@@ -749,14 +855,21 @@ class Nursery:
         if hashlib.sha256(blob).hexdigest() != snapshot["sha256"]:
             raise ValueError("snapshot hash mismatch: refusing rollback")
         if set(state) != {"version", "config", "observations",
-                          "associations", "edges", "events"}:
+                          "associations", "edges", "events",
+                          "retrievals"}:
             bad("state keys")
-        if state["version"] != SNAPSHOT_VERSION or \
-                isinstance(state["version"], bool):
+        if type(state["version"]) is not int or \
+                state["version"] != SNAPSHOT_VERSION:
             raise ValueError("snapshot version mismatch: refusing")
-        if state["config"] != self._config():
+        if not isinstance(state["config"], dict) or \
+                state["config"] != self._config() or any(
+                type(state["config"][k]) is not type(v)
+                for k, v in self._config().items()):
             raise ValueError("snapshot config mismatch: refusing rollback "
                              "into different gate parameters")
+        if type(state["retrievals"]) is not int \
+                or state["retrievals"] < 0:
+            bad("retrievals")
         obs, assocs = state["observations"], state["associations"]
         if not isinstance(obs, dict) or not isinstance(assocs, dict):
             bad("observations/associations must be objects")
@@ -774,8 +887,12 @@ class Nursery:
                 bad(f"observation {oid!r} claim unknown")
             if _label(o["source_id"], "source_id") != o["source_id"]:
                 bad("source_id not canonical")
-            if not isinstance(o["content"], str) or len(o["content"]) > 10000:
+            if not isinstance(o["content"], str) \
+                    or not o["content"].strip() \
+                    or len(o["content"]) > 10000:
                 bad("content")
+            if type(o["observed_at"]) is not float:
+                bad("observed_at must be canonical float")
             _bounded(o["observed_at"], 0.0, 1e12, "observed_at")
             if not isinstance(o["parents"], list) or \
                     len(set(o["parents"])) != len(o["parents"]) or \
@@ -786,37 +903,54 @@ class Nursery:
                     bad("parent unknown")
                 if obs[parent]["claim_key"] != o["claim_key"]:
                     bad("parent belongs to another claim")
-            if not isinstance(o["vector"], list):
-                bad("vector must be list")
+                if type(obs[parent]["observed_at"]) is float and \
+                        o["observed_at"] < obs[parent]["observed_at"]:
+                    bad("child observation predates its parent")
+            if not isinstance(o["vector"], list) or any(
+                    type(v) is not float for v in o["vector"]):
+                bad("vector must be list of canonical floats")
             if o["vector"]:
                 vec = _finite_vector(o["vector"])
-                if any(abs(a - b) > 1e-9 for a, b in zip(vec, o["vector"])):
+                if any(abs(a - b) > 1e-12 for a, b in zip(vec, o["vector"])):
                     bad("vector not normalised")
-            if not isinstance(o["cues"], list) or \
+            if not isinstance(o["cues"], list) or len(o["cues"]) > 128 or \
                     o["cues"] != sorted(set(o["cues"])) or \
                     any(_label(c, "cue") != c for c in o["cues"]):
                 bad("cues must be sorted unique labels")
             if not isinstance(o["roots"], list) or \
-                    o["roots"] != sorted(set(o["roots"])) or not o["roots"]:
-                bad("roots must be sorted non-empty list")
-        # Parent acyclicity + root recomputation (memoised DFS).
-        memo, visiting = {}, set()
-        def roots_of(oid):
-            if oid in memo:
-                return memo[oid]
-            if oid in visiting:
-                bad("parent cycle")
-            visiting.add(oid)
-            o = obs[oid]
-            roots = (set().union(*(roots_of(p) for p in o["parents"]))
-                     if o["parents"] else {o["source_id"]})
-            visiting.discard(oid)
-            if roots != set(o["roots"]):
-                bad(f"roots of {oid!r} do not recompute from lineage")
-            memo[oid] = roots
-            return roots
-        for oid in obs:
-            roots_of(oid)
+                    o["roots"] != sorted(set(o["roots"])) or not o["roots"] or \
+                    any(_label(r, "root") != r for r in o["roots"]):
+                bad("roots must be sorted non-empty canonical list")
+        dims = {len(o["vector"]) for o in obs.values() if o["vector"]}
+        if len(dims) > 1:
+            bad("vector dimensions must agree across claims")
+        # Parent acyclicity + root recomputation, iterative so an
+        # honest deep chain rolls back instead of recursing out.
+        memo = {}
+        for start in obs:
+            if start in memo:
+                continue
+            stack, visiting = [(start, False)], set()
+            while stack:
+                oid, expanded = stack.pop()
+                if oid in memo:
+                    continue
+                if not expanded:
+                    if oid in visiting:
+                        bad("parent cycle")
+                    visiting.add(oid)
+                    stack.append((oid, True))
+                    for parent in obs[oid]["parents"]:
+                        if parent not in memo:
+                            stack.append((parent, False))
+                    continue
+                visiting.discard(oid)
+                o = obs[oid]
+                roots = (set().union(*(memo[p] for p in o["parents"]))
+                         if o["parents"] else {o["source_id"]})
+                if roots != set(o["roots"]):
+                    bad(f"roots of {oid!r} do not recompute from lineage")
+                memo[oid] = roots
         # Associations: partition, status terms, supersession inverse.
         seen_obs = []
         for key, a in assocs.items():
@@ -829,8 +963,8 @@ class Nursery:
                 bad(f"unknown status {a['status']!r}")
             ids = a["observation_ids"]
             if not isinstance(ids, list) or not ids or \
-                    len(set(ids)) != len(ids):
-                bad("observation_ids must be non-empty unique list")
+                    ids != sorted(set(ids)):
+                bad("observation_ids must be sorted non-empty unique list")
             if any(i not in obs or obs[i]["claim_key"] != key for i in ids):
                 bad("association does not partition its observations")
             seen_obs += ids
@@ -877,6 +1011,16 @@ class Nursery:
                     len(roots) < self.min_roots or a["promotions"] < 1
                     or len(consumed) < self.min_roots):
                 bad("working status does not satisfy provenance terms")
+            # Restoration path is provenance-checked too: a fabricated
+            # disputed_from="working" must not resolve into working
+            # on one root. Promotions and consumed roots stay coupled
+            # in every status, so quarantine cannot re-spend.
+            if a["disputed_from"] == "working" and (
+                    len(roots) < self.min_roots or a["promotions"] < 1
+                    or len(consumed) < self.min_roots):
+                bad("disputed_from working lacks provenance terms")
+            if a["promotions"] > 0 and len(consumed) < self.min_roots:
+                bad("promotions without consumed roots")
             sup_by, sup = a["superseded_by"], a["supersedes"]
             if not isinstance(sup, list) or sup != sorted(set(sup)):
                 bad("supersedes must be sorted unique list")
@@ -908,6 +1052,11 @@ class Nursery:
             a, b, w = edge
             if a not in assocs or b not in assocs or not a < b:
                 bad("edge endpoints")
+            if assocs[a]["status"] == "superseded" or \
+                    assocs[b]["status"] == "superseded":
+                bad("edge to a superseded tombstone")
+            if type(w) is not float:
+                bad("edge weight must be canonical float")
             _bounded(w, -self.edge_cap, self.edge_cap, "edge weight")
             edge_keys.append((a, b))
         if edge_keys != sorted(set(edge_keys)):
@@ -917,6 +1066,99 @@ class Nursery:
                 any(not isinstance(x, str) for x in e)
                 for e in state["events"]):
             bad("events must be lists of strings")
+        # History is checked, not just typed: known event shapes,
+        # references that exist, one observe event per observation,
+        # promotion counts that match promote events, demotions
+        # bounded by the events that can demote. Erased or nonsense
+        # history under a recomputed hash is refused.
+        observe_events, promote_events = {}, {}
+        demote_capacity = {key: 0 for key in assocs}
+        supersede_events = {}
+        for e in state["events"]:
+            kind = e[0]
+            if kind == "observe" and len(e) == 4:
+                _, oid, claim, source = e
+                if oid not in obs or obs[oid]["claim_key"] != claim \
+                        or obs[oid]["source_id"] != source \
+                        or oid in observe_events:
+                    bad("observe event does not match observation")
+                observe_events[oid] = e
+            elif kind == "promote" and len(e) == 2 and e[1] in assocs:
+                promote_events[e[1]] = promote_events.get(e[1], 0) + 1
+            elif kind == "contradict" and len(e) == 3 \
+                    and e[1] in assocs and _label(e[2], "cid") == e[2]:
+                demote_capacity[e[1]] += 1
+            elif kind == "resolve" and len(e) == 5 and e[1] in assocs \
+                    and _label(e[2], "cid") == e[2] \
+                    and _label(e[3], "source") == e[3] \
+                    and e[4] in ("false_alarm", "sustained"):
+                pass
+            elif kind == "supersede" and len(e) == 5 \
+                    and e[1] in assocs and e[2] in assocs \
+                    and _label(e[3], "source") == e[3] \
+                    and len(e[4]) <= 10000:
+                if assocs[e[1]]["superseded_by"] != e[2] \
+                        and e[1] not in supersede_events:
+                    # Chain: direct successor may itself be superseded;
+                    # the event records the direct edge, which must be
+                    # an ancestor relation, checked below.
+                    pass
+                supersede_events.setdefault(e[1], []).append(e[2])
+                demote_capacity[e[2]] += 1
+            elif kind == "consolidate" and len(e) == 5 \
+                    and e[1] in assocs and e[2] in assocs and e[1] != e[2] \
+                    and _label(e[3], "source") == e[3]:
+                try:
+                    _bounded(float(e[4]), -1.0, 1.0, "strength")
+                except ValueError:
+                    bad("consolidate event strength")
+            elif kind == "decay_edges" and len(e) == 3 \
+                    and _label(e[2], "source") == e[2]:
+                try:
+                    _bounded(float(e[1]), 0.0, 1.0, "rate")
+                except ValueError:
+                    bad("decay event rate")
+            else:
+                bad(f"unknown or malformed event {kind!r}")
+        if set(observe_events) != set(obs):
+            bad("observe events do not cover observations")
+        for key, a in assocs.items():
+            if promote_events.get(key, 0) != a["promotions"]:
+                bad("promotions do not match promote events")
+            if a["demotions"] > demote_capacity[key]:
+                bad("demotions exceed demoting events")
+            if a["status"] == "superseded":
+                direct = supersede_events.get(key, [])
+                if len(direct) != 1 or direct[0] != a["superseded_by"]:
+                    bad("supersede event missing or mismatched")
+        # Working status is margin-checked too: identical-to-rival
+        # or self-cancelling geometry cannot roll back as working
+        # while promotion_check itself would refuse it.
+        centroids, degenerate = {}, set()
+        for key, a in assocs.items():
+            if a["status"] == "superseded":
+                continue
+            vectors = [obs[i]["vector"] for i in a["observation_ids"]
+                       if obs[i]["vector"]]
+            if not vectors:
+                continue
+            mean = [sum(v[d] for v in vectors) / len(vectors)
+                    for d in range(len(vectors[0]))]
+            if math.sqrt(sum(v * v for v in mean)) < 1e-12:
+                degenerate.add(key)
+            else:
+                centroids[key] = _finite_vector(mean)
+        for key, a in assocs.items():
+            if a["status"] != "working":
+                continue
+            if key in degenerate:
+                bad("working with degenerate centroid")
+            if key in centroids and len(centroids) > 1:
+                cue = centroids[key]
+                rival = max(sum(x * y for x, y in zip(cue, c))
+                            for k, c in centroids.items() if k != key)
+                if 1.0 - rival < self.margin_threshold:
+                    bad("working inside Hopfield margin of a rival")
         self.observations = {
             oid: Observation(
                 obs_id=oid, claim_key=o["claim_key"], content=o["content"],
@@ -938,6 +1180,7 @@ class Nursery:
             for key, a in assocs.items()}
         self.edges = {(a, b): float(w) for a, b, w in state["edges"]}
         self.events = [tuple(e) for e in state["events"]]
+        self.retrievals = state["retrievals"]
         return self.snapshot()["sha256"]
 
 

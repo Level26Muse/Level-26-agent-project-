@@ -269,10 +269,15 @@ check("echo copies add no roots",
       ne.roots_for("alpha") == frozenset({"root-a"}))
 check("echo cannot promote", not ne.promote("alpha")["eligible"])
 snap_e = ne.snapshot()
+canonical_e = ne.canonical_hash()
 for _ in range(50):
     ne.retrieve((1.0, 0.0)); ne.rank(["shared"], now=10.0)
-check("retrieval echo leaves snapshot hash unchanged",
-      ne.snapshot()["sha256"] == snap_e["sha256"])
+check("retrieval echo leaves canonical hash unchanged",
+      ne.canonical_hash() == canonical_e)
+check("retrievals counted in snapshot",
+      ne.snapshot()["state"]["retrievals"] == 50)
+check("rollback restores retrieval count",
+      ne.rollback(snap_e) == snap_e["sha256"] and ne.retrievals == 0)
 # (7) Hash covers config; structural inconsistency refused.
 other = Nursery(beta=9.0)
 try:
@@ -360,9 +365,9 @@ check("degenerate centroid blocks, no raise",
       and ndg.hopfield_margin("deg")["margin_status"]
       == "degenerate_centroid")
 ndm = seeded()
-ndm.observe("m1", "gamma", "g", "r3", vector=(1.0, 0.0, 0.0))
 try:
-    ndm.promotion_check("alpha"); check("dimension mismatch refused", False)
+    ndm.observe("m1", "gamma", "g", "r3", vector=(1.0, 0.0, 0.0))
+    check("dimension mismatch refused", False)
 except ValueError:
     check("dimension mismatch refused", True)
 # Diffusion: negative edge does not diffuse positive; bounds/seeds.
@@ -475,5 +480,212 @@ before_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
 ng.supersede("dead", "head", source_id="keeper")
 after_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
 check("tombstone excluded from fan", after_fan > before_fan)
+
+# 14. Probe joint II: canonical labels, chain re-spend, rollback
+# history/margin/types, vector scaling, rank generator, cue cap.
+np2 = seeded()
+np2.observe("c1", "alpha", "alpha", "Root-A", vector=(1.0, 0.0))
+np2.observe("c2", "alpha", "alpha", "root-a\u200b", vector=(1.0, 0.0))
+check("case/zero-width source is same root",
+      np2.roots_for("alpha") == frozenset({"root-a"})
+      and not np2.promote("alpha")["eligible"])
+for name, fn in [
+        ("empty content refused",
+         lambda: seeded().observe("z", "z", "", "r")),
+        ("zero-width claim refused",
+         lambda: Nursery().observe("z", "\u200b", "x", "r")),
+        ("falsy vector refused",
+         lambda: Nursery().observe("z", "z", "x", "r", vector=0)),
+        ("dict vector refused",
+         lambda: Nursery().observe("z", "z", "x", "r",
+                                   vector={1: 9, 0: 9})),
+        ("huge int beta refused as ValueError",
+         lambda: Nursery(beta=10 ** 400)),
+        ("cue count bound",
+         lambda: Nursery().observe(
+             "z", "z", "x", "r",
+             cues=tuple(f"cue-{i}" for i in range(129))))]:
+    try:
+        fn(); check(name, False)
+    except ValueError:
+        check(name, True)
+def _child_before_parent():
+    n = Nursery()
+    n.observe("p", "a", "x", "r1", observed_at=100.0)
+    return n.observe("c", "a", "x", "r2", parents=("p",),
+                     observed_at=0.0)
+try:
+    _child_before_parent(); check("child predates parent refused", False)
+except ValueError:
+    check("child predates parent refused", True)
+# Vector scaling: huge and tiny both normalise, never zero-store.
+nv = Nursery()
+nv.observe("v1", "big", "x", "r1", vector=(1e308, 1e308))
+nv.observe("v2", "tiny", "x", "r2", vector=(1e-320, 0.0))
+check("huge vector normalised not zero",
+      abs(nv.observations["v1"].vector[0] - 2 ** -0.5) < 1e-12)
+check("tiny vector normalised",
+      nv.observations["v2"].vector == (1.0, 0.0))
+# Consuming gate across a supersession chain cannot re-spend.
+nchain = Nursery()
+for oid, claim, root in [("a1", "a", "s1"), ("a2", "a", "s2")]:
+    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
+nchain.promote("a")
+for oid, claim, root in [("b1", "b", "s3"), ("b2", "b", "s4")]:
+    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
+nchain.supersede("a", "b", source_id="k")
+nchain.promote("b")
+check("chain consumed union kept",
+      nchain.associations["b"].consumed_roots
+      == frozenset({"s1", "s2", "s3", "s4"}))
+for oid, claim, root in [("c1", "c", "s1"), ("c2", "c", "s2")]:
+    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
+nchain.supersede("b", "c", source_id="k")
+check("chain cannot re-spend ancestor roots",
+      not nchain.promote("c")["eligible"])
+# Carried contradiction collision never overwrites successor's own.
+ncoll = Nursery()
+ncoll.observe("o1", "old", "x", "r1")
+ncoll.observe("n1", "new", "x", "r2")
+ncoll.contradict("old", "c1", "old doubt")
+ncoll.contradict("new", "c1", "new doubt")
+ncoll.contradict("new", "old:c1", "new prefixed doubt")
+ncoll.supersede("old", "new", source_id="k", reason="revised")
+check("carried contradiction collision keeps all",
+      set(ncoll.associations["new"].contradictions.values())
+      == {"old doubt", "new doubt", "new prefixed doubt"})
+check("supersede reason logged",
+      any(e[0] == "supersede" and e[4] == "revised"
+          for e in ncoll.events))
+# Rank generator serves every claim; empty rank validates now.
+nrank = seeded()
+rows = nrank.rank((c for c in ["shared"]), now=10.0)
+check("rank generator not exhausted",
+      len(rows) == 2
+      and abs(rows[0]["actr"] - rows[1]["actr"]) < 1e-12)
+try:
+    Nursery().rank(None, now=float("nan"))
+    check("empty rank validates inputs", False)
+except ValueError:
+    check("empty rank validates inputs", True)
+# Shared cues: one link however many; negative edge vetoes cue link.
+ncue = Nursery()
+ncue.observe("a", "a", "x", "r1",
+             cues=tuple(f"shared-{i}" for i in range(10)))
+ncue.observe("b", "b", "x", "r2",
+             cues=tuple(f"shared-{i}" for i in range(10)))
+ncue.observe("c", "c", "x", "r3", cues=("shared-0",))
+diff_cue = ncue.diffusion(["a"], steps=1)
+check("shared cue count capped at one link",
+      abs(diff_cue["b"] - diff_cue["c"]) < 1e-12)
+nveto = Nursery()
+nveto.observe("a", "a", "x", "r1", cues=("x",))
+nveto.observe("b", "b", "x", "r2", cues=("x",))
+for _ in range(50):
+    nveto.consolidate("a", "b", source_id="k", strength=-1.0)
+check("negative edge vetoes shared-cue diffusion",
+      nveto.diffusion(["a"], steps=1)["b"] == 0.0)
+# ACT-R: future excluded, probability open interval at saturation.
+nfut = Nursery(decay=2.0, tau=-20.0, noise=1e-9)
+nfut.observe("f1", "f", "x", "r1", observed_at=1000.0)
+try:
+    nfut.actr_activation("f", [], now=0.0)
+    check("future-only activation refused", False)
+except ValueError:
+    check("future-only activation refused", True)
+p_sat = nfut.actr_activation("f", [], now=1000.0)["probability"]
+check("probability strictly inside (0,1)", 0.0 < p_sat < 1.0)
+# Retrieve: degenerate named + abstains; failed retrieve not counted.
+ndeg2 = Nursery()
+ndeg2.observe("d1", "deg", "x", "r1", vector=(1.0, 0.0))
+ndeg2.observe("d2", "deg", "x", "r2", vector=(-1.0, 0.0))
+ndeg2.observe("e1", "ok", "x", "r3", vector=(0.0, 1.0))
+ret = ndeg2.retrieve((0.0, 1.0))
+check("retrieve abstains on degenerate present",
+      ret["abstain"] and "deg" in ret["reason"])
+before_ret = ndeg2.retrievals
+try:
+    ndeg2.retrieve((1.0, 0.0, 0.0))
+except ValueError:
+    pass
+check("failed retrieve not counted", ndeg2.retrievals == before_ret)
+# Rollback probe breaks: disputed_from fabrication, promotions
+# decoupling, margin-blind working, erased/nonsense events, demotion
+# fabrication, tombstone edge, dimension mismatch, non-canonical types.
+def rehashed2(state):
+    return {"sha256": _h2.sha256(_j2.dumps(
+        state, sort_keys=True, allow_nan=False).encode()).hexdigest(),
+        "state": state}
+nr2 = Nursery()
+nr2.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0))
+nr2.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0))
+nr2.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0))
+nr2.promote("alpha")
+snap2 = nr2.snapshot()
+def mutated2(fn):
+    st = copy.deepcopy(snap2["state"]); fn(st); return rehashed2(st)
+rollback_breaks2 = [
+    ("rollback disputed_from fabrication refused", lambda st: (
+        st["observations"]["a2"].update(parents=["a1"],
+                                       roots=["root-a"]),
+        st["associations"]["alpha"].update(
+            status="disputed", disputed_from="working",
+            contradictions={"c1": "x"}, promotions=0, demotions=0,
+            consumed_roots=[]),
+        st["events"].__setitem__(
+            slice(None), [e for e in st["events"]
+                          if e[0] != "promote"]))),
+    ("rollback promotions decoupled refused", lambda st:
+        st["associations"]["beta"].update(promotions=5,
+                                          consumed_roots=[])),
+    ("rollback margin-blind working refused", lambda st:
+        st["observations"]["b1"].update(vector=[1.0, 0.0])),
+    ("rollback erased events refused", lambda st:
+        st["events"].__setitem__(slice(None), [])),
+    ("rollback nonsense event refused", lambda st:
+        st["events"].append(["promote", "beta", "extra"])),
+    ("rollback demotions fabricated refused", lambda st:
+        st["associations"]["alpha"].update(demotions=999)),
+    ("rollback unsorted observation_ids refused", lambda st:
+        st["associations"]["alpha"].update(
+            observation_ids=["a2", "a1"])),
+    ("rollback int observed_at refused", lambda st:
+        st["observations"]["a1"].update(observed_at=0)),
+    ("rollback float version refused", lambda st:
+        st["__setitem__"] if False else st.update(version=3.0)),
+    ("rollback int config refused", lambda st:
+        st["config"].update(beta=8)),
+    ("rollback dimension mismatch refused", lambda st:
+        st["observations"]["b1"].update(vector=[0.0, 0.0, 1.0])),
+    ("rollback degenerate working refused", lambda st:
+        st["observations"]["a2"].update(vector=[-1.0, 0.0])),
+]
+for name, fn in rollback_breaks2:
+    try:
+        nr2.rollback(mutated2(fn)); check(name, False)
+    except ValueError:
+        check(name, True)
+check("rollback honest still exact after breaks",
+      nr2.rollback(snap2) == snap2["sha256"]
+      and nr2.status("alpha") == "working")
+# Tombstone edge: live supersede migrates edges to head.
+nedge = seeded()
+nedge.observe("g1", "gamma", "x", "root-g", vector=(-1.0, 0.0))
+nedge.consolidate("alpha", "gamma", source_id="k")
+nedge.supersede("alpha", "beta", source_id="k")
+check("edges migrate off tombstone",
+      all("alpha" not in key for key in nedge.edges)
+      and ("beta", "gamma") in nedge.edges)
+check("migrated-edge snapshot rollbacks exact",
+      nedge.rollback(nedge.snapshot()) == nedge.snapshot()["sha256"])
+# Deep lineage rolls back iteratively.
+ndeep = Nursery()
+ndeep.observe("d0", "deep", "x", "r1")
+for i in range(1, 3000):
+    ndeep.observe(f"d{i}", "deep", "x", "copier",
+                  parents=(f"d{i-1}",), observed_at=float(i))
+snap_deep = ndeep.snapshot()
+check("deep chain rollback exact",
+      ndeep.rollback(snap_deep) == snap_deep["sha256"])
 
 print(f"nursery suite ALL PASS ({PASS} checks)")

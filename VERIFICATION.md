@@ -1073,3 +1073,31 @@ Boundaries: lineage/family as declared (a liar declaring two roots
 for one origin still defeats independence count); disposition label
 is attributable custody claim; vectors/cues caller-supplied; support/
 activation refused as truth; sealed canary withheld.
+
+Gemini Nursery joint II (Dec 19, 2026): house probe children executed
+against 93ddac6f found remaining breaks; all fixed. Labels canonical
+(NFKC, format characters removed, case folded) so case/zero-width
+source relabel is one root; empty content and child-before-parent
+refused; vector dimension fixed store-wide at observe. Consuming gate
+unions carried roots on promote, so a supersession chain cannot
+re-spend ancestor roots; carried contradiction ids never overwrite
+the successor's own; supersede reason logged; edges migrate to the
+head off the tombstone. Rollback (snapshot v3, retrievals counted and
+restored): exact canonical types, sorted ids, disputed_from=working
+provenance-checked, promotions/consumed coupled in every status,
+working margin/degenerate checked, tombstone edges refused, event
+history validated (observe coverage, promote counts, demotion bound,
+supersede direct edge), deep lineage iterative. Vector normalisation
+scales first (1e308 not stored zero, 1e-320 not refused); huge ints
+refused as ValueError; falsy/dict vectors refused; cue count bounded
+128. Rank materialises generator cues/seeds and validates now when
+empty. Shared cues are one diffusion link however many; a negative
+edge vetoes the shared-cue link. ACT-R excludes future observations,
+probability strictly in (0,1) at saturation. Retrieve abstains naming
+a degenerate claim present; failed retrieves not counted. Consolidate
+symmetric Oja, strength logged. Nursery suite 145 checks ALL PASS.
+Two-sided withdrawal: withdraw if any probe break above reproduces or
+any honest case in the suite is refused. Boundaries: content/claim
+mismatch is caller custody (module does not parse content); lineage
+declared; vectors/cues caller-supplied; support/activation refused
+as truth; sealed canary withheld.
