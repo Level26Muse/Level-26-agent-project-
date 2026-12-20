@@ -1116,6 +1116,83 @@ def main():
     print(f"sentence-negator flag={len(neg_flag)} accepted={nf} genuine={len(neg_genuine)} rejected={ng}")
     assert nf==0 and ng==0
     print("sentence-negator PASS quoted-period scope")
+    # Claude idiom / double-negation parity probes (Dec 19, 2026).
+    # Idiom openers assert; a real negator beside one still flags.
+    # Negation flips once per negator in the governing chain:
+    # even asserts (double-negation), odd flags. Withdrawal,
+    # two-sided: withdraw if any flag pair below is accepted or
+    # corroborates, or any genuine pair is rejected.
+    idiom_genuine=[
+      "The sky is blue. That is not false.",
+      "That is not false. The sky is blue.",
+      "The sky is not blue. That is false.",
+      "It is not true that the sky is not blue.",
+      "It is false that the sky is not blue.",
+      "No doubt the sky is blue.",
+      "Not only is the sky blue, it is clear.",
+      "No question the sky is blue.",
+      "No wonder the sky is blue.",
+      "Not least, the sky is blue.",
+      "Not surprisingly, the sky is blue.",
+      "The sky is blue. No doubt.",
+      "The sky is blue. It is not green.",
+      "The sky is blue, not green.",
+      "The sky is blue. Birds are not blue.",
+      "Dr. Smith confirmed the sky is blue.",
+      "The claim 'the sky is blue' is not false.",
+      "The claim 'the sky is not blue' is false.",
+      "It is not false that the sky is blue.",
+      "No one can deny the sky is blue.",
+      "Cannot deny the sky is blue.",
+      "Nobody denies the sky is blue.",
+      "The sky is blue. That is not untrue.",
+      "That is not not true. The sky is blue."]
+    idiom_flag=[
+      "The sky is blue. That is false.",
+      "The sky is blue. That is not true.",
+      "'The sky is blue.' False.",
+      "The claim 'the sky is blue' is false.",
+      "Not true. The sky is blue.",
+      "The sky is blue. Not true.",
+      "False: the sky is blue.",
+      "The sky is blue; that is wrong.",
+      "No doubt the sky is not blue.",
+      "Not only is the sky not blue, it is grey.",
+      "No question the sky is not blue.",
+      "Not surprisingly, the sky is not blue.",
+      "It is not false that the sky is not blue.",
+      "The sky is not blue. That is not false.",
+      "That is not not false. The sky is blue.",
+      "The claim 'the sky is not blue' is not false.",
+      "The sky is blue. The sky is not blue.",
+      "The sky is not blue. The sky is blue.",
+      "No doubt that is false. The sky is blue.",
+      "It is false that the sky is blue.",
+      "John claims the sky is blue."]
+    _corr=("asserted","double-negation")
+    ig=sum(1 for q in idiom_genuine
+           if support_assessment("the sky is blue",q)[1] not in _corr)
+    ia=sum(1 for q in idiom_flag
+           if support_assessment("the sky is blue",q)[1] in _corr)
+    print(f"idiom-double genuine={len(idiom_genuine)} rejected={ig} "
+          f"flag={len(idiom_flag)} accepted={ia}")
+    assert ig==0 and ia==0
+    # negated claim: parity is relative to the claim's polarity
+    negclaim_genuine=["The sky is not blue.",
+      "It is false that the sky is blue.",
+      "The sky is blue. That is false.",
+      "It is not false that the sky is not blue.",
+      "No doubt the sky is not blue."]
+    negclaim_flag=["The sky is blue.",
+      "The sky is not blue. That is false."]
+    ng2=sum(1 for q in negclaim_genuine
+            if support_assessment("the sky is not blue",q)[1] not in _corr)
+    na2=sum(1 for q in negclaim_flag
+            if support_assessment("the sky is not blue",q)[1] in _corr)
+    print(f"idiom-double negclaim genuine={len(negclaim_genuine)} "
+          f"rejected={ng2} flag={len(negclaim_flag)} accepted={na2}")
+    assert ng2==0 and na2==0
+    print("idiom-double PASS parity idiom-openers quoted-claim")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

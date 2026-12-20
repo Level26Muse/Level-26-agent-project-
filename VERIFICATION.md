@@ -875,3 +875,40 @@ negation ("That is not false.", "The sky is not blue. That
 is false.") false-rejects conservatively (flag/abstain,
 never corroborate); structural/lexical, not understanding;
 support refused as truth; sealed canary withheld.
+
+Idiom / double-negation joint (Claude probes, Dec 19, 2026):
+idiom negators ("no doubt / not only / no question / no wonder /
+not least / no less / not surprisingly / not unexpectedly") assert
+and never flip, while a real negator beside an idiom ("No doubt
+the sky is not blue") still flags. Negation is parity: one flip
+per negator in the governing chain, relative to the claim's own
+polarity -- even asserts as double-negation and corroborates,
+odd flags semantic-negation at support 0. "That is not false.",
+"The sky is not blue. That is false.", "false that the sky is
+not blue", "no one can deny the sky is blue", and the quoted
+claim "The claim 'the sky is blue' is not false" assert;
+"not false that the sky is not blue" (three flips), "The sky is
+not blue. That is not false.", a neighbouring sentence repeating
+the claim with opposite polarity (contradiction, either order),
+and "No doubt that is false." flag. Edge apostrophes are quote
+marks, not word parts, so a quoted claim keeps content coverage;
+negators are polarity, not content, in coverage/content-floor/
+role-reversal. The noun "claim" with a truth predicate is
+endorsement decided by the negation guard, not attribution;
+"John claims..." still attributes. Glossary added at
+docs/glossary.md (Castle, bee/bird, Dot, Nursery, lineage root,
+echo, guard, idiom negator, parity, abstain, drawers, support,
+manifest, sealed canary), linked from README.md. Guard suite:
+idiom-double genuine24 rejected 0, flag21 accepted 0, negated-
+claim genuine5 rejected 0, flag2 accepted 0; sentence-negator
+flag8/genuine4 held; guard/semantic/reader/no-hard-drive ALL
+PASS, nursery 68 checks, dot 45 checks, smoke 4/4, run_all ALL
+EXITS AS EXPECTED. Two-sided withdrawal pre-stated in
+python/test_grade_ledger_guard.py: withdraw if any flag pair is
+accepted/corroborates, or any genuine pair is rejected.
+Boundaries, labelled: idiom list closed (an idiom outside it
+false-rejects conservatively); adjacent sentence only for
+anaphoric denial; new content beside the negator walks; chain
+parity needs function/truth linkage to the span, negators over
+other content do not form a chain; structural/lexical, not
+understanding; support refused as truth; sealed canary withheld.

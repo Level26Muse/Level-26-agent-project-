@@ -28,7 +28,7 @@ VERDICTS={"proven","working-but-certified","disputed","refused"}
 # Distant strong negator 3-4 tokens before span -> 0.35 (hedging
 # distance, not a flip). Hedge words -> 0.85 (unlikely -> 0.5).
 # Idioms "no doubt / not only / no question" are not negations.
-STRONG_NEG={"not","no","never","none","cannot","can't","won't","isn't",
+STRONG_NEG={"not","no","never","none","nobody","cannot","can't","won't","isn't",
  "aren't","doesn't","don't","didn't","wasn't","weren't","without"}
 WEAK_NEG={"hardly","barely","scarcely","rarely","seldom"}
 HEDGE={"maybe","perhaps","possibly","might","may","could","probably","likely"}
@@ -39,6 +39,16 @@ HEDGE={"maybe","perhaps","possibly","might","may","could","probably","likely"}
 # clause penalising this one; double negation restores assertion.
 SEMANTIC_NEG={"false","untrue","incorrect","wrong","denies","denied","deny",
  "refutes","refuted","contradicts","contradicted","myth","mistaken","unfounded"}
+# Idiom joint (Claude probes, Dec 19, 2026): these negator-shaped
+# openers assert, they do not negate -- "no doubt / not only / no
+# question / no wonder / not least / no less / not surprisingly".
+# Only the negator token is neutralised; a real negator later in
+# the same quote ("No doubt the sky is not blue") still flags.
+# Glossary: docs/glossary.md. Closed list, labelled: an idiom
+# outside it false-rejects conservatively, never corroborates.
+IDIOM_NEG_PHRASES={("no","doubt"),("not","only"),("no","question"),
+ ("no","wonder"),("not","least"),("no","less"),
+ ("not","surprisingly"),("not","unexpectedly")}
 ATTRIBUTION={"claims","claimed","claim","says","said","believes","believed",
  "thinks","thought","argues","argued","alleges","alleged","reported","reports",
  "according","suggests","suggested","speculates","rumoured","rumored"}
@@ -102,8 +112,19 @@ ANTONYMS=[("hot","cold"),("warm","cool"),("large","small"),("fast","slow"),
  ("always","never"),("all","none"),("win","lose"),("love","hate")]
 _ANT={canon(a):canon(b) for a,b in ANTONYMS}
 _ANT.update({canon(b):canon(a) for a,b in ANTONYMS})
-def norm(s): return " ".join(re.findall(r"[a-z0-9']+",s.lower()))
+def norm(s):
+    # edge apostrophes are quote marks, not word parts: "'the" and
+    # "blue'" must tokenise as the/blue or a quoted claim loses
+    # content coverage (Claude idiom/double-negation probes).
+    return " ".join(t for t in (x.strip("'") for x in
+                    re.findall(r"[a-z0-9']+",s.lower())) if t)
 def token_list(s): return norm(s).split()
+def _strip_idioms(toks):
+    """Neutralise idiom negators in a token list (see IDIOM_NEG_PHRASES)."""
+    out=list(toks)
+    for i in range(len(out)-1):
+        if (out[i],out[i+1]) in IDIOM_NEG_PHRASES: out[i]="_idiom_"
+    return out
 def tokens(s): return set(token_list(s))
 def _clause_bounds(s):
     """Token indices that start a new clause (after . ; : ! ? , or clause word)."""
@@ -111,6 +132,8 @@ def _clause_bounds(s):
     for raw in re.findall(r"[a-z0-9']+|[.;:!? ,]".replace(" ",""),s.lower()):
         if raw in ".;:!?,":
             bounds.add(len(toks)); continue
+        raw=raw.strip("'")
+        if not raw: continue
         if raw in CLAUSE_WORDS: bounds.add(len(toks))
         toks.append(raw)
     return toks,bounds
@@ -129,7 +152,11 @@ def _span(claim_t,quote_t):
     pos=[i for i,t in enumerate(qt) if t in set(ct)]
     return (min(pos),max(pos)) if pos else None
 def semantic_coverage(claim,quote):
-    ct={canon(t) for t in token_list(claim) if t not in STOP}
+    # negators are polarity, not content: a double-negation quote
+    # ("false that the sky is blue" for "sky is not blue") covers
+    # the claim's content without repeating its negator
+    ct={canon(t) for t in token_list(claim)
+        if t not in STOP and t not in STRONG_NEG}
     if not ct: return 0.0
     qt={canon(t) for t in token_list(quote)}
     return len(ct&qt)/len(ct)
@@ -571,7 +598,8 @@ def _number_mismatch(claim_raw,quote_raw,craw):
     return False
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
-    ct={canon(t) for t in token_list(claim) if t not in STOP}
+    ct={canon(t) for t in token_list(claim)
+        if t not in STOP and t not in STRONG_NEG}
     qt={canon(t) for t in token_list(quote)}
     claim_nums={t for t in token_list(claim) if t.isdigit()}
     quote_nums={t for t in token_list(quote) if t.isdigit()}
@@ -597,7 +625,8 @@ def semantic_guard(claim,quote):
     # the same assertion unit before that agent. The old global test
     # (any "by" + any be-verb anywhere in the quote) let "man bit dog
     # by accident. It was Tuesday." decide -- Qwen's walk, Dec 19.
-    craw=[t for t in token_list(claim) if t not in STOP]
+    craw=[t for t in token_list(claim)
+          if t not in STOP and t not in STRONG_NEG]
     cseq=[canon(t) for t in craw]
     # Shape, not word identity (Qwen re-grade of 94c8c004, Dec 19,
     # 2026, run): the adjunct whitelist failed both directions --
@@ -733,57 +762,116 @@ def semantic_guard(claim,quote):
     return ("semantic-ok",1.0)
 
 def _sentence_negation(claim,quote):
-    """Claude probes: negator scope across a period / quote marks.
-    "The sky is blue. That is false." and "'The sky is blue' is
-    false" negate the claim although the negator sits outside the
-    span's clause; a period inside the quote must not shield it.
-    Adjacent-sentence negation counts only when anaphoric/bare
-    (that/it/this/claim + false/not true, or bare False/No) with no
-    new content -- "It is not green." after the claim asserts."""
-    ct=set(token_list(claim))
-    if ct&STRONG_NEG: return False
+    """Claude probes: negator scope across a period / quote marks,
+    with idiom + double-negation parity (Dec 19, 2026).
+    Returns -1 (odd flips: flag semantic-negation), +1 (even
+    flips >=2: double-negation asserts), 0 (no sentence-scope
+    negation). "The sky is blue. That is false." flags; "That is
+    not false." and "The sky is not blue. That is false." assert
+    by parity; idiom openers ("No doubt...") never flip, and a
+    real negator beside an idiom still counts. Adjacent-sentence
+    negation counts only anaphoric/bare (that/it/this/claim +
+    false/not true, or bare False/No) with no new content --
+    "It is not green." after the claim asserts. A neighbouring
+    sentence repeating the claim with opposite polarity is a
+    contradiction and flags, never a double negation."""
+    ct=token_list(claim); ctset=set(ct)
+    claim_strong=1 if ctset&STRONG_NEG else 0
     sents=[x for x in re.split(r"[.!?]+",quote) if token_list(x)]
-    if not sents: return False
-    def score(x): return len(ct&set(token_list(x)))
+    if not sents: return 0
+    def score(x): return len(ctset&set(token_list(x)))
     k=max(range(len(sents)),key=lambda i:score(sents[i]))
-    if score(sents[k])<2: return False
+    if score(sents[k])<2: return 0
+    _content0={w for w in ctset if w not in STOP and w not in STRONG_NEG}
+    def _flips0(x):
+        t=_strip_idioms(token_list(x))
+        return sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in t)
+    _matching=[i for i,x in enumerate(sents)
+               if _content0<=set(token_list(x))
+               and _flips0(x)%2==claim_strong]
+    if _matching: k=_matching[0]
     anaphor={"that","it","this","claim","statement","assertion","quote","quoted"}
     truth={"true","correct","right","accurate"}
-    def negating(x,adjacent):
-        t=[w for w in token_list(x) if w.isalnum()]; ts=set(t)
-        if ts&ct and adjacent and not (ts&anaphor): return False
-        extra={w for w in ts if w not in STOP and w not in ct
+    def flips(t):
+        return sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in t)
+    def anaphoric(t):
+        """Flip count if t is anaphoric/bare negation, else None."""
+        t=_strip_idioms(t); ts=set(t)
+        extra={w for w in ts if w not in STOP and w not in ctset
                and w not in STRONG_NEG and w not in SEMANTIC_NEG
-               and w not in anaphor and w not in truth}
-        if extra: return False
-        if ts&SEMANTIC_NEG: return True
-        if ts&STRONG_NEG and (ts&truth or ts&anaphor or len(t)<=2): return True
-        return ts<={"no","false","not","untrue"}
+               and w not in anaphor and w not in truth
+               and w not in {"_idiom_","doubt","only","question",
+                "wonder","least","less","surprisingly","unexpectedly"}}
+        if extra or not flips(t): return None
+        if ts&SEMANTIC_NEG or ts&truth or ts&anaphor or len(t)<=2:
+            return flips(t)
+        return None
     # same sentence, outside the claim span (quoted-claim falsity)
-    t=token_list(sents[k])
-    outside=[w for w in t if w not in ct]
-    if outside and sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in outside)==1 and (set(outside)&SEMANTIC_NEG or set(outside)&truth) and negating(" ".join(outside),False): return True
+    t=_strip_idioms(token_list(sents[k]))
+    _cpos=[i for i,w in enumerate(t) if w in _content0]
+    span=(min(_cpos),max(_cpos)) if _cpos else _span(ct,t)
+    if span:
+        lo,hi=span
+        outside=t[:lo]+t[hi+1:]
+        of=anaphoric(outside)
+        if of is not None:
+            total=of+flips(t[lo:hi+1])+claim_strong
+            return 1 if total%2==0 else -1
+    # adjacent sentence: anaphoric denial, or repeated claim
+    content={w for w in ctset if w not in STOP and w not in STRONG_NEG}
+    base=flips(t[span[0]:span[1]+1]) if span else 0
     for j in (k-1,k+1):
-        if 0<=j<len(sents) and negating(sents[j],True): return True
-    return False
+        if not 0<=j<len(sents): continue
+        at=_strip_idioms(token_list(sents[j]))
+        overlap=content&set(at)
+        if len(overlap)>=min(2,len(content)) and flips(at):
+            # repeated proposition: opposite polarity contradicts
+            if (flips(at)%2)!=(claim_strong%2): return -1
+            continue
+        af=anaphoric(at)
+        if af is not None:
+            total=base+af+claim_strong
+            return 1 if total%2==0 else -1
+    return 0
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",1.0)  # base score already ~0
-    if _sentence_negation(claim,quote): return ("semantic-negation",0.0)
+    sent=_sentence_negation(claim,quote)
+    if sent<0: return ("semantic-negation",0.0)
+    if sent>0: return ("double-negation",1.0)
     lo,hi=span
-    # strip idiom negators in quote
-    qt2=list(qt)
-    for i in range(len(qt2)-1):
-        if (qt2[i],qt2[i+1]) in {("no","doubt"),("not","only"),("no","question")}:
-            qt2[i]="_idiom_"
+    # strip idiom negators in quote (no doubt / not only / ...)
+    qt2=_strip_idioms(qt)
     claim_strong=bool(set(ct)&STRONG_NEG)
     window=[i for i in range(max(0,lo-6),hi+1) if _same_clause(bounds,i,lo) or lo<=i<=hi]
     strong_at=[i for i in window if qt2[i] in STRONG_NEG]
     semantic_at=[i for i in window if qt2[i] in SEMANTIC_NEG and qt2[i] not in ct]
-    # double negation: strong+strong or strong+semantic in same clause
-    if not claim_strong and len(strong_at)+len(semantic_at)>=2 and (strong_at and semantic_at or len(strong_at)>=2):
+    # Negation-chain parity (Claude double-negation probes): a
+    # chain of negators governing the span ("not true that...",
+    # "false that...", "cannot deny...") flips once per negator;
+    # even asserts, odd flags -- "not false that the sky is not
+    # blue" is three flips and must not assert. Only negators
+    # linked to the span by function/truth words form a chain;
+    # negators over other content ("not green, not grey") do not.
+    _chain_words=STOP|STRONG_NEG|SEMANTIC_NEG|{"true","correct","right",
+     "accurate","that","it","this","claim","statement","assertion",
+     "quote","quoted","_idiom_","doubt","only","question","wonder",
+     "least","less","surprisingly","unexpectedly","one","anyone",
+     "anybody","can","could"}
+    chain=[i for i in window if i<lo and (qt2[i] in STRONG_NEG or
+           (qt2[i] in SEMANTIC_NEG and qt2[i] not in ct)) and
+           all(qt2[m] in _chain_words for m in range(i+1,lo))]
+    if chain:
+        inner=len([i for i in strong_at if lo<=i<=hi])
+        total=len(chain)+inner+(1 if claim_strong else 0)
+        if total%2==0: return ("double-negation",1.0)
+        if semantic_at or {"true","correct","right","accurate"}&set(qt2[:lo]):
+            return ("semantic-negation",0.0)
+        return ("strong",0.0)
+    # double negation: strong+strong in same clause, no chain
+    if not claim_strong and len(strong_at)>=2:
         return ("double-negation",1.0)
     if not claim_strong and semantic_at and any(lo-6<=i<lo for i in semantic_at):
         return ("semantic-negation",0.0)
@@ -812,6 +900,8 @@ def _assertion_unit_bounds(quote):
     for raw in re.findall(r"[a-z0-9']+|[.;:!?]",quote.lower()):
         if raw in ".;:!?":
             bounds.add(len(toks)); continue
+        raw=raw.strip("'")
+        if not raw: continue
         if raw in CLAUSE_WORDS: bounds.add(len(toks))
         toks.append(raw)
     return toks,bounds
@@ -831,7 +921,13 @@ def assertion_guard(claim,quote):
     _ut,ub=_assertion_unit_bounds(quote)
     unit=[qt[i] for i in range(len(qt))
           if not (lo<=i<=hi) and _same_clause(ub,min(i,lo),max(i,hi))]
-    if set(unit)&ATTRIBUTION and not (set(unit)&{"confirmed","proved","proven","verified"}) \
+    _attr=set(unit)&ATTRIBUTION
+    # "The claim '...' is (not) false/true": the speaker endorses
+    # or denies the proposition; the negation guard decides, the
+    # noun "claim" alone is not attribution (Claude probes).
+    _endorsed=_attr=={"claim"} and bool(set(unit)&
+        (SEMANTIC_NEG|{"true","correct","right","accurate"}))
+    if _attr and not _endorsed and not (set(unit)&{"confirmed","proved","proven","verified"}) \
        and not (set(ct)&ATTRIBUTION):
         return ("attribution",0.20)
     if set(unit)&HYPOTHETICAL and not (set(ct)&HYPOTHETICAL):
@@ -841,7 +937,8 @@ def assertion_guard(claim,quote):
     return ("asserted",1.0)
 def content_floor(claim,quote):
     """(kind, cap): a proposition needs >=2 content tokens, mostly present."""
-    ct=[t for t in token_list(claim) if t not in STOP]
+    ct=[t for t in token_list(claim)
+        if t not in STOP and t not in STRONG_NEG]
     if len(ct)<2: return ("thin-claim",0.35)
     coverage=semantic_coverage(claim,quote)
     if coverage<0.6: return ("content-missing",0.25)

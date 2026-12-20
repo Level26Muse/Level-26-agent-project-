@@ -1,0 +1,67 @@
+# Glossary — Castle project terms
+
+Plain meanings as the code uses them. A term here is a label for a
+mechanism, never a stronger claim than the mechanism earns.
+
+- **Castle** — the project shape: a community of small
+  machines/programs/scripts with a community mind, taught not
+  trained, no weights relied on heavily. Not yet built whole.
+- **Bee** — a worker that proposes findings. A bee holds no writer
+  token, no Nursery handle, and no selection power; it cannot admit
+  its own finding however hot it ranks.
+- **Bird** — one of three selectors (gather / sift / check) at the
+  selection choke. Admission needs a quorum (2 of 3); the proposer
+  cannot vote. Bird identity in code is a caller label, not
+  authentication — a process split is the real boundary.
+- **Dot** — the read-only ranking/reorder side. Dot ranks by
+  salience with the decomposition visible (families, roots,
+  activation, diffusion), mutates/promotes/demotes nothing, and
+  keeps a dissent-floor slot so hot consensus cannot bury a
+  disputed claim. Ranking is not truth.
+- **Nursery (Memory Quarantine)** — where an admitted association
+  is born quarantined. It graduates to `working` only on
+  provenance: at least two independent lineage roots, no
+  unresolved contradiction, and a separation margin against the
+  nearest rival. Retrieval/ranking heat never promotes.
+- **Lineage root** — the origin source reached by walking parent
+  pointers. Copies of one report share one root and are one
+  witness, however many times repeated. Roots are custody claims,
+  not proof of independence.
+- **Echo** — the same claim/source repeated, relabelled, or copied
+  through parents. Echo is collapsed to one witness and never
+  corroborates.
+- **Guard** — the structural/lexical checks in
+  `python/grade_ledger.py` deciding whether a quote asserts a
+  claim or merely contains it (negation, attribution, hypothetical,
+  question, truncation, content floor, role reversal). Lexical,
+  not understanding.
+- **Idiom negator** — a negator-shaped opener that asserts rather
+  than negates: "no doubt", "not only", "no question", "no
+  wonder", "not least", "no less", "not surprisingly", "not
+  unexpectedly". Only the negator token is neutralised; a real
+  negator beside an idiom ("No doubt the sky is not blue") still
+  flags. Closed list: an idiom outside it false-rejects
+  conservatively and never corroborates.
+- **Double negation / parity** — negation flips once per negator
+  in the governing chain, relative to the claim's own polarity.
+  Even flips assert (`double-negation`, corroborating); odd flips
+  flag (`semantic-negation`, support 0, never corroborates).
+  "That is not false" and "The sky is not blue. That is false"
+  assert; "not false that the sky is not blue" is three flips and
+  flags. A neighbouring sentence repeating the claim with opposite
+  polarity is a contradiction, not a double negation.
+- **Abstain** — the guard flags and routes a row to
+  disputed/investigation instead of deciding (role reversal,
+  unmarked number, near-tie retrieval). Abstaining never
+  corroborates.
+- **Drawers (grades)** — proven / working-but-certified /
+  disputed / refused. Every claim gets a drawer; behaviour and
+  essence stay in separate drawers.
+- **Support** — a coverage/assertion score below 1.0. Support is
+  refused as a truth measure; a quote proves what was said, not
+  what is so.
+- **Manifest** — `MANIFEST.sha256`, the hash of every file in the
+  public edition. Custody is proven by hash-matched bytes, never
+  by a success report.
+- **Sealed canary** — withheld test items/labels/keys. Public
+  reproducibility of the canary is not claimed while sealed.

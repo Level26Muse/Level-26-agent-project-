@@ -27,7 +27,8 @@ point in temp directories and compares exits against the expected
 list, expected failures included (feeding_system_v11 exit 1 as
 written; canary --check exit 1, sealed items withheld). Outside
 reviews of the first public commit, and what they did and did not
-fix, are gathered in `docs/outside-reviews-2026-12-18.md`.
+fix, are gathered in `docs/outside-reviews-2026-12-18.md`. Project terms are defined
+in `docs/glossary.md`.
 
 Contributions: issues and pull requests welcome. Grade claims
 proven / working-but-certified / disputed / refused; a quote proves what
