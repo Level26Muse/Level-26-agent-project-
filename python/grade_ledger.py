@@ -343,7 +343,7 @@ _PUNCT_FRAMES=("say","next","observe","note","remember",
  # punctuated presenting idioms III: unpunctuated they govern
  # ("Imagine this the sky is blue" stipulates)
  "imagine this","fancy this","picture it","imagine it",
- "believe it","believe this","mind")
+ "believe it","believe this","mind","as follows","this way")
 def _assertive_frame(claim,quote):
     nq,nc=norm(quote),norm(claim)
     if not nc or nc not in nq: return False
@@ -360,8 +360,13 @@ def _assertive_frame(claim,quote):
            not _lq.rstrip(".! ").endswith(_f):
             hit.remove(_f)
     for _f in _PUNCT_FRAMES:
-        if _f not in hit and re.match(r"\s*"+re.escape(_f)+
-                                      r"\s*[,:\u2014.!;-]",_lq):
+        # A punctuated presenting clause asserts wherever it
+        # occurs in the quote, not only at quote start:
+        # "<claim>. Imagine this: <claim>" presents this world;
+        # the unpunctuated form governs a stipulated clause.
+        if _f not in hit and re.search(
+                r"(?:^|[.!?;]\s*)"+re.escape(_f)+
+                r"\s*[,:\u2014.!;-]",_lq):
             hit.append(_f)
     # bare look/see/listen assert only as discourse openers
     # ("Look, <claim>"), not governing a clause ("see if...")
@@ -378,6 +383,190 @@ def _assertive_frame(claim,quote):
     return not (set(rest.split())&{"not","never","false","wrong",
         "if","would","suppose","pretend","wish","hypothetically",
         "say","assume","imagine","consider","stipulate","grant"})
+# Frame-function joint (Qwen d2db8da6 exact open list, Dec 20,
+# 2026): classify each clause by what it does, wherever it sits
+# in the quote. A world-introducing/stipulative clause, a future
+# clause, an ascription, or a story/model/assumption clause caps
+# hypothetical even when an earlier sentence repeats the claim;
+# a cessation, auxiliary-ellipsis, or bare sarcasm fragment caps
+# semantic-negation. A punctuated this-world-presenting clause
+# (Imagine this:/Believe it:/As follows:/This way:/Say,/Next,)
+# asserts and is exempt above. Binding is by claim subject, or
+# pronoun + claim predicate, or full claim content -- a frame
+# about another topic does not cap this claim. Closed verb and
+# fragment classes remain labelled; support refused as truth.
+def _frame_function_guard(claim,quote):
+    ct=token_list(claim)
+    content=[w for w in ct if w not in STOP and w not in STRONG_NEG]
+    if len(content)<2: return None
+    subject,predicate=content[0],content[-1]
+    content_c={canon(w) for w in content}
+    claim_ts=set(ct)
+    _pron={"it","that","this","they","these","those"}
+    _cess={"ceased","cease","stopped","stop","quit","ended","end",
+           "finished","finish","discontinued","discontinue",
+           "terminated","terminate","expired","expire","lapsed",
+           "lapse","concluded","conclude","halted","halt"}
+    _sarcasm={"sure thing","nice one","good one","right on",
+              "yeah right","oh sure","nice try","big deal",
+              "very funny","good luck with that","tell me another",
+              "pull the other one","give me a break","spare me",
+              "get real","fat chance","no chance","oh brilliant",
+              "oh great","oh wonderful","sure you do"}
+    _stip=(r"suppose|imagine|picture|pretend|assume|posit|grant|"
+           r"consider|stipulate|hypothesise|hypothesize|"
+           r"visualise|visualize|envision|conjure|fancy|dream|"
+           r"daydream|fantasise|fantasize|hallucinate|postulate|"
+           r"speculate|surmise|invent|feign|presuppose|simulate|"
+           r"model|project|anticipate")
+    for raw in re.split(r"(?<=[.!?;])\s+|\n+",quote.strip()):
+        if not raw.strip(): continue
+        low=raw.lower(); s=norm(raw); toks=s.split(); ts=set(toks)
+        if not toks: continue
+        bound=(subject in ts or content_c<={canon(w) for w in toks}
+               or (predicate in ts and bool(ts&_pron)))
+        # bare sarcasm/agreement fragment: ambiguous by shape,
+        # labelled, and never corroborates on its own
+        if s in _sarcasm:
+            return ("semantic-negation",0.0)
+        # cessation: pronoun/claim subject + cessation verb or
+        # phrasal, bare or with being/to-be/predicate complement;
+        # negated cessation affirms and is left to the sweep
+        if not (claim_ts&_cess) and not (ts&{"not","never","no"}):
+            _subj=r"(?:it|that|this|they|the\s+"+re.escape(subject)+r"|"+re.escape(subject)+r")"
+            if re.match(r"\s*"+_subj+r"\s+(?:has\s+|have\s+|had\s+)?"
+                        r"(?:ceased|cease|stopped|stop|quit|ended|end|"
+                        r"finished|finish|discontinued|discontinue|"
+                        r"terminated|terminate|expired|expire|lapsed|"
+                        r"lapse|concluded|conclude|halted|halt)"
+                        r"(?:\s+(?:(?:being|to\s+be)(?:\s+"
+                        +re.escape(predicate)+r")?|applying|holding|"
+                        r"working|true|"+re.escape(predicate)+r"))?"
+                        r"\s*[.!?]*$",low) or \
+               re.match(r"\s*"+_subj+r"\s+(?:wound\s+down|petered\s+out|"
+                        r"fizzled\s+out|died\s+out|faded\s+(?:out|away)|"
+                        r"ran\s+out|gave\s+out|burned\s+out|burnt\s+out|"
+                        r"tapered\s+off|dwindled\s+away)\s*[.!?]*$",low):
+                return ("semantic-negation",0.0)
+        # auxiliary ellipsis: subject/pronoun + negated auxiliary
+        # + adjunct-only tail, predicate omitted ("it cannot be
+        # at present", "it had not been on Monday", "the dog did
+        # not yesterday"). A predicate tail ("it is not green")
+        # is other content and asserts in the sweep.
+        _adj=(r"(?:at\s+present|at\s+noon|at\s+midnight|now|today|"
+              r"yesterday|tomorrow|tonight|then|there|here|anymore|"
+              r"ever|again|currently|presently|recently|lately|"
+              r"on\s+(?:monday|tuesday|wednesday|thursday|friday|"
+              r"saturday|sunday)|in\s+(?:january|february|march|"
+              r"april|may|june|july|august|september|october|"
+              r"november|december)|this\s+(?:week|month|year|"
+              r"morning|afternoon|evening)|next\s+(?:week|month|"
+              r"year)|last\s+(?:week|month|year))")
+        if re.match(r"\s*(?:it|that|this|they|he|she|we|the\s+"
+                    +re.escape(subject)+r"|"+re.escape(subject)+r")\s+"
+                    r"(?:cannot|can't|could\s+not|would\s+not|"
+                    r"should\s+not|must\s+not|will\s+not|shall\s+not|"
+                    r"had\s+not|has\s+not|have\s+not|is\s+not|"
+                    r"are\s+not|was\s+not|were\s+not)\s+"
+                    r"(?:be|been)\s+"+_adj+r"\s*[.!?]*$",low) or \
+           re.match(r"\s*(?:it|that|this|they|he|she|we|the\s+"
+                    +re.escape(subject)+r"|"+re.escape(subject)+r")\s+"
+                    r"(?:did|does|do)\s+not\s+"+_adj+r"\s*[.!?]*$",low):
+            return ("semantic-negation",0.0)
+        if not bound: continue
+        # future tense bound to the claim predicate does not
+        # assert the present claim; a claim itself future-tense
+        # is untouched, and bare "it will be" carries no predicate
+        if not (claim_ts&{"will","shall","tomorrow","future","soon",
+                          "later","next"}) and (
+                re.search(r"\b(?:will|shall)\s+(?:have\s+been|be|"
+                          r"become|turn|stay|remain)\s+(?:\w+\s+)?"
+                          +re.escape(predicate)+r"\b",s)
+                or re.search(r"\bgoing\s+to\s+(?:be|become|turn|"
+                             r"stay|remain)\s+(?:\w+\s+)?"
+                             +re.escape(predicate)+r"\b",s)):
+            return ("hypothetical",0.20)
+        # story/model/world/assumption frame introducing the claim
+        if re.search(r"\b(?:inside|within|in)\s+(?:the|this|that|a|an)\s+"
+                     r"(?:story|model|world|scenario|narrative|fiction|"
+                     r"novel|film|play|tale|simulation|universe|"
+                     r"reality)\b",s) or \
+           re.search(r"\b(?:world|model|scenario|story|universe|"
+                     r"reality)\s+where\b",s) or \
+           re.search(r"\b(?:assumption|hypothesis|premise|"
+                     r"supposition)\s+(?:is|that)\b",s):
+            return ("hypothetical",0.20)
+        # stipulative imperative at a clause start governing the
+        # claim clause/world/as-complement; punctuated presenting
+        # idiom at the same start is exempt
+        for m in re.finditer(r"(?:^|[:;,]\s*)(?:just\s+|please\s+|"
+                             r"now\s+)?("+_stip+r")\b",low):
+            tail=low[m.end():]
+            if m.group(1) in ("imagine","picture","fancy","consider") and \
+               re.match(r"\s+(?:this|that|it)\s*[:,.!;-]",tail):
+                continue
+            if m.group(1) in ("imagine","picture","fancy","consider") and \
+               re.match(r"\s+it\s+(?:this\s+way|as\s+follows|"
+                        r"like\s+this)\s*[:,.!;-]",tail):
+                continue  # presenting it-this-way/as-follows
+            if m.group(1)=="consider" and re.match(
+                    r"\s+the\s+(?:evidence|facts|record|proof|data)\b",
+                    tail):
+                continue  # presenting evidence, not stipulation
+            return ("hypothetical",0.20)
+        if re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?say\s+"
+                     r"(?:that\s+|the\s+"+re.escape(subject)+r"\b|"
+                     r"it\s+(?:is|was|were)\b|"+re.escape(subject)+r"\b)",
+                     low):
+            return ("hypothetical",0.20)
+        if re.search(r"(?:^|[:;,]\s*)let\s+(?:the\s+"
+                     +re.escape(subject)+r"|it|this|that)\s+be\s+"
+                     +re.escape(predicate)+r"\b",low):
+            return ("hypothetical",0.20)
+        if re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?"
+                     r"(?:play\s+along|go\s+along|humour\s+me|"
+                     r"humor\s+me|indulge\s+me|suspend\s+disbelief|"
+                     r"close\s+your\s+eyes|how\s+about|what\s+about)\b",
+                     low):
+            return ("hypothetical",0.20)
+        if re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?"
+                     r"(?:enter|fabricate|create|build|make\s+up|"
+                     r"dream\s+up|step\s+into|welcome\s+to|permit|"
+                     r"allow|take|accept)\s+(?:a|the|this|that)\s+"
+                     r"(?:world|model|scenario|story|universe|"
+                     r"reality)\b",low):
+            return ("hypothetical",0.20)
+        # ascription: see/view/think-of/deem/judge/hold/take/
+        # treat/regard/count/call/concede/grant framing the claim
+        # as/to-be/that/predicate; presenting see/note/observe/
+        # remember/understand/know that and hold-in-mind assert
+        if re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?"
+                     r"(?:see|view|think\s+of)\s+(?:the\s+"
+                     +re.escape(subject)+r"|it|this|that)\s+"
+                     r"(?:as\s+(?!follows\b)|to\s+be\b)",low) or \
+           re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?"
+                     r"(?:deem|judge|hold)\s+(?:that\s+|the\s+"
+                     +re.escape(subject)+r"\b|it\s+(?!true\b)|"
+                     +re.escape(subject)+r"\b)",low) or \
+           re.search(r"\btake\s+it\s+that\b",low) or \
+           re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?"
+                     r"(?:take|treat|regard|count|call)\s+(?:the\s+"
+                     +re.escape(subject)+r"|it|this|that)\s+"
+                     r"(?:as|to\s+be|"+re.escape(predicate)+r")\b",low) or \
+           re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?"
+                     r"(?:concede|grant)\s+that\b",low):
+            return ("hypothetical",0.20)
+        # ascription imperative over the claim subject/pronoun
+        if re.search(r"(?:^|[:;,]\s*)(?:just\s+|please\s+)?"
+                     r"(?:label|describe|paint|make|define|mark|name|"
+                     r"set|turn|colour|color|portray|depict|render|"
+                     r"characterise|characterize|score)\s+(?:the\s+"
+                     +re.escape(subject)+r"|it|this|that)\s+"
+                     r"(?:as\s+|to\s+be\s+|to\s+)?"
+                     +re.escape(predicate)+r"\b",low) and \
+           not re.search(r"\bmake\s+it\s+(?:clear|plain)\b",low):
+            return ("hypothetical",0.20)
+    return None
 def tokens(s): return set(token_list(s))
 def _clause_bounds(s):
     """Token indices that start a new clause (after . ; : ! ? , or clause word)."""
@@ -1535,10 +1724,13 @@ def _sentence_negation(claim,quote):
         # neither...nor is one negation, not two flips
         _nn=1 if "neither" in t and "nor" in t else 0
         # a denial-shaped word that is claim content ("council
-        # rejected the plan") is the proposition, not a flip
-        return flips(t)-_nn+sum(w in denial_pred
-                                and w not in SEMANTIC_NEG
-                                and w not in content for w in t)
+        # denied/rejected the plan", fronted or not) is the
+        # proposition, not a flip -- semantic-negator spelling
+        # must not decide council fronting
+        return sum(w in STRONG_NEG or w in SEMANTIC_NEG
+                   for w in t if w not in content)-_nn+sum(
+                       w in denial_pred and w not in SEMANTIC_NEG
+                       and w not in content for w in t)
     # proposition units: full content present
     matching=opposite=False; matching_flips=0; matching_governed=False; opposite_governed=False
     prop_idx=set()
@@ -1591,8 +1783,30 @@ def _sentence_negation(claim,quote):
         if i in prop_idx: continue
         us=set(u)
         pronoun=bool(us&{"it","that","this"})
-        if pronoun and us&{"stopped","ceased"} and "being" in us:
-            continue  # sweep: stopped being <predicate> denies
+        if pronoun and us&{"stopped","ceased","quit","ended",
+                           "discontinued","terminated"}:
+            continue  # sweep/frame guard: cessation denies
+        # cleft/reporting negation bound to another subject
+        # ("it is the sea that is not blue", "it is said the sea
+        # is not blue") is other-topic negation; the same shape
+        # with the claim subject ("it is the sky that is not
+        # blue") still flips
+        if pronoun and flips(u) and subject not in us:
+            _neg_at=next((j for j,w in enumerate(u)
+                          if w in STRONG_NEG or w in SEMANTIC_NEG),None)
+            if _neg_at is not None:
+                _other=[w for w in u[:_neg_at]
+                        if w not in STOP and w not in content
+                        and not w.endswith("ly")
+                        and w not in denial_pred
+                        and w not in affirm_pred
+                        and w not in {"it","that","this","is","are",
+                                      "was","were","said","reported",
+                                      "claimed","says","reports",
+                                      "very","simply","absolutely",
+                                      "really","truly","just"}]
+                if _other:
+                    continue
         if pronoun and content and (content-{subject})<=us and len(content)>=2:
             # "the sky is not green; it is blue": pronoun unit
             # asserts the predicate; parity decides matching
@@ -1719,7 +1933,22 @@ def _sentence_negation(claim,quote):
       "robust","sturdy","durable","permanent","eternal","universal",
       "absolute","complete","total","entire","whole","perfect",
       "incontestable","unchallengeable","current","ongoing","works",
-      "holds","stands","applies","endures","persists","continues"}
+      "holds","stands","applies","endures","persists","continues",
+      # positive evaluative tail class (Qwen d2 frame-function):
+      # noteworthy/witty/graceful/stunning/astounding and kin
+      # affirm by valence, not by exact string
+      "noteworthy","witty","graceful","stunning","astounding",
+      "captivating","enchanting","dazzling","mesmerising",
+      "mesmerizing","entrancing","riveting","spellbinding",
+      "uplifting","heartening","refreshing","pleasing",
+      "satisfying","rewarding","gratifying","heartwarming",
+      "inspiring","admirable","praiseworthy","laudable",
+      "estimable","creditable","radiant","serene","vivid",
+      "glorious","majestic","peaceful","tranquil","luminous",
+      "exquisite","sublime","grand","noble","worthy","valuable",
+      "precious","exceptional","magnificent","phenomenal",
+      "terrific","fabulous","superlative","peerless",
+      "incomparable","delightful","charming","breathtaking"}
     _neutral={"monday","tuesday","wednesday","thursday","friday",
       "saturday","sunday","january","february","march","april",
       "may","june","july","august","september","october",
@@ -1747,7 +1976,13 @@ def _sentence_negation(claim,quote):
       "methodology","limitations","acknowledgements","acknowledgments",
       "ethics","keywords","contents","preface","glossary","index","timeline",
       "above","below","overhead","inside","outside","upstairs",
-      "downstairs","ever","always","forever","still","currently"}
+      "downstairs","ever","always","forever","still","currently",
+      # topic/time predicate class: season, time-of-day and
+      # topic nouns comment on topic/time, not truth
+      "autumn","fall","winter","spring","summer","teatime",
+      "daytime","nighttime","season","colour","color","hue",
+      "shade","tone","topic","subject","matter","issue","point",
+      "theme","question","focus","category","heading","weather"}
     _speech={"remark","version","account","story","tale","idea","talk","affair","sum","lot",
       "notion","theory","report","note","claim","statement",
       "assertion","proposition","words","word","quote","quoted",
@@ -1785,6 +2020,41 @@ def _sentence_negation(claim,quote):
         # kind-regression, three rounds)
         if ts and ts<=(content|STOP) and ts&content:
             continue
+        # topic-subject clause ("the subject/matter/issue/point/
+        # theme is colour") comments on topic, not truth, unless
+        # its predicate itself denies ("the point is false")
+        if t[:2] and t[0]=="the" and len(t)>1 and t[1] in {
+                "subject","matter","issue","point","theme","topic",
+                "question","focus","category","heading"} and \
+           not (ts&denial_pred) and not (ts&SEMANTIC_NEG) and \
+           not (ts&STRONG_NEG):
+            continue
+        # other-source totality denial before the claim
+        # ("nothing in the rumour is true. <claim>") is bound to
+        # its source and stays out; a speech-noun denial after
+        # the claim ("<claim>. the report is false") still flags
+        if prop_idx and i<min(prop_idx) and \
+           t[:1] in (["nothing"],["none"]) and \
+           ts&{"rumour","rumor","report","story","account",
+               "version","forecast","news"} and not (content&ts) and \
+           not (ts&{"it","that","this","these","those"}):
+            continue
+        # cleft/reporting negation bound to another subject
+        # stays out of the sweep (see partial-pronoun pass)
+        if t[:2]==["it","is"] and subject not in ts and flips(t):
+            _neg_at=next((j for j,w in enumerate(t)
+                          if w in STRONG_NEG or w in SEMANTIC_NEG),None)
+            if _neg_at is not None and [w for w in t[:_neg_at]
+                    if w not in STOP and w not in content
+                    and not w.endswith("ly")
+                    and w not in denial_pred
+                    and w not in affirm_pred
+                    and w not in {"it","that","this","is","are",
+                                  "was","were","said","reported",
+                                  "claimed","says","reports",
+                                  "very","simply","absolutely",
+                                  "really","truly","just"}]:
+                continue
         # elliptical denial by shape (Qwen eb19 areas): pronoun
         # + copula + negator + adjunct-only tail (temporal
         # adverbial or prepositional adjunct, no predicate of
@@ -2350,6 +2620,8 @@ def negation_assessment(claim,quote):
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",1.0)  # base score already ~0
+    _frame=_frame_function_guard(claim,quote)
+    if _frame and _frame[0]=="semantic-negation": return _frame
     if _assertive_frame(claim,quote): return ("none",1.0)
     sent=_sentence_negation(claim,quote)
     if sent==-2: return ("strong",0.0)
@@ -2486,6 +2758,8 @@ def assertion_guard(claim,quote):
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",0.0)
+    _frame=_frame_function_guard(claim,quote)
+    if _frame: return _frame
     if _assertive_frame(claim,quote): return ("asserted",1.0)
     lo,hi=span
     if any(c in quote for c in "?\uff1f\u2753"):

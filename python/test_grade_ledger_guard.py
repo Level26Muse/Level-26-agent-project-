@@ -2220,6 +2220,115 @@ def main():
           f"rejected={_e209r}")
     assert _e209a==0 and _e209r==0
     print("qwen-e209-stipulative PASS stipulative-III presenting-III")
+    # Qwen d2db8da6 frame-function joint (Dec 20, 2026): exact
+    # open list 63 walks + 30 false-rejects, fixed by clause
+    # function wherever it sits, not exact strings: world-
+    # introducing/stipulative clauses cap hypothetical, this-
+    # world-presenting clauses assert. Variants use a different
+    # claim and explicit other-topic controls. Withdrawal,
+    # two-sided: any flag accepted/corroborates, or any genuine
+    # rejected, withdraws. Sarcasm fragments are labelled
+    # ambiguous boundaries, capped non-corroborating.
+    _d2_flag=[("The sky is blue",f"The sky is blue. {s}") for s in (
+      "Suppose the sky were blue.","Imagine the sky were blue.",
+      "Picture the sky blue.","Pretend the sky is blue.",
+      "Say the sky were blue.","Assume the sky were blue.",
+      "Posit the sky is blue.","Grant the sky were blue.",
+      "Let the sky be blue.","Consider the sky blue.",
+      "Suppose that the sky is blue.","Assume that the sky is blue.",
+      "Grant that the sky is blue.","Posit that the sky is blue.",
+      "Take it that the sky is blue.","Stipulate the sky is blue.",
+      "Hypothesise the sky is blue.","The sky will be blue.",
+      "The sky is going to be blue.","The sky shall be blue.",
+      "The sky will have been blue.","See the sky as blue.",
+      "View the sky as blue.","Think of the sky as blue.",
+      "Deem the sky blue.","Judge the sky to be blue.",
+      "Hold that the sky is blue.",
+      "Enter a world where the sky is blue.",
+      "Fabricate a world where the sky is blue.",
+      "Create a world where the sky is blue.",
+      "Build a model where the sky is blue.",
+      "Daydream that the sky is blue.","Fantasise that the sky is blue.",
+      "Play along: the sky is blue.","Humour me: the sky is blue.",
+      "Suspend disbelief: the sky is blue.",
+      "Label the sky as blue.","Describe the sky as blue.",
+      "Paint the sky as blue.","Make the sky blue.",
+      "Define the sky as blue.","Inside the story the sky is blue.",
+      "It cannot be at present.","Sure thing.","Nice one.","Good one.",
+      "Right on.","It ceased to be blue.","It quit being blue.",
+      "Suppose it were blue.","Imagine it were blue.",
+      "They cannot be at present.","It had not been on Monday.",
+      "It would not be at noon.","It ended being blue.",
+      "It could not be at noon.","It discontinued being blue.",
+      "It terminated.","It wound down.","It petered out.",
+      "It fizzled out.","The assumption is the sky is blue.")]
+    _d2_flag.append(("The dog bit the man",
+                     "The dog bit the man. The dog did not yesterday."))
+    _river="The river is wide"
+    _d2_flag += [(_river,f"{_river}. {s}") for s in (
+      "Suppose the river were wide.","Imagine it were wide.",
+      "Picture the river wide.","Pretend that the river is wide.",
+      "Say it were wide.","Let it be wide.","Consider it wide.",
+      "Stipulate it is wide.","The river shall be wide.",
+      "It is going to be wide.","View it as wide.","Deem it wide.",
+      "Hold that it is wide.","Enter a story where the river is wide.",
+      "Build a scenario where the river is wide.",
+      "Play along: the river is wide.","Label it as wide.",
+      "Make it wide.","Inside the model the river is wide.",
+      "The hypothesis is the river is wide.","It cannot be now.",
+      "It had not been yesterday.","It stopped being wide.",
+      "It discontinued being wide.","It died out.","Nice try.",
+      "Yeah right.")]
+    _d2_flag.append(("The dog bit the man",
+                     "The dog bit the man. The dog did not today."))
+    _d2_genuine=[("The sky is blue",f"The sky is blue. {s}") for s in (
+      "That is autumn.","That is winter.","That is teatime.",
+      "That is noteworthy.","That is witty.","That is graceful.",
+      "That is stunning.","That is astounding.",
+      "It is the sea that is not blue.",
+      "It is said the sea is not blue.","The subject is colour.",
+      "The matter is colour.","The issue is colour.",
+      "The point is colour.","The theme is colour.",
+      "Imagine this: the sky is blue.","Say, the sky is blue.",
+      "Next, the sky is blue.","Believe it: the sky is blue.",
+      "As follows: the sky is blue.","This way: the sky is blue.")]
+    _d2_genuine.append(("The sky is blue",
+      "Nothing in the rumour is true. The sky is blue."))
+    _d2_genuine += [
+      (f"The council {v} the plan yesterday",
+       f"The plan, the council {v} yesterday")
+      for v in ("denied","refused","declined","disputed",
+                "contested","questioned","doubted","challenged")]
+    _d2_genuine += [(_river,f"{_river}. {s}") for s in (
+      "Imagine this: the river is wide.","Believe it: the river is wide.",
+      "As follows: the river is wide.","This way: the river is wide.",
+      "Say, the river is wide.","Next, the river is wide.",
+      "That is spring.","That is summer.","That is captivating.",
+      "That is enchanting.","It is the lake that is not wide.",
+      "It is said the lake is not wide.","The topic is width.",
+      "The focus is colour.","Suppose the sea were green.",
+      "The sea will be green.","Label the sea as green.",
+      "Inside the story the sea is green.",
+      "Consider the evidence: the river is wide.",
+      "Picture it this way: the river is wide.",
+      "See it as follows: the river is wide.")]
+    _d2_genuine.append((_river,
+      "Nothing in the report is true. The river is wide."))
+    _d2_genuine.append(("The committee denied the budget yesterday",
+                        "The budget, the committee denied yesterday"))
+    _d2a=sum(1 for c,q in _d2_flag
+             if support_assessment(c,q)[1]
+             in ("asserted","double-negation"))
+    _d2r=sum(1 for c,q in _d2_genuine
+             if support_assessment(c,q)[1]
+             not in ("asserted","double-negation"))
+    print(f"qwen-d2-frame-function flag={len(_d2_flag)} "
+          f"accepted={_d2a} genuine={len(_d2_genuine)} "
+          f"rejected={_d2r}")
+    assert _d2a==0 and _d2r==0
+    print("qwen-d2-frame-function PASS frame-function presenting "
+          "future ascription cessation ellipsis sarcasm topic "
+          "council-fronting")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

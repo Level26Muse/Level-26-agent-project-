@@ -1408,3 +1408,31 @@ Boundaries: closed verb/frame lists; bare reckon stays
 attribution, labelled ambiguous; concede/grant-that
 stipulative reading labelled; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this lane.
+
+Dec 20, 2026 Qwen d2db8da6 frame-function joint (paced lane;
+exact Qwen open list on disk, 63 walks + 30 false-rejects):
+clauses classified by function wherever they sit, bound to the
+claim subject/predicate; world-introducing/stipulative clauses
+(bare imperatives suppose/imagine/picture/pretend/say/assume/
+posit/grant/consider/stipulate/hypothesise, let-be, play-along/
+humour-me/suspend-disbelief, world/model creation or entry,
+assumption/hypothesis, inside/within story/model/world,
+ascription see/view/think-of-as and deem/judge/hold-that,
+label/describe/paint/make/define over the claim subject) and
+future tense bound to the claim predicate cap hypothetical;
+cessation and auxiliary-ellipsis cap semantic-negation; bare
+sarcasm/agreement fragments cap semantic-negation as labelled
+ambiguous boundaries. This-world-presenting clauses assert
+anywhere in the quote, including punctuated Imagine this:/
+Believe it:/As follows:/This way:/Say,/Next, and consider-the-
+evidence / it-this-way / it-as-follows; topic/positive tails,
+bound-subject cleft/reporting negation, pre-claim other-source
+totality, and council topicalised fronting assert. Guard
+stratum qwen-d2-frame-function flag91 accepted 0 genuine53
+rejected 0 (exact 63+30 plus shape variants); prior strata
+held; exact Qwen list house score 63/63 capped, 30/30
+asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
+verb/frame/sarcasm/topic lists; sarcasm beyond labelled shapes
+unread; support/ranking refused as truth; sealed canary
+withheld; CI unconfirmed through this lane; local only, not
+pushed or sent pending Patrick approval.
