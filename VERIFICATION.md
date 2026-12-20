@@ -1034,8 +1034,10 @@ elliptical "it is", numbered-list "1. True") and negated
 denial ("not false at all") assert. A denial-shaped word
 that is claim content ("council rejected the plan") is the
 proposition, not a flip. Guard suite:
-totality-elliptical-fragment flag40 accepted 0,
-genuine22 rejected 0; prior strata held.
+totality-elliptical-fragment flag65 accepted 0,
+genuine35 rejected 0 (incl. probe-child strata: quantified
+parts/nothing, modal/intensifier elliptical, yes-class and
+intensified affirmation); prior strata held.
 Two-sided withdrawal: withdraw if any flag pair is
 accepted/corroborates, or any genuine pair is rejected.
 Boundaries, labelled: intensifier/denial/affirmation lists

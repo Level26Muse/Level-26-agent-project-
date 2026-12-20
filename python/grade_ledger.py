@@ -921,7 +921,7 @@ def _sentence_negation(claim,quote):
       "disproven","disproved","retracted","fake","hoax","phony",
       "counterfeit","invented","misleading","deceptive","propaganda",
       "shaky","suspect","fishy","sketchy","unsubstantiated",
-      "uncorroborated","dispute","disputes","contest","fiction","lies",
+      "uncorroborated","dispute","disputes","contest","fiction","lies","baloney",
       "rubbish","garbage","rejected","rejecting","dismissed","reject",
       "rejects","dismiss",
       "contests","debunk","disprove","retract","yarn","stretch"}
@@ -1088,7 +1088,9 @@ def _sentence_negation(claim,quote):
       "notion","theory","report","note","claim","statement",
       "assertion","proposition","words","word","quote","quoted",
       "rumour","rumor","forecast","news","message","post","text",
-      "sentence","line","passage","argument","case","point","thing",
+      "sentence","line","passage","argument","case","point","thing","part",
+      "bit","detail","aspect","syllable","element","component","fragment",
+      "segment","count","respect","single",
       "everything","nothing","part","whole","entirety"}
     _copula={"is","are","was","were","be","been","being","seems",
       "seem","appears","appear","remains","remain","proves",
@@ -1134,8 +1136,12 @@ def _sentence_negation(claim,quote):
           "are","was","were","do","does","did","has","have","had",
           "not","no","never","n't","isn't","aren't","wasn't",
           "weren't","don't","doesn't","didn't","haven't","hasn't",
-          "ain't","isnt","didnt","doesnt","in","fact"}
-        if ts&STRONG_NEG and ts<=(_ellip|content|STOP):
+          "ain't","isnt","didnt","doesnt","in","fact","at","all","least",
+          "way","means","case","whatsoever","stretch","bit","circumstances",
+          "definitely","surely","undoubtedly","positively","nope","will",
+          "would","could","should","must","can","may","might","shall","be",
+          "such","thing","under","by","any","respect","time","one","a"}
+        if ts&(STRONG_NEG|{"nope"}) and ts<=(_ellip|content|STOP):
             if matching: denial_parities.add(1)
             continue
         if t[:2] in (["yeah","right"],["oh","sure"]):
@@ -1154,7 +1160,9 @@ def _sentence_negation(claim,quote):
         _intens={"pure","total","complete","utter","simply","absolutely",
           "completely","totally","wholly","entirely","really","truly",
           "just","plain","sheer","outright","percent","100","in","toto",
-          "every","all","respect","respects","through","and"}
+          "every","all","respect","respects","through","and","bit","part",
+          "detail","single","word","syllable","aspect","element","zero","0",
+          "nothing","none","no","not","never"}
         _frag=[w for w in t if w not in discourse or w in affirm_pred]
         if _frag and all(w.isdigit() for w in _frag):
             continue
@@ -1165,13 +1173,25 @@ def _sentence_negation(claim,quote):
         if t in (["yes"],["yes","indeed"],["indeed"],["it","is"],
                  ["yes","it","is"],["that","is","so"]):
             affirmation=True; continue
-        if len(_frag)<=6 and not (content&set(_frag)):
+        if t in (["yep"],["yeah"],["sure"],["yes","it","is"]):
+            affirmation=True; continue
+        if len(t)<=4 and t[0] in ("it","that","this") and \
+           set(t[1:])<={"will","would","could","should","must","can",
+                        "might","shall","does","did","has","been","be",
+                        "was","is","truly","certainly","definitely",
+                        "really","so","indeed"}:
+            affirmation=True; continue
+        if t in (["not","exactly"],["not","quite"],["not","entirely"],
+                 ["not","completely"],["sort","of","not"],
+                 ["kind","of","not"],["not","really"]):
+            weak_affirm=True; continue
+        if len(_frag)<=7 and not (content&set(_frag)):
             _fset=set(_frag)
             _rest=[w for w in _frag if w not in _intens
                    and w not in STRONG_NEG
                    and w not in {"at","all","remotely","even","least",
                                  "the","a","an","in","of","it","is"}]
-            if _fset&STRONG_NEG and _rest and all(
+            if (_fset&STRONG_NEG or "0" in _fset) and _rest and all(
                     w in affirm_pred for w in _rest):
                 denial_parities.add(1); continue
             if _fset&STRONG_NEG and _rest and all(
@@ -1219,7 +1239,11 @@ def _sentence_negation(claim,quote):
                                   "kind","somewhat","partly","mostly",
                                   "partially","largely","roughly","hardly",
                                   "scarcely","barely","almost","nearly",
-                                  "more","less","than","neither","nor","ish"}]
+                                  "more","less","than","neither","nor","ish",
+                                  "completely","totally","utterly","entirely",
+                                  "wholly","altogether","thoroughly","fully",
+                                  "percent","100","respect","respects","toto",
+                                  "through","every","all","zero","0"}]
         _known=bool(ps&denial_pred) or bool(ps&SEMANTIC_NEG)
         _morph=any(w not in _positive and
                    ((w.startswith(("un","dis","non")) and len(w)>5)
@@ -1257,12 +1281,20 @@ def _sentence_negation(claim,quote):
                 and w not in STRONG_NEG and w not in _positive
                 and w not in {"_idiom_","doubt","only","question","whole","entire",
                               "everything","nothing","all","every","each",
-                              "none","thing","part","percent",
+                              "none","thing","part","percent","bit","detail",
+                              "aspect","syllable","element","component",
+                              "fragment","segment","count","respect","single",
+                              "parts","bits","details","aspects","elements",
+                              "components","there","one","any","single",
                               "wonder","least","less","made","up",
                               "thin","air","scrutiny","apart",
                               "merit","foundation","basis","out"}]
         if len(_topic)>=2 and not (content&ts):
             continue
+        if len(_topic)==1 and not (content&ts) and _subj and \
+           _subj[0] not in anaphor and not (set(_subj)&_speech - {"claim"}) \
+           and "claim" in _subj:
+            continue  # "soup claim is false": own concrete topic
         # claim content mixed into the unit exempts it only when
         # no denial shape rides along ("sky is not green"
         # asserts; "remark about the sky is false" denies)
@@ -1273,7 +1305,7 @@ def _sentence_negation(claim,quote):
                         and w not in affirm_pred]
             if not (_zone and _unk_mixed):
                 continue
-        _unknown=(_zone and _cop is not None and any(
+        _unknown=(_zone and _cop is not None and not (ps&affirm_pred) and any(
             w not in _positive and w not in _neutral
             and w not in colours and w not in affirm_pred
             and w not in content
@@ -1534,7 +1566,9 @@ def assertion_guard(claim,quote):
     if "..." in quote or "\u2026" in quote or re.search(
             r"(\u2014|--|\.\s*\.\s*\.|\.\.)\s*$",quote.strip()) or \
             (qt and qt[-1] in {"and","or","but","the","a","of","to","is","are","was","with"}
-             and qt[-2:] not in (["it","is"],["that","is"])):
+             and qt[-2:] not in (["it","is"],["that","is"])
+             and not (qt[-1] in {"is","are","was"}
+                      and re.search(r"[.!;]\s+[^.!;]*\.?$",quote.strip()))):
         return ("truncated",0.20)
     return ("asserted",1.0)
 def content_floor(claim,quote):
