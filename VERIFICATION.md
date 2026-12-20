@@ -1190,3 +1190,37 @@ Boundaries: lists remain closed lexical; unknown positive/
 neutral predicates abstain or assert by shape; sarcasm beyond
 labelled shapes unread; support refused as truth; sealed
 canary withheld; CI state unconfirmed through this lane.
+
+Dec 19, 2026 late — Qwen eb19 joint (parent eb19f4b9).
+Elliptical denial by shape: pronoun + copula + negator +
+adjunct-only tail (temporal adverbial or prepositional
+adjunct, no predicate of its own) denies however spelled
+(it is not this week / tomorrow / in January / on any
+reading / by any measure); predicate tails (not green /
+raining) assert. Comparative valence: more <negative
+adjective> than true, less true than <negative>, mostly/
+largely/partly/increasingly/becoming-more <negative> deny
+(flawed/fictional/defective class, not only false-side
+words). Sarcasm fragments oh brilliant / big deal / very
+funny / good luck with that deny; ambiguous sure thing /
+right on / good one remain asserted (genuine reading
+indistinguishable, labelled). Neutral/positive tails
+dusk/dawn/twilight, exceptional/magnificent class, well
+done, and heading words method/data/analysis/findings/
+evidence/materials/procedure assert. Council kind-
+regression fixed: a proposition fragment whose denial-
+shaped words are all claim content (the plan, the council
+rejected yesterday) is asserted, not double-negation.
+Guard stratum qwen-eb19 flag21 accepted 0 genuine15
+rejected 0; prior strata held. Nursery coverage: no-
+geometry and no-rival graduation checks added with paired
+controls (identical rival refuses, degenerate centroid
+refuses); abstention counted as a completed retrieval,
+refused retrieve not counted; retrievals counter is
+bookkeeping, not validated provenance (declared).
+Nursery 182 checks. Two-sided withdrawal: withdraw if
+any eb19 flag corroborates, any genuine rejects, council
+regresses, or no-geometry/no-rival graduation breaks.
+Boundaries: closed lexical valence lists; sarcasm beyond
+labelled shapes unread; support refused as truth; sealed
+canary withheld; CI unconfirmed through this lane.

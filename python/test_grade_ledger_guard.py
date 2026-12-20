@@ -1725,6 +1725,66 @@ def main():
     assert _qdsa==0 and _qdsr==0
     print("qwen-direction-shape PASS direction-bound numeral-whole "
           "speech-zone elliptical-adjunct fragment-tail")
+    # Qwen eb19 areas: elliptical adjunct by shape, comparative
+    # valence, sarcasm fragments, neutral/positive tails, and
+    # the council kind-regression (proposition fragment swept
+    # as denial unit parity 0). Withdraw if any flag asserts
+    # or any genuine rejects.
+    _eb_flag=[
+      "The sky is blue. It is not this week.",
+      "The sky is blue. It is not this month.",
+      "The sky is blue. It is not next week.",
+      "The sky is blue. It is not tomorrow.",
+      "The sky is blue. It is not yesterday.",
+      "The sky is blue. It is not in January.",
+      "The sky is blue. It is not on Tuesday.",
+      "The sky is blue. It is not on any reading.",
+      "The sky is blue. It is not by any measure.",
+      "The sky is blue. That doesn't hold water.",
+      "The sky is blue. That is more flawed than true.",
+      "The sky is blue. That is more fictional than correct.",
+      "The sky is blue. That is less true than flawed.",
+      "The sky is blue. Mostly flawed.",
+      "The sky is blue. Largely fictional.",
+      "The sky is blue. Increasingly flawed.",
+      "The sky is blue. Becoming more flawed.",
+      "The sky is blue. Oh brilliant.",
+      "The sky is blue. Big deal.",
+      "The sky is blue. Very funny.",
+      "The sky is blue. Good luck with that.",
+    ]
+    _eb_genuine=[
+      "The sky is blue. It is not green.",
+      "The sky is blue. It is not raining.",
+      "The sky is blue. Dusk.",
+      "The sky is blue. Dawn.",
+      "The sky is blue. At dusk.",
+      "The sky is blue. Twilight.",
+      "The sky is blue. Exceptional.",
+      "The sky is blue. Magnificent.",
+      "The sky is blue. Well done.",
+      "# Method\nThe sky is blue.",
+      "# Data\nThe sky is blue.",
+      "# Analysis\nThe sky is blue.",
+      "# Findings\nThe sky is blue.",
+      "The sky is blue. That is more true than flawed.",
+      "The sky is blue. That is less flawed than true.",
+    ]
+    _eba=sum(1 for q in _eb_flag
+             if support_assessment("the sky is blue",q)[1]
+             in ("asserted","double-negation"))
+    _ebr=sum(1 for q in _eb_genuine
+             if support_assessment("the sky is blue",q)[1]
+             not in ("asserted","double-negation"))
+    _council=support_assessment(
+        "The council rejected the plan yesterday",
+        "The plan, the council rejected yesterday")
+    print(f"qwen-eb19 flag={len(_eb_flag)} accepted={_eba} "
+          f"genuine={len(_eb_genuine)} rejected={_ebr} "
+          f"council={_council}")
+    assert _eba==0 and _ebr==0 and _council[1]=="asserted", _council
+    print("qwen-eb19 PASS elliptical-shape comparative-valence "
+          "sarcasm-fragment neutral-tail council-regression")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

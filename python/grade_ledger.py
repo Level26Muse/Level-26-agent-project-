@@ -1042,7 +1042,9 @@ def _sentence_negation(claim,quote):
       "a","an","the","my","your","his","her","our","their","i","you",
       "he","she","they","we","what","whatever","whoever","whichever",
       "true","false","correct","right","accurate","valid","wrong",
-      "tosh","hogwash","malarkey","invention","fantasy","trash",
+      "tosh","hogwash","malarkey","invention","fantasy","trash","flawed",
+      "fictional","defective","nonsensical","unreliable","unconvincing",
+      "weak","imaginary","illusory","mythical","legendary","apocryphal",
       "junk","crap","bull","rot","nonsense","baloney","rubbish",
       "incorrect","untrue","and","or","but","not","no","never"}
     _aff_dir=[r"more (?:true|right|correct) than (?:false|wrong|incorrect|not)",
@@ -1085,7 +1087,18 @@ def _sentence_negation(claim,quote):
       r"(?:leaning|tending|leans|tends) (?:false|against)",
       r"approaching (?:the )?(?:falsity|error|falsehood|untruth)",
       r"less (?:truer|closer to truth|nearer to truth)",
-      r"(?:heads|veering|veers) away from (?:the )?truth"]
+      r"(?:heads|veering|veers) away from (?:the )?truth",
+      # comparative valence by shape (Qwen eb19 areas): more
+      # <negative-adjective> than true denies however the
+      # adjective is spelled; the adjective class is valence,
+      # not the four false-side words alone
+      r"more (?:flawed|fictional|defective|nonsensical|unreliable|unconvincing|weak|imaginary|illusory|mythical|legendary|apocryphal|unsound|invalid|dubious|absurd|baseless|fabricated|shaky|fake|unfounded|contested|debunked|erroneous|bogus|misleading|inaccurate|untrue|fictitious|spurious|groundless|untenable|implausible|incredible|unreal|doubtful|questionable|unsupported|unproven|unverified|unconfirmed|disputed|retracted|phony|counterfeit|invented|deceptive|suspect|fishy|sketchy|unsubstantiated|uncorroborated|ridiculous|preposterous|impossible|mistaken|unfounded) than (?:true|right|correct|accurate|valid|sound|not)",
+      r"less (?:true|right|correct|accurate|valid|sound) than (?:flawed|fictional|defective|nonsensical|unreliable|weak|imaginary|illusory|mythical|legendary|apocryphal|unsound|invalid|dubious|absurd|baseless|fabricated|shaky|fake|unfounded|bogus|misleading|inaccurate|fictitious|spurious|untenable|implausible|doubtful|unsupported|unproven|disputed|invented|suspect|ridiculous|mistaken)",
+      r"(?:closer|nearer) to (?:flawed|fictional|defective|imaginary|illusory|mythical|legendary|apocryphal|fake|bogus|fiction|falsehood|falsity) than (?:true|right|correct|truth)",
+      r"(?:flawed|fictional|defective|imaginary|illusory|mythical|fake|bogus|fiction) (?:more|rather) than (?:true|right|correct)",
+      r"(?:mostly|largely|predominantly|chiefly|mainly|partly|partially|somewhat) (?:flawed|fictional|defective|nonsensical|unreliable|unconvincing|weak|imaginary|illusory|mythical|legendary|apocryphal|unsound|invalid|dubious|absurd|baseless|fabricated|shaky|fake|unfounded|contested|debunked|erroneous|bogus|misleading|inaccurate|fictitious|spurious|groundless|untenable|implausible|doubtful|questionable|unsupported|unproven|disputed|invented|suspect|ridiculous|mistaken)",
+      r"(?:increasingly|more and more) (?:flawed|fictional|defective|unreliable|weak|imaginary|illusory|mythical|fake|bogus|misleading|inaccurate|dubious|absurd|shaky|unsound|invalid|untenable|implausible|doubtful|unsupported|disputed|suspect|ridiculous)",
+      r"(?:becoming|getting|growing) (?:more )?(?:flawed|fictional|defective|unreliable|weak|imaginary|illusory|mythical|fake|bogus|misleading|inaccurate|dubious|absurd|shaky|unsound|invalid|untenable|implausible|doubtful|unsupported|disputed|suspect|ridiculous)"]
     _sig=set(); _sig_units={}
     def _add(sig,ui):
         _sig.add(sig); _sig_units.setdefault(sig,set()).add(ui)
@@ -1307,7 +1320,9 @@ def _sentence_negation(claim,quote):
       "incorrectly","collapsed","imploded","evaporated","crumbled",
       "invention","fantasy","absurdity","trash","junk","crap","bull",
       "rot","fiddle","faddle","falsehood","kidding","joking",
-      "fakenews","nottrue","mythbusted"}
+      "fakenews","nottrue","mythbusted","flawed","fictional","defective",
+      "nonsensical","unreliable","unconvincing","imaginary","illusory",
+      "mythical","legendary","apocryphal","weak"}
     affirm_pred={"true","correct","right","accurate","valid","sound","truth",
       "yes","indeed","exactly",
       "tenable","credible","plausible","real","established","verified",
@@ -1487,7 +1502,9 @@ def _sentence_negation(claim,quote):
       "meritorious","laudable","estimable","creditable","radiant",
       "serene","vivid","glorious","majestic","peaceful","tranquil",
       "luminous","joy","bliss","beauty","delightful","first","rate",
-      "top","notch"}
+      "top","notch","exceptional","magnificent","phenomenal","terrific",
+      "fabulous","superlative","peerless","incomparable","exquisite",
+      "sublime","grand","noble","worthy","valuable","precious","done"}
     _neutral={"monday","tuesday","wednesday","thursday","friday",
       "saturday","sunday","january","february","march","april",
       "may","june","july","august","september","october",
@@ -1508,7 +1525,11 @@ def _sentence_negation(claim,quote):
       "page","heading","title","caption","verdict","result","status",
       "check","finding","ruling","decision","score","toto","bluesky",
       "results","discussion","abstract","references","maybe","perhaps",
-      "apparently"}
+      "apparently","dusk","dawn","twilight","sunrise","sunset","daybreak",
+      "nightfall","midday","weekend","holiday","method","methods","data",
+      "analysis","findings","evidence","materials","procedure",
+      "methodology","limitations","acknowledgements","acknowledgments",
+      "ethics","keywords","contents","preface","glossary","index","timeline"}
     _speech={"remark","version","account","story","tale","idea","talk","affair","sum","lot",
       "notion","theory","report","note","claim","statement",
       "assertion","proposition","words","word","quote","quoted",
@@ -1539,6 +1560,45 @@ def _sentence_negation(claim,quote):
         while t and t[0] in discourse: t=t[1:]
         if not t: continue
         ts=set(t)
+        # proposition fragment is not a denial unit: every
+        # denial-shaped word in it is claim content itself
+        # ("the plan, the council rejected yesterday" -- the
+        # rejected is the proposition, not a flip; Qwen 2.0%
+        # kind-regression, three rounds)
+        if ts and ts<=(content|STOP) and ts&content:
+            continue
+        # elliptical denial by shape (Qwen eb19 areas): pronoun
+        # + copula + negator + adjunct-only tail (temporal
+        # adverbial or prepositional adjunct, no predicate of
+        # its own) denies however the adjunct is spelled --
+        # "it is not this week / tomorrow / in january / on
+        # any reading / by any measure / as far as i know".
+        # A predicate tail ("it is not green/raining/a dog")
+        # is other content and asserts.
+        if len(t)>=4 and t[0] in ("it","that","this") and \
+           t[1] in ("is","was","are","were","seems","appears") and \
+           t[2] in STRONG_NEG and not (ts&content) and \
+           not (ts&colours) and not (ts&affirm_pred):
+            _rest=t[3:]
+            _time_nouns={"week","month","year","morning","afternoon",
+              "evening","night","day","time","moment","january",
+              "february","march","april","may","june","july","august",
+              "september","october","november","december","monday",
+              "tuesday","wednesday","thursday","friday","saturday","sunday"}
+            if _rest and (
+               _rest[0] in {"today","tomorrow","yesterday","tonight",
+                 "now","anymore","ever","again","currently","presently",
+                 "recently","lately","soon","yet","still"}
+               or (_rest[0] in {"this","next","last","that"} and
+                   len(_rest)>1 and _rest[1] in _time_nouns)
+               or (_rest[0] in {"in","on","by","at","under","for",
+                     "as","from","to"} and len(_rest)<=6 and
+                   not any(w.endswith("ing") and _rest[1] not in {"any","my","the","a"} for w in _rest))):
+                if matching: denial_parities.add(1)
+                continue
+        if t[:3]==["that","doesn't","hold"] or t[:3]==["it","doesn't","hold"] \
+           or t[:3]==["that","doesnt","hold"]:
+            denial_parities.add(1); continue
         if t==["no"] or t==["nope"]:
             nxt=units[i+1] if i+1<len(units) else []
             if i==0 or (nxt and (content<=set(nxt) or set(nxt)&anaphor)):
@@ -1657,7 +1717,9 @@ def _sentence_negation(claim,quote):
                  ["in","a","pig's","eye"],["when","pigs","fly"],
                  ["you","wish"],
                  ["wishful","thinking"],["keep","dreaming"],
-                 ["nice","try"],["not","a","word","of","it"],
+                 ["nice","try"],["oh","brilliant"],["oh","great"],["oh","wonderful"],
+                 ["big","deal"],["very","funny"],["good","luck","with","that"],
+                 ["not","a","word","of","it"],
                  ["nothing","of","the","sort"],
                  ["not","one","word","true"],
                  ["invented","from","nothing"],
@@ -1675,7 +1737,7 @@ def _sentence_negation(claim,quote):
             affirmation=True; continue
         if t in (["yep"],["yeah"],["sure"],["yes","it","is"]):
             affirmation=True; continue
-        if t in (["sure","is"],["always"],["in","every","way"],
+        if t in (["sure","is"],["always"],["well","done"],["in","every","way"],
                  ["in","every","sense"],["at","all","times"],["for","sure"],
                  ["for","certain"],["most","certainly"],["oh","yes"],
                  ["it","holds"],["that","holds"],["always","was"],

@@ -890,4 +890,55 @@ check("fuzz 1000 honest rollbacks zero refusals",
 check("fuzz no working without passing gate",
       _fuzz_gate_breaks == 0)
 
+# No-geometry / no-rival graduation (Qwen eb19 coverage gap):
+# margin is an anti-blend veto only -- no rival and no geometry
+# are not applicable, never a trap for the first claim; paired
+# controls: identical rival and degenerate centroid refuse.
+_ng = Nursery()
+_ng.observe("g1", "solo", "solo", "root-a", observed_at=0.0)
+_ng.observe("g2", "solo", "solo", "root-z", observed_at=1.0)
+check("no-geometry margin_status",
+      _ng.hopfield_margin("solo")["margin_status"] == "no_geometry")
+check("no-geometry two roots graduate",
+      _ng.promote("solo")["eligible"]
+      and _ng.status("solo") == "working")
+_nr = Nursery()
+_nr.observe("r1", "lone", "lone", "root-a", observed_at=0.0,
+            vector=(1.0, 0.0))
+_nr.observe("r2", "lone", "lone", "root-z", observed_at=1.0,
+            vector=(1.0, 0.0))
+check("no-rival margin_status",
+      _nr.hopfield_margin("lone")["margin_status"] == "no_rival")
+check("no-rival two roots graduate",
+      _nr.promote("lone")["eligible"]
+      and _nr.status("lone") == "working")
+_nr.observe("r3", "twin", "twin", "root-a", observed_at=2.0,
+            vector=(1.0, 0.0))
+_nr.observe("r4", "twin", "twin", "root-z", observed_at=3.0,
+            vector=(1.0, 0.0))
+check("identical rival margin refuses",
+      not _nr.promote("twin")["eligible"])
+_dg = Nursery()
+_dg.observe("d1", "cancel", "cancel", "root-a", observed_at=0.0,
+            vector=(1.0, 0.0))
+_dg.observe("d2", "cancel", "cancel", "root-z", observed_at=1.0,
+            vector=(-1.0, 0.0))
+check("degenerate centroid margin_status",
+      _dg.hopfield_margin("cancel")["margin_status"]
+      == "degenerate_centroid")
+check("degenerate centroid refuses",
+      not _dg.promote("cancel")["eligible"])
+# Retrievals declaration: abstention is a completed retrieval
+# (counted); a refused/raising retrieve is not. The counter is
+# bookkeeping, not validated provenance (declared boundary).
+_ab = Nursery()
+_ab.observe("a1", "x", "x", "root-a", observed_at=0.0,
+            vector=(1.0, 0.0))
+_ab.observe("a2", "y", "y", "root-a", observed_at=0.0,
+            vector=(1.0, 0.0))
+_before = _ab.retrievals
+_res = _ab.retrieve((1.0, 0.0))
+check("abstention counted as retrieval",
+      _res["abstain"] and _ab.retrievals == _before + 1)
+
 print(f"nursery suite ALL PASS ({PASS} checks)")
