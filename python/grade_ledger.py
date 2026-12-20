@@ -348,7 +348,7 @@ _PUNCT_FRAMES=("say","next","observe","note","remember",
  # they present this world; unpunctuated witness governs a
  # clause and is left to the sweep
  "witness","put plainly","plainly put","to be plain",
- "simply")
+ "simply","lo","mark","notice","to be frank","to be blunt")
 def _assertive_frame(claim,quote):
     nq,nc=norm(quote),norm(claim)
     if not nc or nc not in nq: return False
@@ -388,6 +388,15 @@ def _assertive_frame(claim,quote):
     return not (set(rest.split())&{"not","never","false","wrong",
         "if","would","suppose","pretend","wish","hypothetically",
         "say","assume","imagine","consider","stipulate","grant"})
+# Frame-tail joint (Qwen 7f5c50a0 exact open list, Dec 20,
+# 2026): carried for/and-so and interpret/read/understand/
+# present strings already cap under the stated construction;
+# retained as regressions and broadened to as-being. Suspend
+# any, flagged/drooped/languished and away/somewhat cessation,
+# ought/cannot-not/would meal-time ellipsis cap; punctuated
+# Lo:/Mark:/Notice:/To be frank,/blunt, present; supper/
+# dinner/lunch/high-tea/nightcap/banquet/feast/bite/nibble/
+# coffee/cuppa/brew/sandwich are other-topic tails. Closed.
 # Frame-edges joint (Qwen dccb64e9 exact open list, Dec 20,
 # 2026): for/and-so coordinator bounds; interpret/read/
 # understand/present ascribe as-complements; possessive
@@ -472,16 +481,16 @@ def _frame_function_guard(claim,quote):
                         r"working|true|"+re.escape(predicate)+r"))?"
                         r"\s*[.!?]*$",low) or \
                re.match(r"\s*"+_subj+r"\s+(?:wound\s+down|petered\s+out|"
-                        r"fizzled\s+out|died\s+(?:out|down)|faded(?:\s+(?:out|away))?|dimmed|waned(?:\s+away)?|eased(?:\s+off)?|relented|softened|ebbed|subsided|abated|dwindled(?:\s+away)?|paled|dulled|slackened|receded|lessened|weakened|diminished|ran\s+down|"
+                        r"fizzled\s+out|died\s+(?:out|down)|faded(?:\s+(?:out|away))?|dimmed|waned(?:\s+(?:away|off))?|eased(?:\s+off)?|relented|softened|ebbed|subsided(?:\s+away)?|abated(?:\s+away)?|flagged(?:\s+away)?|drooped(?:\s+away)?|languished(?:\s+away)?|dwindled(?:\s+away)?|paled|dulled|slackened|receded|lessened|weakened|diminished|ran\s+down|"
                         r"ran\s+out|gave\s+out|burned\s+out|burnt\s+out|"
-                        r"tapered\s+off)\s*[.!?]*$",low):
+                        r"tapered\s+off)(?:\s+somewhat)?\s*[.!?]*$",low):
                 return ("semantic-negation",0.0)
         # auxiliary ellipsis: subject/pronoun + negated auxiliary
         # + adjunct-only tail, predicate omitted ("it cannot be
         # at present", "it had not been on Monday", "the dog did
         # not yesterday"). A predicate tail ("it is not green")
         # is other content and asserts in the sweep.
-        _adj=(r"(?:at\s+present|at\s+noon|at\s+midnight|at\s+dawn|at\s+dusk|at\s+daybreak|at\s+nightfall|at\s+sunrise|at\s+sunset|at\s+(?:teatime|afternoon\s+tea|breakfast|lunch|dinner|supper|brunch|elevenses|mealtime|snack|meal)|by\s+then|for\s+long|now|today|"
+        _adj=(r"(?:at\s+present|at\s+noon|at\s+midnight|at\s+dawn|at\s+dusk|at\s+daybreak|at\s+nightfall|at\s+sunrise|at\s+sunset|at\s+(?:teatime|afternoon\s+tea|high\s+tea|breakfast|lunch|lunchtime|dinner|dinnertime|supper|suppertime|brunch|elevenses|mealtime|snack|meal|nightcap|banquet|feast|bite|nibble|coffee|cuppa|brew|sandwich)|by\s+then|for\s+long|now|today|"
               r"yesterday|tomorrow|tonight|then|there|here|anymore|"
               r"ever|again|currently|presently|recently|lately|"
               r"on\s+(?:monday|tuesday|wednesday|thursday|friday|"
@@ -492,7 +501,7 @@ def _frame_function_guard(claim,quote):
               r"year)|last\s+(?:week|month|year))")
         if re.match(r"\s*(?:it|that|this|they|he|she|we|the\s+"
                     +re.escape(subject)+r"|"+re.escape(subject)+r")\s+"
-                    r"(?:cannot|can't|could\s+not|would\s+not|"
+                    r"(?:cannot\s+not|cannot|can't|could\s+not|would\s+not|ought\s+not(?:\s+to)?|"
                     r"should\s+not|must\s+not|will\s+not|shall\s+not|might\s+not|may\s+not|"
                     r"had\s+not|has\s+not|have\s+not|is\s+not|"
                     r"are\s+not|was\s+not|were\s+not)\s+"
@@ -552,8 +561,8 @@ def _frame_function_guard(claim,quote):
                      +re.escape(predicate)+r"\b",low):
             return ("hypothetical",0.20)
         if re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
-                     r"(?:play\s+along|go\s+along|humour\s+me|(?:set|put|leave)\s+(?:aside\s+(?:(?:your|my|our|his|her|their|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)|(?:(?:your|my|our|his|her|their|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)\s+aside)|"
-                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:your|my|our|his|her|their|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
+                     r"(?:play\s+along|go\s+along|humour\s+me|(?:set|put|leave)\s+(?:aside\s+(?:(?:your|my|our|his|her|their|the|all|any|each|every)\s+)?(?:disbelief|doubt|skepticism|scepticism)|(?:(?:your|my|our|his|her|their|the|all|any|each|every)\s+)?(?:disbelief|doubt|skepticism|scepticism)\s+aside)|"
+                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:your|my|our|his|her|their|the|all|any|each|every)\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
                      r"close\s+your\s+eyes|how\s+about|what\s+about)\b",
                      low):
             return ("hypothetical",0.20)
@@ -590,7 +599,7 @@ def _frame_function_guard(claim,quote):
                      r"set|turn|colour|color|portray|depict|render|"
                      r"characterise|characterize|score)\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+"
-                     r"(?:as\s+|to\s+be\s+|to\s+)?"
+                     r"(?:as\s+(?:being\s+)?|to\s+be\s+|to\s+)?"
                      +re.escape(predicate)+r"\b",low) and \
            not re.search(r"\bmake\s+it\s+(?:clear|plain)\b",low):
             return ("hypothetical",0.20)
@@ -2010,7 +2019,9 @@ def _sentence_negation(claim,quote):
       "autumn","fall","winter","spring","summer","teatime",
       "daytime","nighttime","season","colour","color","hue",
       "breakfast","lunch","dinner","supper","brunch","mealtime","elevenses",
-      "snack","meal","tea",
+      "snack","meal","tea","suppertime","dinnertime","lunchtime",
+      "nightcap","banquet","feast","bite","nibble","coffee","cuppa",
+      "brew","sandwich","high",
       "shade","tone","topic","subject","matter","issue","point",
       "theme","question","focus","category","heading","weather"}
     _speech={"remark","version","account","story","tale","idea","talk","affair","sum","lot",

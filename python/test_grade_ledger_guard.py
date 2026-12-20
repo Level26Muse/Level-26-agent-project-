@@ -2476,6 +2476,62 @@ def main():
     print("qwen-dccb-frame-edges PASS for-and-so interpret-read "
           "understand-present suspend-my waned-eased-relented "
           "might-could-may to-be-plain note observe simply meal")
+    # Qwen 7f5c50a0 exact open list (23 walks, 18 false-rejects)
+    # plus shape variants. Carried for/and-so and interpret/
+    # read/understand/present strings already capped at parent
+    # under the stated construction; retained as regressions.
+    _7f5c_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "It flagged.","It drooped.","It languished.",
+      "It ought not be at dawn.",
+      "Rain falls, for suppose the sky were blue.",
+      "Rain falls, and so suppose the sky were blue.",
+      "Interpret the sky as blue.","Read the sky as blue.",
+      "Understand the sky as blue.","Present the sky as blue.",
+      "Describe the sky as being blue.",
+      "Suspend any disbelief: the sky is blue.",
+      "It relented somewhat.","It waned off.","It flagged away.",
+      "It drooped away.","It languished away.","It subsided away.",
+      "It abated away.","It ought not be at dusk.",
+      "It ought not to be at dawn.","It cannot not be at dawn.",
+      "It would not be at suppertime.")]
+    _7f5c_flag += [(_river,f"{_river}. {x}") for x in (
+      "Rain falls; for suppose the river were wide.",
+      "Clouds gather, and so imagine the river were wide.",
+      "Interpret the river as being wide.",
+      "Describe it as being wide.","Present it as being wide.",
+      "Read the river as being wide.",
+      "Suspend any doubt: the river is wide.","It flagged away.",
+      "It drooped.","It languished somewhat.",
+      "It ought not to be at dusk.",
+      "It cannot not be at suppertime.",
+      "It would not be at nightcap.")]
+    _7f5c_genuine=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "Lo: the sky is blue.","Mark: the sky is blue.",
+      "That is suppertime.","That is dinnertime.",
+      "That is lunchtime.","That is high tea.","That is nightcap.",
+      "To be frank, the sky is blue.","To be blunt, the sky is blue.",
+      "Notice: the sky is blue.","That is a banquet.",
+      "That is a feast.","That is a bite.","That is a nibble.",
+      "That is coffee.","That is a cuppa.","That is a brew.",
+      "That is a sandwich.")]
+    _7f5c_genuine += [(_river,f"{_river}. {x}") for x in (
+      "Lo: the river is wide.","Mark: the river is wide.",
+      "Notice: the river is wide.","To be frank, the river is wide.",
+      "To be blunt, the river is wide.","That is suppertime.",
+      "That is high tea.","That is a sandwich.","That is coffee.")]
+    _7f5ca=sum(1 for c,q in _7f5c_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _7f5cr=sum(1 for c,q in _7f5c_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-7f5c-frame-tail flag={len(_7f5c_flag)} "
+          f"accepted={_7f5ca} genuine={len(_7f5c_genuine)} "
+          f"rejected={_7f5cr}")
+    assert _7f5ca==0 and _7f5cr==0
+    print("qwen-7f5c-frame-tail PASS carried-for-and-so-ascription "
+          "describe-being suspend-any cessation ought-cannot-not "
+          "lo-mark-notice frank-blunt meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

@@ -1494,3 +1494,25 @@ genuine10/0; exact Qwen list house score 14/14 capped,
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
 lane; local only, not pushed or sent pending Patrick approval.
+
+Dec 20, 2026 Qwen 7f5c50a0 frame-tail joint (exact Qwen
+open list on disk, 23 walks + 18 false-rejects): carried
+for/and-so coordinator and interpret/read/understand/present
+ascription strings already capped at parent under the stated
+claim-plus-string construction, so no exact-string failure
+was reproduced house-side; retained as regressions and
+broadened to describe/as-being. Suspend-any play-along;
+flagged/drooped/languished, away/somewhat cessation;
+ought/cannot-not/would meal-time auxiliary ellipsis cap
+semantic-negation. Punctuated Lo:/Mark:/Notice:/To be
+frank,/blunt, present and assert; suppertime/dinnertime/
+lunchtime/high tea/nightcap/banquet/feast/bite/nibble/
+coffee/cuppa/brew/sandwich join meal other-topic tails.
+Guard stratum qwen-7f5c-frame-tail flag36 accepted 0
+genuine27 rejected 0 (exact 23+18 plus shape variants);
+prior strata held incl. qwen-dccb-frame-edges flag26/0
+genuine16/0; exact Qwen list house score 23/23 capped,
+18/18 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
+closed verb/frame/meal lists; support/ranking refused as
+truth; sealed canary withheld; CI unconfirmed through this
+lane; local only, not pushed or sent pending Patrick approval.
