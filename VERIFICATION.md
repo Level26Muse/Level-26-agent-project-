@@ -817,3 +817,34 @@ independence); bird identity is a caller label, not authentication
 (process split is the real boundary); vectors/cues caller-supplied;
 guard structural/lexical; ranking/support/activation refused as
 truth; sealed canary withheld.
+
+Gemini cuts joint (Dec 19, 2026): quorum / echo / atomic /
+corroboration breaks in the Dot choke, probed then fixed. Quorum 1
+(and bool quorum/caps, case/space-variant bird names, a bee wearing
+a bird's name) refused; identities strip/casefold-normalised.
+Findings frozen at construction and snapshotted at propose(), so
+mutating the caller's object cannot rewrite claim/quote/bee past
+the guard; parents/vector/cues type-validated (string parents,
+NaN vector, string cues refused at construction). Echo identity
+no longer includes family/source labels: same claim with same
+source hash, normalised quote, or source URI is one witness
+however relabelled (relation kept, so dissent is not collapsed);
+derived findings may repeat a parent quote for investigation but
+never corroborate. Corroboration is Dot-gated and lineage-aware:
+a family counts only from a corroborating finding whose roots are
+disjoint from every previously counted witness and whose
+quote/hash/URI are new -- a copy no longer inflates corroboration
+1 -> 2, and ranking no longer uses the raw ledger family count.
+Selection is atomic by whole-batch preflight (guard, caps, echo
+witnesses, ledger duplicates, simulated Nursery admission on a
+deep copy) before any row mints; a bad batch admits nothing and
+does not consume its batch id. Batch ids ride in the ledger
+rubric, so replay of a minted batch is refused after restart.
+Suite python/test_dot_ranking.py 45 checks ALL PASS (was 29).
+Boundaries, labelled: lineage/family as declared; bird identity
+a caller label, not authentication; pending findings have no
+expiry/withdrawal road yet (echo-squatting holds its keys until
+selected); Nursery/pending state in-memory across restart, with
+ledger duplicate/batch-replay guards still refusing re-minting;
+ranking/support/activation refused as truth; sealed canary
+withheld.

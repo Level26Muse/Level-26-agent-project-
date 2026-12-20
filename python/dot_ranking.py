@@ -22,14 +22,25 @@ findings are born quarantined in the Nursery and appended to the
 ledger through the one writer this module holds; promotion out of
 quarantine is the Nursery's provenance gate alone -- Dot's ranking,
 however hot, promotes nothing and demotes nothing. Echo is collapsed
-before it can count: duplicate (claim, source hash, family) findings
-are one witness, per-bee and per-lineage-root caps stop flooding, and
-copies inherit their parent's roots. Dissent is preserved, not
+before it can count: the same claim with the same source hash, the
+same normalised quote, or the same source URI is one witness however
+the family/source labels are relabelled, per-bee and per-lineage-root
+caps stop flooding, and copies inherit their parent's roots. A copy
+or other root-overlapping/quote-repeating finding may be admitted for
+investigation, but it never adds a corroboration family: Dot counts a
+family only from a corroborating finding whose roots are disjoint
+from every previously counted witness for that claim and whose quote,
+hash, and source URI are new. The raw ledger family count is not
+used for ranking, because the ledger cannot see lineage overlap. Dissent is preserved, not
 outvoted: a contradicting finding demotes through the Nursery and
 stays rankable, and ranking always surfaces at least one disputed
 claim when one exists, so a hot consensus cannot bury it. Every
-selection batch mints a canonical receipt hash; replaying a batch id
-is refused.
+selection batch is preflighted whole -- guard, caps, echo witnesses,
+ledger duplicates, and a simulated Nursery admission on a deep copy --
+before any row is admitted, so a bad batch admits nothing and does
+not consume its batch id. Each batch mints a canonical receipt hash;
+replaying a batch id is refused, including after a restart for any
+batch that minted ledger rows (the batch id rides in the rubric).
 
 Dot ranking itself is a read-only reorder with the decomposition
 visible: corroboration families (ledger, guard-gated), lineage roots
@@ -42,14 +53,20 @@ count, so roots/families are custody claims, not proof of
 independence; bird identity is a caller-supplied label, not
 authentication (a process/service split is the real boundary, as with
 the ledger reader); vectors/cues are caller-supplied; the guard is
-structural/lexical, not understanding; sealed canary withheld.
+structural/lexical, not understanding; sealed canary withheld; pending findings have no expiry or
+withdrawal road yet, so an echo-squatting proposal can hold its echo
+keys and batch slot until birds select it; Nursery/pending state is
+in-memory, so a restart loses quarantine/pending (ledger duplicate
+and batch-replay guards still refuse re-minting).
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -68,6 +85,21 @@ VERDICTS = ("proven", "working-but-certified", "disputed", "refused")
 def _label(value, name):
     if not isinstance(value, str) or not value.strip() or len(value) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
+    return value.strip()
+
+
+def _identity(value):
+    """Identity comparison: strip + casefold, so ' Gather ' is 'gather'."""
+    return value.strip().casefold()
+
+
+def _norm_text(value):
+    return re.sub(r"[^0-9a-z]+", " ", value.casefold()).strip()
+
+
+def _exact_int(value, name, lo, hi):
+    if type(value) is not int or not lo <= value <= hi:
+        raise ValueError(f"{name} must be an int in [{lo}, {hi}]")
     return value
 
 
@@ -83,7 +115,12 @@ class Finding:
     __slots__ = ("finding_id", "bee_id", "claim_key", "claim_text",
                  "quote", "source_uri", "source_hash", "evidence_family",
                  "source_id", "parents", "relation", "verdict",
-                 "observed_at", "vector", "cues")
+                 "observed_at", "vector", "cues", "_frozen")
+
+    def __setattr__(self, name, value):
+        if getattr(self, "_frozen", False):
+            raise AttributeError("Finding is frozen: propose a new finding")
+        object.__setattr__(self, name, value)
 
     def __init__(self, finding_id, bee_id, claim_key, claim_text, quote,
                  source_uri, source_hash, evidence_family, source_id, *,
@@ -105,18 +142,61 @@ class Finding:
             raise ValueError(f"verdict must be one of {VERDICTS}")
         self.relation = relation
         self.verdict = verdict
+        if isinstance(parents, (str, bytes)) or \
+                not isinstance(parents, (list, tuple)):
+            raise ValueError("parents must be a list/tuple of labels")
         self.parents = tuple(sorted({_label(p, "parent") for p in parents}))
-        if len(self.parents) != len(tuple(parents)):
+        if len(self.parents) != len(parents):
             raise ValueError("duplicate parents")
+        if isinstance(observed_at, bool) or \
+                not isinstance(observed_at, (int, float)):
+            raise ValueError("observed_at must be a number")
         observed_at = float(observed_at)
         if not math.isfinite(observed_at) or not 0.0 <= observed_at <= 1e12:
             raise ValueError("observed_at out of bounds")
         self.observed_at = observed_at
-        self.vector = tuple(vector)
-        self.cues = tuple(cues)
+        if isinstance(vector, (str, bytes)) or \
+                not isinstance(vector, (list, tuple)) or len(vector) > 4096:
+            raise ValueError("vector must be a list/tuple <= 4096 numbers")
+        vec = []
+        for v in vector:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or \
+                    not math.isfinite(float(v)):
+                raise ValueError("vector must be finite numbers")
+            vec.append(float(v))
+        self.vector = tuple(vec)
+        if isinstance(cues, (str, bytes)) or \
+                not isinstance(cues, (list, tuple)) or len(cues) > 128:
+            raise ValueError("cues must be a list/tuple <= 128 labels")
+        self.cues = tuple(sorted({_label(c, "cue") for c in cues}))
+        self._frozen = True
 
-    def echo_key(self):
-        return (self.claim_key, self.source_hash, self.evidence_family)
+    def echo_keys(self):
+        """One witness, however relabelled: family/source labels are
+        not part of echo identity. Relation is, so dissent from the
+        same source/quote is not collapsed into support."""
+        claim = _identity(self.claim_key)
+        text = _norm_text(self.claim_text)
+        return {
+            (claim, self.relation, "hash", _identity(self.source_hash)),
+            (claim, self.relation, "quote", _norm_text(self.quote)),
+            (claim, self.relation, "uri", _identity(self.source_uri)),
+            (text, self.relation, "hash", _identity(self.source_hash)),
+            (text, self.relation, "quote", _norm_text(self.quote)),
+        }
+
+    def echo_key(self):  # back-compat: the hash key
+        return (_identity(self.claim_key), self.relation, "hash",
+                _identity(self.source_hash))
+
+    def snapshot(self):
+        return Finding(self.finding_id, self.bee_id, self.claim_key,
+                       self.claim_text, self.quote, self.source_uri,
+                       self.source_hash, self.evidence_family,
+                       self.source_id, parents=self.parents,
+                       relation=self.relation, verdict=self.verdict,
+                       observed_at=self.observed_at, vector=self.vector,
+                       cues=self.cues)
 
 
 class DotRanker:
@@ -129,21 +209,20 @@ class DotRanker:
     def __init__(self, ledger_path, *, birds=BIRD_ROLES, quorum=2,
                  per_bee_cap=20, per_root_cap=5, batch_cap=200,
                  nursery=None, hmac_key=None):
+        if isinstance(birds, (str, bytes)) or \
+                not isinstance(birds, (list, tuple)):
+            raise ValueError("birds must be a list/tuple of three labels")
         birds = tuple(_label(b, "bird") for b in birds)
-        if len(birds) != 3 or len(set(birds)) != 3:
+        if len(birds) != 3 or \
+                len({_identity(b) for b in birds}) != 3:
             raise ValueError("exactly three distinct birds (it comes in 3's)")
-        if int(quorum) != quorum or not 1 <= quorum <= 3:
-            raise ValueError("quorum must be an int in [1, 3]")
-        for name, cap in (("per_bee_cap", per_bee_cap),
-                          ("per_root_cap", per_root_cap),
-                          ("batch_cap", batch_cap)):
-            if int(cap) != cap or not 1 <= cap <= 100000:
-                raise ValueError(f"{name} must be an int in [1, 100000]")
         self.birds = birds
-        self.quorum = int(quorum)
-        self.per_bee_cap = int(per_bee_cap)
-        self.per_root_cap = int(per_root_cap)
-        self.batch_cap = int(batch_cap)
+        self._bird_ids = {_identity(b) for b in birds}
+        # Quorum 1 is one bird selecting alone: refused, not a setting.
+        self.quorum = _exact_int(quorum, "quorum", 2, 3)
+        self.per_bee_cap = _exact_int(per_bee_cap, "per_bee_cap", 1, 100000)
+        self.per_root_cap = _exact_int(per_root_cap, "per_root_cap", 1, 100000)
+        self.batch_cap = _exact_int(batch_cap, "batch_cap", 1, 100000)
         self.nursery = nursery if nursery is not None else Nursery()
         self._token = hashlib.sha256(os.urandom(32)).hexdigest()
         self._writer = GradeLedgerWriter(ledger_path, self._token,
@@ -151,7 +230,13 @@ class DotRanker:
         self._pending = {}       # finding_id -> Finding
         self._admitted = {}      # finding_id -> receipt row
         self._echo_seen = set()  # echo keys already admitted/pending
-        self._batches = {}       # batch_id -> receipt hash
+        self._batches = {}       # batch_id -> receipt hash or None
+        # Replay guard across restart: batch ids that minted rows ride
+        # in the ledger rubric; rebuild the refusal set from the chain.
+        for (rubric,) in self._writer.db.execute(
+                "SELECT DISTINCT rubric FROM grade_ledger"):
+            if rubric and rubric.startswith("dot-choke-v1:"):
+                self._batches[rubric.split(":", 1)[1]] = None
         self._bee_counts = {}
         self._root_counts = {}
 
@@ -160,23 +245,30 @@ class DotRanker:
         """A bee proposal. Born pending; ranking cannot admit it."""
         if not isinstance(finding, Finding):
             raise ValueError("propose() takes a Finding")
+        finding = finding.snapshot()  # caller's object cannot rewrite it
+        if _identity(finding.bee_id) in self._bird_ids:
+            raise ValueError("a bee may not wear a bird's name: "
+                             "proposer and selector identities are disjoint")
         if finding.finding_id in self._pending or \
                 finding.finding_id in self._admitted:
             raise ValueError(f"duplicate finding {finding.finding_id!r}")
-        if finding.echo_key() in self._echo_seen:
-            raise ValueError("echo refused: same claim, source hash and "
-                             "family is one witness, however many bees "
-                             "repeat it")
-        if self._bee_counts.get(finding.bee_id, 0) >= self.per_bee_cap:
+        # Derived findings may repeat their parent's quote/hash for
+        # investigation; corroboration gating (root overlap) stops
+        # them counting. Rootless repeats are echo, refused here.
+        if not finding.parents and finding.echo_keys() & self._echo_seen:
+            raise ValueError("echo refused: same claim with same source "
+                             "hash, quote, or source URI is one witness, "
+                             "however family/source labels are relabelled")
+        if self._bee_counts.get(_identity(finding.bee_id), 0) >= self.per_bee_cap:
             raise ValueError(f"per-bee cap {self.per_bee_cap} reached for "
                              f"{finding.bee_id!r}: flooding is not search")
         if len(self._pending) >= self.batch_cap:
             raise ValueError("pending batch full: birds must select "
                              "before more gathering is admitted")
         self._pending[finding.finding_id] = finding
-        self._echo_seen.add(finding.echo_key())
-        self._bee_counts[finding.bee_id] = \
-            self._bee_counts.get(finding.bee_id, 0) + 1
+        self._echo_seen |= finding.echo_keys()
+        bee = _identity(finding.bee_id)
+        self._bee_counts[bee] = self._bee_counts.get(bee, 0) + 1
         return finding.finding_id
 
     def reader(self):
@@ -186,17 +278,80 @@ class DotRanker:
     def pending(self):
         return sorted(self._pending)
 
+    # -- corroboration: Dot-gated, lineage-aware -------------------------
+    def _witnesses(self, claim_key, extra=()):
+        """Counted corroboration witnesses for a claim, in admission
+        order: a finding counts only if it corroborates, its roots are
+        disjoint from every counted witness, and its quote/hash/URI
+        are new. Copies and relabels add no family."""
+        counted, roots_seen, marks = [], set(), set()
+        rows = [r for r in self._admitted.values()
+                if r["claim_key"] == claim_key] + list(extra)
+        for row in rows:
+            if not row.get("corroborates"):
+                continue
+            roots = {_identity(r) for r in row["witness_roots"]}
+            mark = (row["quote_norm"], _identity(row["source_hash"]),
+                    _identity(row["source_uri"]))
+            if roots & roots_seen or any(m in marks for m in mark):
+                continue
+            counted.append(row)
+            roots_seen |= roots
+            marks |= set(mark)
+        return counted
+
+    def corroboration(self, claim_key):
+        """Distinct families among counted witnesses (not raw ledger)."""
+        return len({_identity(r["evidence_family"])
+                    for r in self._witnesses(claim_key)})
+
+    def _roots_of(self, finding, nursery):
+        roots = set()
+        for parent in finding.parents:
+            roots |= nursery.observations[parent].roots
+        if not finding.parents:
+            roots = {finding.source_id}
+        return roots
+
+    def _corroborates(self, finding, roots, extra=()):
+        support, guard_kind = support_assessment(finding.claim_text,
+                                                 finding.quote)
+        if not (guard_kind in CORROBORATING and support > 0
+                and finding.relation == "supports"):
+            return False
+        counted = self._witnesses(finding.claim_key, extra)
+        roots_seen = set()
+        marks = set()
+        for row in counted:
+            roots_seen |= {_identity(r) for r in row["witness_roots"]}
+            marks |= {row["quote_norm"], _identity(row["source_hash"]),
+                      _identity(row["source_uri"])}
+        if {_identity(r) for r in roots} & roots_seen:
+            return False  # copy / shared lineage: investigation only
+        if _norm_text(finding.quote) in marks or \
+                _identity(finding.source_hash) in marks or \
+                _identity(finding.source_uri) in marks:
+            return False  # echo wearing new labels
+        return True
+
     # -- the choke: bird quorum selection --------------------------------
     def select(self, batch_id, votes, *, now=0.0):
         """Birds select pending findings into Nursery + ledger.
 
         votes: {finding_id: [bird, ...]}. A finding is admitted only
-        with >= quorum distinct birds, none of them its proposing bee.
-        Guard decides what admission means: corroborating support may
-        corroborate; anything else is investigation/disputed only.
-        Returns a canonical receipt; replaying batch_id is refused.
+        with >= quorum (>= 2) distinct birds, none of them its
+        proposing bee. The whole batch is preflighted before any
+        admission: a bad batch admits nothing and does not consume
+        its batch id (atomic choke, no partial minting). Guard and
+        lineage decide what admission means: corroborating support
+        from a disjoint-root witness may corroborate; anything else
+        is investigation/disputed only. Returns a canonical receipt;
+        replaying batch_id is refused.
         """
-        _label(batch_id, "batch_id")
+        batch_id = _label(batch_id, "batch_id")
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or \
+                not math.isfinite(float(now)):
+            raise ValueError("now must be a finite number")
         if batch_id in self._batches:
             raise ValueError(f"batch {batch_id!r} already selected: "
                              "replay refused")
@@ -204,10 +359,10 @@ class DotRanker:
             raise ValueError("votes must be a non-empty dict")
         if len(votes) > self.batch_cap:
             raise ValueError("batch exceeds batch_cap")
-        # Validate the whole batch before admitting any row: a bad
-        # batch admits nothing (atomic choke, no partial minting).
         plan = []
-        for finding_id in sorted(votes):
+        for finding_id in sorted(votes, key=lambda v: str(v)):
+            if not isinstance(finding_id, str):
+                raise ValueError("finding_id keys must be labels")
             finding = self._pending.get(finding_id)
             if finding is None:
                 raise ValueError(f"unknown or already-admitted finding "
@@ -216,13 +371,15 @@ class DotRanker:
             if not isinstance(voters, (list, tuple)):
                 raise ValueError("voters must be a list of birds")
             voters = [_label(v, "bird") for v in voters]
-            if len(set(voters)) != len(voters):
+            voter_ids = [_identity(v) for v in voters]
+            if len(set(voter_ids)) != len(voter_ids):
                 raise ValueError("duplicate bird vote: one bird, one vote")
-            unknown = [v for v in voters if v not in self.birds]
+            unknown = [v for v in voters
+                       if _identity(v) not in self._bird_ids]
             if unknown:
                 raise ValueError(f"not birds: {unknown!r} -- bees propose, "
                                  "only the three birds select")
-            if finding.bee_id in voters:
+            if _identity(finding.bee_id) in voter_ids:
                 raise ValueError("a proposer cannot vote on its own "
                                  "finding: no self-selection through "
                                  "the choke")
@@ -236,43 +393,83 @@ class DotRanker:
                 raise ValueError(
                     f"{finding.claim_key!r} superseded by "
                     f"{assoc.superseded_by!r}: select the canonical head")
-            plan.append((finding, sorted(voters)))
-        rows = []
+            plan.append((finding, sorted(voters, key=_identity)))
+        # Preflight the whole batch in admission order on a deep copy:
+        # caps, echo witnesses, ledger duplicates, Nursery validity.
+        # Any failure here admits nothing.
+        sim_nursery = copy.deepcopy(self.nursery)
+        sim_root_counts = dict(self._root_counts)
+        sim_rows, sim_ledger_keys = [], set()
+        decisions = []
         for finding, voters in plan:
             if len(voters) < self.quorum:
+                decisions.append(("short", finding, voters, None))
+                continue
+            roots = self._roots_of(finding, sim_nursery)
+            capped = [r for r in sorted(roots, key=_identity)
+                      if sim_root_counts.get(_identity(r), 0)
+                      >= self.per_root_cap]
+            if capped:
+                decisions.append(("capped", finding, voters, capped[0]))
+                continue
+            ledger_key = (_identity(finding.claim_key),
+                          _identity(finding.source_hash))
+            dup = self._writer.db.execute(
+                "SELECT 1 FROM grade_ledger WHERE claim_id=? "
+                "AND source_hash=?", (finding.claim_key,
+                                      finding.source_hash)).fetchone()
+            if dup or ledger_key in sim_ledger_keys:
+                raise ValueError(
+                    "duplicate in ledger: same claim and source hash "
+                    "already minted, however relabelled or re-voted")
+            sim_ledger_keys.add(ledger_key)
+            corroborates = self._corroborates(finding, roots, sim_rows)
+            sim_nursery.observe(
+                finding.finding_id, finding.claim_key, finding.quote,
+                finding.source_id, parents=finding.parents,
+                observed_at=finding.observed_at, vector=finding.vector,
+                cues=finding.cues)
+            if finding.relation == "contradicts":
+                sim_nursery.contradict(
+                    finding.claim_key, f"contra-{finding.finding_id}",
+                    f"bee {finding.bee_id} via {finding.source_uri}")
+            for root in roots:
+                key = _identity(root)
+                sim_root_counts[key] = sim_root_counts.get(key, 0) + 1
+            sim_rows.append({
+                "claim_key": finding.claim_key,
+                "corroborates": corroborates,
+                "witness_roots": sorted(roots),
+                "evidence_family": finding.evidence_family,
+                "quote_norm": _norm_text(finding.quote),
+                "source_hash": finding.source_hash,
+                "source_uri": finding.source_uri})
+            decisions.append(("admit", finding, voters, corroborates))
+        rows = []
+        for kind, finding, voters, info in decisions:
+            if kind == "short":
                 rows.append({"finding_id": finding.finding_id,
-                             "admitted": False,
+                             "admitted": False, "voters": voters,
                              "reason": f"quorum {len(voters)} < "
                                        f"{self.quorum}"})
-                continue
-            rows.append(self._admit(finding, voters, now=now))
+            elif kind == "capped":
+                rows.append({"finding_id": finding.finding_id,
+                             "admitted": False, "voters": voters,
+                             "reason": f"per-root cap {self.per_root_cap} "
+                                       f"reached for {info!r}"})
+            else:
+                rows.append(self._admit(finding, voters, info,
+                                        batch_id=batch_id, now=now))
         receipt = {"batch_id": batch_id, "rows": rows}
         receipt["receipt_hash"] = hashlib.sha256(json.dumps(
             receipt, sort_keys=True).encode()).hexdigest()
         self._batches[batch_id] = receipt["receipt_hash"]
         return receipt
 
-    def _admit(self, finding, voters, *, now):
-        support, guard_kind = support_assessment(finding.claim_text,
-                                                 finding.quote)
-        corroborates = (guard_kind in CORROBORATING and support > 0
-                        and finding.relation == "supports")
-        # Per-root cap: one lineage cannot flood the choke. Roots are
-        # declared source ids (parents inherit, resolved by Nursery);
-        # the cap key is the declared source for rootless findings.
-        roots = set()
-        for parent in finding.parents:
-            roots |= self.nursery.observations[parent].roots
-        if not finding.parents:
-            roots = {finding.source_id}
-        capped = [r for r in sorted(roots)
-                  if self._root_counts.get(r, 0) >= self.per_root_cap]
-        if capped:
-            return {"finding_id": finding.finding_id, "admitted": False,
-                    "reason": f"per-root cap {self.per_root_cap} reached "
-                              f"for {capped[0]!r}"}
-        # Nursery first: born quarantined, always. A superseded claim
-        # refuses here and nothing reaches the ledger.
+    def _admit(self, finding, voters, corroborates, *, batch_id, now):
+        roots = self._roots_of(finding, self.nursery)
+        # Nursery first: born quarantined, always. Preflight has
+        # already proven this admission on a deep copy.
         self.nursery.observe(
             finding.finding_id, finding.claim_key, finding.quote,
             finding.source_id, parents=finding.parents,
@@ -285,17 +482,18 @@ class DotRanker:
         verdict = finding.verdict
         if not corroborates and verdict in ("proven",
                                             "working-but-certified"):
-            verdict = "disputed"  # guard-gated: investigation, not proof
+            verdict = "disputed"  # guard/lineage-gated: investigation
         entry = self._writer.append(
             self._token, ts=f"t{now}", claim_id=finding.claim_key,
             claim_text=finding.claim_text, source_uri=finding.source_uri,
             source_hash=finding.source_hash,
             evidence_family=finding.evidence_family,
-            grader=",".join(voters), rubric="dot-choke-v1",
+            grader=",".join(voters), rubric=f"dot-choke-v1:{batch_id}",
             verdict=verdict, quote=finding.quote,
             relation=finding.relation)
         for root in roots:
-            self._root_counts[root] = self._root_counts.get(root, 0) + 1
+            key = _identity(root)
+            self._root_counts[key] = self._root_counts.get(key, 0) + 1
         del self._pending[finding.finding_id]
         row = {"finding_id": finding.finding_id, "admitted": True,
                "claim_key": finding.claim_key, "voters": voters,
@@ -303,16 +501,20 @@ class DotRanker:
                "guard_kind": entry["guard_kind"],
                "verdict": entry["verdict"],
                "corroborates": corroborates,
+               "evidence_family": finding.evidence_family,
+               "witness_roots": sorted(roots),
+               "quote_norm": _norm_text(finding.quote),
+               "source_hash": finding.source_hash,
+               "source_uri": finding.source_uri,
                "nursery_status": self.nursery.status(finding.claim_key),
-               "roots": sorted(self.nursery.roots_for(finding.claim_key)),
-               "corroboration": self._writer.corroboration(
-                   finding.claim_key)}
+               "roots": sorted(self.nursery.roots_for(finding.claim_key))}
         self._admitted[finding.finding_id] = row
+        row["corroboration"] = self.corroboration(finding.claim_key)
         return row
 
     def promote(self, claim_key):
         """Nursery provenance gate alone. Ranking never calls this."""
-        return self.nursery.promote(claim_key)
+        return self.nursery.promote(_label(claim_key, "claim_key"))
 
     # -- Dot ranking: read-only salience, decomposition visible ----------
     def rank(self, cue_elements=(), *, now=0.0, seed_claims=(), limit=None):
@@ -324,14 +526,17 @@ class DotRanker:
         even past the limit, because dissent buried by heat is the
         funnel this joint refuses.
         """
-        if limit is not None and (int(limit) != limit or limit < 1):
-            raise ValueError("limit must be a positive int")
+        if limit is not None:
+            limit = _exact_int(limit, "limit", 1, 100000)
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or \
+                not math.isfinite(float(now)):
+            raise ValueError("now must be a finite number")
         nursery_rows = {r["claim_key"]: r for r in self.nursery.rank(
             cue_elements, now=now, seed_claims=seed_claims)} \
             if self.nursery.associations else {}
         rows = []
         for key, nrow in nursery_rows.items():
-            families = self._writer.corroboration(key)
+            families = self.corroboration(key)  # Dot-gated, not raw ledger
             roots = len(self.nursery.roots_for(key))
             salience = nrow["score"]
             rows.append({
@@ -393,8 +598,12 @@ def self_test():
             pass  # replay refused
         print("choke quorum/quarantine/replay PASS")
         # echo collapse + hot ranking promotes nothing
-        echo = _finding("f2", "bee-2")
-        echo.source_hash = "hash-f1"  # same claim+hash+family: one witness
+        echo = _finding("f2", "bee-2", family="satellite",
+                        source="sat-a")
+        echo = Finding(echo.finding_id, echo.bee_id, echo.claim_key,
+                       echo.claim_text, echo.quote, echo.source_uri,
+                       "hash-f1", echo.evidence_family, echo.source_id,
+                       vector=echo.vector, cues=echo.cues)
         try:
             dot.propose(echo); assert False
         except ValueError:

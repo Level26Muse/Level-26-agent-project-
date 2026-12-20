@@ -4,8 +4,10 @@
 Withdrawal, pre-stated: withdraw the choke claim if any bee admits
 its own finding, if a non-corroborating guard kind corroborates, if
 ranking promotes/demotes/mutates, if echo or one root floods past
-caps, if dissent can be buried by a hot consensus, or if a replayed
-batch mints twice. Ranking is salience, refused as truth.
+caps, if a copy/relabel adds corroboration, if quorum 1 or a
+bee wearing a bird's name selects, if a bad batch partially mints,
+if dissent can be buried by a hot consensus, or if a replayed
+batch mints twice (including after restart). Ranking is salience, refused as truth.
 """
 import sys
 import tempfile
@@ -28,6 +30,14 @@ def raises(fn):
     try:
         fn()
     except ValueError:
+        return True
+    return False
+
+
+def _raises_attr(fn):
+    try:
+        fn()
+    except AttributeError:
         return True
     return False
 
@@ -102,7 +112,8 @@ def main():
               and r4["verdict"] == "disputed")
         # second independent root + rival separation -> promotion gate
         dot.propose(F("f5", "bee-3", family="satellite",
-                      source="sat-a", at=2.0))
+                      source="sat-a", at=2.0,
+                      quote="Satellite pass: the sky is blue over the field"))
         dot.select("b5", {"f5": ["gather", "sift"]})
         check("two families corroborate",
               dot.reader().corroboration("sky") == 2)
@@ -164,6 +175,86 @@ def main():
               not hasattr(reader, "append")
               and reader.verify_chain() is True)
         check("chain verifies", dot.verify()["chain"] is True)
+        # --- Gemini cuts: quorum / echo / atomic / corroboration ---
+        check("quorum 1 refused at construction", raises(
+            lambda: DotRanker(str(Path(td) / "q1.db"), quorum=1)))
+        check("quorum bool refused", raises(
+            lambda: DotRanker(str(Path(td) / "q2.db"), quorum=True)))
+        check("cap bool refused", raises(
+            lambda: DotRanker(str(Path(td) / "q3.db"), per_bee_cap=True)))
+        check("case/space-variant birds refused", raises(
+            lambda: DotRanker(str(Path(td) / "q4.db"),
+                              birds=("gather", "Gather", " gather "))))
+        check("parents as string refused", raises(
+            lambda: F("z2", "bee", parents="f1")))
+        check("vector NaN refused at construction", raises(
+            lambda: F("z3", "bee", vector=(float("nan"), 0.0))))
+        check("cues as string refused", raises(
+            lambda: F("z4", "bee", cues="sky")))
+        with tempfile.TemporaryDirectory() as td2:
+            d = DotRanker(str(Path(td2) / "g.db"))
+            check("bee wearing bird name refused", raises(
+                lambda: d.propose(F("g1", " Gather "))))
+            f = F("g2", "bee-1", quote="John says the sky is blue")
+            d.propose(f)
+            def mutate():
+                f.quote = "The sky is blue on clear days"
+            check("finding frozen after construction",
+                  _raises_attr(mutate))
+            r = d.select("gb1", {"g2": ["gather", "sift"]})["rows"][0]
+            check("attribution quote cannot be mutated into support",
+                  not r["corroborates"] and r["verdict"] == "disputed")
+            # family/source relabel, same hash: echo, even re-voted
+            check("family-relabel echo refused", raises(lambda: d.propose(
+                F("g3", "bee-2", family="satellite", source="sat-a",
+                  hash_="hash-g2",
+                  quote="A different sentence: the sky is blue"))))
+            # same quote, new hash/family/source: echo
+            d.propose(F("g4", "bee-2", claim="rain", text="Rain is falling",
+                        quote="Rain is falling today", family="wire",
+                        source="wire-a", vector=(0.0, 1.0), cues=("rain",)))
+            d.select("gb2", {"g4": ["gather", "check"]})
+            check("same-quote relabel echo refused", raises(
+                lambda: d.propose(F(
+                    "g5", "bee-3", claim="rain", text="Rain is falling",
+                    quote="rain is falling today!", family="satellite",
+                    source="sat-a", vector=(0.0, 1.0), cues=("rain",)))))
+            # copy admitted for investigation, adds no corroboration
+            before_corr = d.corroboration("rain")
+            d.propose(F("g6", "bee-3", claim="rain", text="Rain is falling",
+                        quote="Rain is falling today", family="copy",
+                        source="copier", parents=("g4",),
+                        vector=(0.0, 1.0), cues=("rain",)))
+            r6 = d.select("gb3", {"g6": ["sift", "check"]})["rows"][0]
+            check("copy never corroborates",
+                  r6["admitted"] and not r6["corroborates"]
+                  and r6["verdict"] == "disputed"
+                  and d.corroboration("rain") == before_corr)
+            # atomic: second finding invalid at Nursery preflight
+            # (superseded claim simulated via unknown parent is caught
+            # earlier; use a duplicate ledger hash in second row)
+            d.propose(F("g7", "bee-1", claim="snow", text="Snow is white",
+                        quote="Snow is white on the roof", family="wire",
+                        source="wire-b", vector=(0.7, 0.7), cues=("snow",)))
+            d.propose(F("g8", "bee-2", claim="snow", text="Snow is white",
+                        quote="Snow is white on the field",
+                        family="satellite", source="sat-b",
+                        parents=("g4",), hash_="hash-g7",
+                        vector=(0.7, 0.7), cues=("snow",)))
+            check("atomic: duplicate-hash second row admits nothing",
+                  raises(lambda: d.select(
+                      "gb4", {"g7": ["gather", "sift"],
+                              "g8": ["gather", "sift"]}))
+                  and set(d.pending()) >= {"g7", "g8"}
+                  and d.verify()["admitted"] == 3)
+            # failed batch id is not consumed
+            r7 = d.select("gb4", {"g7": ["gather", "sift"]})["rows"][0]
+            check("failed batch id reusable, first row then admits",
+                  r7["admitted"] and r7["corroborates"])
+            # restart: replay of a minted batch refused from ledger
+            d2 = DotRanker(str(Path(td2) / "g.db"))
+            check("batch replay refused after restart", raises(
+                lambda: d2.select("gb4", {"zz": ["gather", "sift"]})))
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 
