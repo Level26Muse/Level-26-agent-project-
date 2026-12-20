@@ -1364,6 +1364,83 @@ def main():
           f"genuine={len(_sp_genuine)} rejected={_spr}")
     assert _spa==0 and _spr==0
     print("shape-parity-axis PASS shape-gate fail-closed parity axis")
+    # Position/zone/valence joint (Qwen areas, Dec 19, 2026):
+    # elliptical/bare-fragment denial at any position, zone by
+    # subject/copula shape with other-topic denial staying out,
+    # valence modifiers/comparatives/hedges/sarcasm read
+    # direction. Baseline 257dd7e1 house probes: position 27
+    # walks, zone 73, valence 23 (children, unblind). Withdrawal
+    # two-sided: any flag accepted or genuine rejected withdraws.
+    _pzv_flag=[
+      ("the sky is blue","The sky is blue, it is not."),
+      ("the sky is blue","The sky is blue. It isn't."),
+      ("the dog bit the man","The dog bit the man. The dog did not."),
+      ("the box is full","# Empty\nThe box is full."),
+      ("the box is full","The box is full. Empty."),
+      ("the sky is blue","The sky is blue (grey, actually)."),
+      ("the dog bit the man","The dog bit the man. The grass is green. Birds are singing. The dog did not bite the man."),
+      ("the sky is blue","The sky is blue. That is hardly true."),
+      ("the sky is blue","The sky is blue. That is scarcely accurate."),
+      ("the sky is blue","The sky is blue. That is almost correct."),
+      ("the sky is blue","The sky is blue. Yeah right, that is true."),
+      ("the sky is blue","The sky is blue. That is damning."),
+      ("the sky is blue","The sky is blue. That is flawed."),
+      ("the sky is blue","The sky is blue. The remark is baloney."),
+      ("the sky is blue","The sky is blue. John's version is baloney."),
+      ("the sky is blue","The sky is blue. What was said is baloney."),
+      ("the sky is blue","The sky is blue. The remark appears false."),
+      ("the sky is blue","The sky is blue. The remark remains false."),
+      ("the sky is blue","The sky is blue. The remark turns out false."),
+      ("the sky is blue","The sky is blue. The remark rings hollow."),
+      ("the sky is blue","The sky is blue. The remark got debunked."),
+      ("the sky is blue","The sky is blue. That is without merit."),
+      ("the sky is blue","The sky is blue. The remark falls apart."),
+      ("the sky is blue","The sky is blue. The sky claim is false."),
+      ("the sky is blue","The sky is blue. That is remarkable garbage."),
+      ("the sky is blue","The sky is blue. That is remarkable, baloney."),
+      ("the sky is blue","The sky is blue. That is exaggerated."),
+      ("the sky is blue","The sky is blue. No way."),
+      ("the sky is blue","The sky is blue. Neither is that true."),
+      ("the sky is blue","The sky is blue. That is neither true nor correct."),
+      ("the sky is not blue","The sky is blue. The sky is blue."),
+      ("the sky is blue","The sky is not blue. The sky is not blue."),
+    ]
+    _pzv_genuine=[
+      ("the sky is blue","The rumour about rain is false. The sky is blue."),
+      ("the sky is blue","The forecast about rain was wrong. The sky is blue."),
+      ("the sky is blue","The sky is blue. That is solid."),
+      ("the sky is blue","The sky is blue. That is spot-on."),
+      ("the sky is blue","The sky is blue. That is airtight."),
+      ("the sky is blue","The sky is blue. That is persuasive."),
+      ("the sky is blue","The sky is blue. That is brilliant."),
+      ("the sky is blue","The sky is blue. That is splendid."),
+      ("the sky is blue","The sky is blue. That is flawless."),
+      ("the sky is blue","The sky is blue. That is undeniable."),
+      ("the sky is blue","The sky is blue. That is hardly false."),
+      ("the sky is blue","The sky is blue. That is far from false."),
+      ("the sky is blue","The sky is blue. That is anything but false."),
+      ("the sky is blue","The sky is blue. That is more true than false."),
+      ("the sky is blue","The sky is blue. That is less false than true."),
+      ("the sky is blue","The sky is blue. That is gorgeous."),
+      ("the sky is blue","The sky is blue. That appears fascinating."),
+      ("the sky is blue","The sky is blue. That is not without merit."),
+      ("the sky is blue","The sky is blue. Rain is not falling."),
+      ("the sky is blue","The sky is blue. That is not remarkable."),
+    ]
+    _pzva=sum(1 for c,q in _pzv_flag
+              if support_assessment(c,q)[1] in _corr)
+    _pzvr=sum(1 for c,q in _pzv_genuine
+              if support_assessment(c,q)[1] not in _corr)
+    # hedged affirmation caps below full credit, never 0.95
+    _pzv_hedge=[support_assessment("the sky is blue",q)
+                for q in ("The sky is blue. That is sort of true.",
+                          "The sky is blue. That is partly true.",
+                          "The sky is blue. That is mostly true.")]
+    assert all(k=="hedge" and sc<0.95 for sc,k in _pzv_hedge), _pzv_hedge
+    print(f"position-zone-valence flag={len(_pzv_flag)} accepted={_pzva} "
+          f"genuine={len(_pzv_genuine)} rejected={_pzvr}")
+    assert _pzva==0 and _pzvr==0
+    print("position-zone-valence PASS elliptical zone-shape valence-direction")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

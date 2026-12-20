@@ -36,7 +36,7 @@ STRONG_NEG={"not","no","never","none","nobody","cannot","can't","won't","isn't",
  # split "n't" is a negator, not a content token.
  "ain't","shouldn't","mustn't","needn't","hadn't","wouldn't",
  "couldn't","oughtn't","daren't","haven't","hasn't","n't",
- "isnt","arent","doesnt","dont","didnt","wasnt","werent","cant",
+ "isnt","arent","doesnt","dont","didnt","wasnt","werent","cant","neither","nor",
  "wont","aint","shouldnt","mustnt","neednt","hadnt","wouldnt",
  "couldnt","oughtnt","havent","hasnt","zero"}
 WEAK_NEG={"hardly","barely","scarcely","rarely","seldom"}
@@ -899,9 +899,10 @@ def _sentence_negation(claim,quote):
     if len(content)<2: return 0
     # clause units: sentence punctuation, semicolon/colon, commas,
     # and clause words all bound a unit for the sweep
-    raw_units=re.split(r"[.!?;:]+|,|\(|\)|\u2014|\b(?:but|however|yet|although|though|"
+    raw_units=re.split(r"[.!?;:]+|,|\(|\)|\u2014|\n|\b(?:but|however|yet|although|though|"
                        r"whereas|nevertheless|nonetheless|because|since|while|when)\b",
-                       _clean(quote))
+                       _clean(quote).replace("anything but",
+                                              "anythingbut"))
     units=[_strip_idioms(token_list(u)) for u in raw_units]
     units=[u for u in units if u]
     if not units: return 0
@@ -946,13 +947,20 @@ def _sentence_negation(claim,quote):
         # denial predicates outside SEMANTIC_NEG flip once each;
         # affirmation predicates flip only under a negator (counted
         # by the negator itself), never alone
-        return flips(t)+sum(w in denial_pred and w not in SEMANTIC_NEG
-                            for w in t)
+        # neither...nor is one negation, not two flips
+        _nn=1 if "neither" in t and "nor" in t else 0
+        return flips(t)-_nn+sum(w in denial_pred
+                                and w not in SEMANTIC_NEG for w in t)
     # proposition units: full content present
     matching=opposite=False; matching_flips=0; matching_governed=False; opposite_governed=False
     prop_idx=set()
+    _content_c={canon(w) for w in content}
     for i,u in enumerate(units):
-        if content<=set(u):
+        # canonical content: "dog did not bite man" is the negated
+        # proposition however far from the asserted repetition --
+        # bit/bite spelling must not decide position (Qwen
+        # position probes, Dec 19, 2026)
+        if _content_c<={canon(w) for w in u}:
             prop_idx.add(i)
             _gov=bool(set(u)&(SEMANTIC_NEG|denial_pred)) or (
                 bool(set(u)&STRONG_NEG) and bool(set(u)&affirm_pred))
@@ -1014,7 +1022,7 @@ def _sentence_negation(claim,quote):
                     and w not in STRONG_NEG
                     and w not in SEMANTIC_NEG])]
             u=[w for x in kept for w in x] or _strip_idioms(token_list(raw))
-            if u and content<=set(u):
+            if u and _content_c<={canon(w) for w in u}:
                 _gov=bool(set(u)&(SEMANTIC_NEG|denial_pred)) or (
                     bool(set(u)&STRONG_NEG) and bool(set(u)&affirm_pred))
                 if unit_flips(u)%2==claim_strong:
@@ -1025,64 +1033,148 @@ def _sentence_negation(claim,quote):
     if matching and opposite:
         return -1  # contradiction sweep: both polarities present
     # anaphoric denial / affirmation units anywhere
-    denial_parities=set(); affirmation=False
+    # Position/zone/valence joint (Qwen areas, Dec 19, 2026):
+    # position -- elliptical trailing negation ("it is not.",
+    # "no way", bare "not"), bare antonym/colour fragments and
+    # bare denial fragments in their own unit deny at any
+    # position; zone -- definite/possessive/gerund/wh subjects
+    # and the full copula/modal/auxiliary shape enter the sweep,
+    # claim content mixed into a denial unit no longer exempts
+    # it, and other-topic denial with its own concrete topic
+    # ("rumour about rain is false") stays out; valence --
+    # hardly/scarcely/barely/almost/nearly flip an affirmation
+    # predicate to denial and neutralise a denial predicate,
+    # comparatives read direction (more true than false
+    # affirms), hedged affirmation (sort of/partly/mostly true)
+    # caps instead of corroborating at full credit, sarcasm
+    # shape (yeah right / oh sure) denies, unknown -ing/-ed
+    # predicates fail closed like any unknown, and
+    # morphologically negative-shaped positives (flawless,
+    # undeniable) assert. Lists remain closed and labelled.
+    denial_parities=set(); affirmation=False; weak_affirm=False
+    _positive={"beautiful","remarkable","interesting","surprising",
+      "wonderful","amazing","lovely","great","good","nice","fine",
+      "clear","obvious","important","useful","helpful","impressive",
+      "striking","notable","significant","pleasant","pretty",
+      "bright","calm","quiet","warm","cool","fresh","clean",
+      "gorgeous","splendid","marvellous","marvelous","excellent",
+      "fantastic","superb","brilliant","delightful","elegant",
+      "stellar","impeccable","solid","persuasive","conclusive",
+      "decisive","airtight","watertight","bulletproof","fact",
+      "gospel","delight","wonder","poetry","fascinating",
+      "convincing","compelling","charming","breathtaking",
+      "shining","flawless","faultless","doubtless","priceless",
+      "timeless","harmless","unassailable","undeniable",
+      "unquestionable","indisputable","infallible","insightful",
+      "ingenious","intact","distinct","spot","dead","bang"}
+    _neutral={"monday","tuesday","wednesday","thursday","friday",
+      "saturday","sunday","january","february","march","april",
+      "may","june","july","august","september","october",
+      "november","december","today","tomorrow","yesterday",
+      "morning","afternoon","evening","night","noon","midnight",
+      "raining","snowing","sunny","cloudy","windy","cold","hot",
+      "dark","light","dim","late","early","wet","dry","loud",
+      "overhead","daytime","wooden","rectangular","triangular",
+      "alphabetical","metallic","open","closed","full"}
+    _speech={"remark","version","account","story","tale","idea",
+      "notion","theory","report","note","claim","statement",
+      "assertion","proposition","words","word","quote","quoted",
+      "rumour","rumor","forecast","news","message","post","text",
+      "sentence","line","passage","argument","case","point"}
+    _copula={"is","are","was","were","be","been","being","seems",
+      "seem","appears","appear","remains","remain","proves",
+      "prove","feels","feel","looks","look","sounds","sound",
+      "rings","ring","got","gets","get","turns","turned","turn",
+      "cannot","can't","does","do","did","holds","hold","stands",
+      "stand","fails","fail","will","would","should","ought",
+      "must","can","could","may","might","deserves","deserve",
+      "falls","fall","collapses","collapse","survives","survive"}
+    _flip_mod={"hardly","scarcely","barely","almost","nearly"}
+    _hedge_mod={"sort","kind","somewhat","partly","mostly",
+      "partially","largely","roughly","ish"}
+    _ants_all=set()
+    for _w in content: _ants_all|=_ANT.get(canon(_w),set())
     for i,u in enumerate(units):
         if i in prop_idx: continue
         t=list(u)
-        # leading discourse "No" is handled by position below
         while t and t[0] in discourse: t=t[1:]
         if not t: continue
         ts=set(t)
         if t==["no"] or t==["nope"]:
-            # discourse "No," before a proposition or an anaphoric
-            # truth unit is not a flip; trailing bare "No." denies
             nxt=units[i+1] if i+1<len(units) else []
             if i==0 or (nxt and (content<=set(nxt) or set(nxt)&anaphor)):
                 continue
             denial_parities.add(1); continue
         if t in (["not","so"],["not","true"],["false"],["wrong"],
-                 ["untrue"],["falsehood"],["nonsense"]):
+                 ["untrue"],["falsehood"],["nonsense"],
+                 ["no","way"],["neither"],["yeah","right"],
+                 ["oh","sure"]):
             denial_parities.add(1); continue
-        if content&ts: continue
-        # Shape gate, not noun gate (Qwen re-grade of c96d61df):
-        # any no-claim-content unit [subject NP] + copula/modal +
-        # [evaluative predicate] enters the sweep -- "the remark
-        # is false" flags exactly as "that is false" does, one
-        # subject noun no longer decides. Unknown predicate in
-        # the anaphoric zone fails closed (abstains, never
-        # corroborates); one parity rule for every denial-shaped
-        # predicate, known or shaped: predicate flips once,
-        # negators flip each -- "that is not fiction" asserts
-        # exactly as "that is not a lie" does. Positive
-        # evaluative tails (beautiful/remarkable/interesting)
-        # and concrete other-content negation (rain falling,
-        # not green) assert; the positive list is closed and
-        # labelled, an unknown positive tail can false-reject.
+        if t in (["not"],["it","is","not"],["is","not"],
+                 ["did","not"],["does","not"],["do","not"]):
+            # elliptical negation denies an asserted proposition;
+            # with none asserted it is the proposition's own
+            # negation ("Blue, the sky is not") -- presence in
+            # the sweep, not a second flip
+            if matching: denial_parities.add(1)
+            continue
+        # elliptical negation: pronoun/auxiliary + negator and
+        # nothing else ("it isn't", "the dog did not") -- the
+        # missing predicate is the claim's, at any position
+        _ellip={"it","that","this","he","she","they","we","is",
+          "are","was","were","do","does","did","has","have","had",
+          "not","no","never","n't","isn't","aren't","wasn't",
+          "weren't","don't","doesn't","didn't","haven't","hasn't",
+          "ain't","isnt","didnt","doesnt","in","fact"}
+        if ts&STRONG_NEG and ts<=(_ellip|content|STOP):
+            if matching: denial_parities.add(1)
+            continue
+        if t[:2] in (["yeah","right"],["oh","sure"]):
+            denial_parities.add(1); continue
+        # bare fragment: one evaluative/antonym/colour word in
+        # its own unit ("Empty.", "Grey, in fact", "baloney"
+        # stranded by a comma) corrects the proposition;
+        # positive/neutral/claim fragments assert
+        _core=[w for w in t if w not in discourse and w not in STOP
+               and w not in {"way","by","fact","course","dr","mr","mrs",
+                             "ms","prof","st","etc","eg","ie","vs"}]
+        if len(_core)==1:
+            _w=_core[0]
+            if _w in _positive or _w in _neutral or _w in affirm_pred \
+               or _w in content or canon(_w) in _content_c:
+                continue
+            if _w in colours or canon(_w) in _ants_all \
+               or _w in denial_pred or _w in SEMANTIC_NEG \
+               or not _w.endswith(("ing","ed","ly")):
+                denial_parities.add(1); continue
         pred=t; _cop=None
         for j,w in enumerate(t):
-            if w in {"is","are","was","were","be","been","seems","seem",
-                     "cannot","can't","does","do","did","holds","hold",
-                     "stands","stand","fails","fail"}:
+            if w in _copula:
                 pred=t[j+1:]; _cop=j; break
-        if _cop is None and not (ts&anaphor): continue
+        if _cop is None and not (ts&anaphor):
+            # verb-phrase denial without a copula ("falls apart"
+            # handled by copula set; "collapses under scrutiny")
+            if not (ts&denial_pred or ts&SEMANTIC_NEG):
+                continue
+            pred=t
         ps=set(pred)
-        _positive={"beautiful","remarkable","interesting","surprising",
-          "wonderful","amazing","lovely","great","good","nice","fine",
-          "clear","obvious","important","useful","helpful","impressive",
-          "striking","notable","significant","pleasant","pretty",
-          "bright","calm","quiet","warm","cool","fresh","clean"}
         _pred_core=[w for w in pred if w not in STOP
                     and w not in STRONG_NEG and w not in discourse
                     and w not in {"a","an","the","simply","absolutely",
-                                  "just","really","truly","very","so","case"}]
+                                  "just","really","truly","very","so","case",
+                                  "plainly","clearly","obviously","sort",
+                                  "kind","somewhat","partly","mostly",
+                                  "partially","largely","roughly","hardly",
+                                  "scarcely","barely","almost","nearly",
+                                  "more","less","than","neither","nor","ish"}]
         _known=bool(ps&denial_pred) or bool(ps&SEMANTIC_NEG)
-        _morph=any((w.startswith(("un","dis","non")) and len(w)>5
-                    and w not in _positive)
-                   or w in {"invalid","incorrect","impossible",
-                            "irregular","illegal","inaccurate",
-                            "incredible","implausible","insufficient",
-                            "incomplete","inconsistent","incoherent"}
-                   or w.endswith(("less","free"))
+        _morph=any(w not in _positive and
+                   ((w.startswith(("un","dis","non")) and len(w)>5)
+                    or w in {"invalid","incorrect","impossible",
+                             "irregular","illegal","inaccurate",
+                             "incredible","implausible","insufficient",
+                             "incomplete","inconsistent","incoherent"}
+                    or w.endswith(("less","free")))
                    for w in _pred_core)
         _abstract=any(w.endswith(("ness","ity","hood","tion","sion",
                                   "ment","ance","ence","ism"))
@@ -1091,42 +1183,110 @@ def _sentence_negation(claim,quote):
             len(_pred_core)==1 and not _pred_core[0].endswith(
                 ("ing","ed","ly","ful","able","ible","ic","al","ous",
                  "ive","ant","ent","est","er")))
-        _zone=bool(ts&anaphor)
-        _neutral={"monday","tuesday","wednesday","thursday","friday",
-          "saturday","sunday","january","february","march","april",
-          "may","june","july","august","september","october",
-          "november","december","today","tomorrow","yesterday",
-          "morning","afternoon","evening","night","noon","midnight",
-          "raining","snowing","sunny","cloudy","windy","cold","hot",
-          "dark","light","dim","late","early","wet","dry","loud"}
-        _unknown=(_zone and _pred_core
-                  and not (ps&_positive) and not (ps&colours)
-                  and not (ps&_neutral)
-                  and not (ps&affirm_pred)
-                  and not all(w.endswith(("ing","ed")) for w in _pred_core))
-        has_denial=(_known or _morph or _abstract
-                    or (_noun_pred and not (ps&_positive)
+        # zone by shape: anaphor, speech noun, definite/
+        # possessive/gerund/infinitive/wh subject
+        _subj=t[:_cop] if _cop is not None else t[:2]
+        _zone=bool(ts&anaphor) or bool(set(_subj)&_speech) or (
+            _cop is not None and bool(_subj) and (
+                _subj[0] in {"the","a","an","his","her","their",
+                             "my","your","our","what","whatever",
+                             "saying","claiming","to"}
+                or _subj[0].endswith("'s")
+                or _subj[0].endswith("ing")))
+        # other-topic denial carries its own concrete topic
+        # (>=2 content words that are neither claim, speech,
+        # denial, affirmation nor function) and stays out --
+        # "rumour about rain is false" is not about this claim
+        _topic=[w for w in _subj if w not in STOP and w not in discourse
+                and w not in _copula and w not in denial_pred
+                and w not in affirm_pred and w not in anaphor
+                and w not in _speech and w not in content
+                and w not in STRONG_NEG and w not in _positive
+                and w not in {"_idiom_","doubt","only","question",
+                              "wonder","least","less","made","up",
+                              "thin","air","scrutiny","apart",
+                              "merit","foundation","basis","out"}]
+        if len(_topic)>=2 and not (content&ts):
+            continue
+        # claim content mixed into the unit exempts it only when
+        # no denial shape rides along ("sky is not green"
+        # asserts; "remark about the sky is false" denies)
+        if content&ts and not _known and not _morph:
+            _unk_mixed=[w for w in _pred_core
+                        if w not in content and w not in _positive
+                        and w not in _neutral and w not in colours
+                        and w not in affirm_pred]
+            if not (_zone and _unk_mixed):
+                continue
+        _unknown=(_zone and _cop is not None and any(
+            w not in _positive and w not in _neutral
+            and w not in colours and w not in affirm_pred
+            and w not in content
+            for w in _pred_core))
+        _phrase_denial=("made up" in " ".join(pred)
+            or "to doubt" in " ".join(pred)
+            or pred[:2]==["in","doubt"]
+            or "without merit" in " ".join(t)
+            or "without foundation" in " ".join(t)
+            or "without truth" in " ".join(t)
+            or "out of thin air" in " ".join(t)
+            or "falls apart" in " ".join(t)
+            or "fall apart" in " ".join(t)
+            or "under scrutiny" in " ".join(t)
+            or "without" in pred and bool(ps&{"merit","foundation",
+                                              "truth","basis","support"}))
+        has_denial=(_known or _morph or _abstract or _phrase_denial
+                    or (_noun_pred and _zone
+                        and not (ps&_positive)
                         and not (ps&_neutral) and not (ps&colours)
                         and not (ps&affirm_pred))
-                    or _unknown
-                    or "made up" in " ".join(pred)
-                    or "to doubt" in " ".join(pred)
-                    or pred[:2]==["in","doubt"])
-        # outside the anaphoric zone, only known/morphological/
-        # abstract denial enters -- concrete subjects with
-        # concrete predicates ("rain is falling") assert
-        if not _zone and not (_known or _morph or _abstract):
+                    or _unknown)
+        if not _zone and not (_known or _morph or _abstract
+                              or _phrase_denial):
             has_denial=False
         has_affirm=bool(ps&affirm_pred)
         negated=bool(set(t)&STRONG_NEG)
+        # valence modifiers read direction, both ways
+        _far_phrase=any(ph in " ".join(t) for ph in
+                        ("far from","anythingbut","nowhere near"))
+        if _far_phrase and has_denial and not has_affirm:
+            continue  # far from false affirms by flipping denial
+        if _far_phrase and has_affirm and not has_denial:
+            denial_parities.add(1); continue
+        if ts&_flip_mod and has_affirm and not has_denial:
+            denial_parities.add(1); continue
+        if ts&_flip_mod and has_denial and not has_affirm:
+            continue  # hardly/almost false: denial neutralised
+        if "than" in t and has_affirm and has_denial:
+            _first_aff=min(t.index(w) for w in t if w in affirm_pred)
+            _first_den=min(t.index(w) for w in t
+                           if w in denial_pred or w in SEMANTIC_NEG)
+            _less=[j for j,w in enumerate(t) if w=="less"]
+            if _less and _less[0]<_first_den and _first_den<_first_aff:
+                affirmation=True; continue
+            if _less and _less[0]<_first_aff and _first_aff<_first_den:
+                denial_parities.add(1); continue
+            if _first_aff<_first_den:
+                affirmation=True; continue
+            denial_parities.add(1); continue
         if has_denial or (negated and (has_affirm or ps&{"so","case"})):
             _extra=0
             if has_denial and not _known: _extra=1
-            if "made up" in " ".join(pred) or "doubt" in pred:
+            if _phrase_denial and "not" in t and "without" in t \
+               and t.index("not")<t.index("without"):
+                affirmation=True; continue
+            if _phrase_denial:
                 _extra=max(_extra,1)
+                # "without" is itself a STRONG_NEG token; the
+                # phrase is one flip, not two
+                if "without" in t and _known is False:
+                    denial_parities.add(1); continue
             denial_parities.add((unit_flips(t)+_extra)%2)
         elif has_affirm and not negated:
-            affirmation=True
+            if ts&_hedge_mod or "more or less" in " ".join(t):
+                weak_affirm=True
+            else:
+                affirmation=True
         elif negated and ps&weak_denial:
             denial_parities.add(1)
     if len(denial_parities)>1:
@@ -1139,6 +1299,8 @@ def _sentence_negation(claim,quote):
             return -1 if d else 1
         # opposite proposition: one denial flips it back to claim
         return 1 if d else -1
+    if weak_affirm and matching and not denial_parities:
+        return 3  # hedged affirmation caps, never full credit
     if affirmation:
         return 0 if matching else -1
     if matching and matching_flips>=2 and matching_flips%2==claim_strong:
@@ -1147,17 +1309,21 @@ def _sentence_negation(claim,quote):
         return 1  # governed double negation in the proposition unit
     if matching and not opposite:
         return 2  # asserted; other-content negation is out of scope
-    # governed opposite proposition flags here; plain opposite
-    # proposition is named strong/semantic by negation_assessment
-    return -1 if opposite_governed else 0
+    # opposite-only repetition is presence, not parity: "sky is
+    # not blue" twice does not double-negate into assertion
+    if opposite and not matching:
+        return -1 if opposite_governed else -2
+    return 0
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
     span=_span(ct,qt)
     if span is None: return ("absent",1.0)  # base score already ~0
     sent=_sentence_negation(claim,quote)
+    if sent==-2: return ("strong",0.0)
     if sent<0: return ("semantic-negation",0.0)
     if sent==1: return ("double-negation",1.0)
+    if sent==3: return ("hedge",0.5)
     # symbol negation shape: no lexical token to catch
     if any(c in quote for c in "\U0001f6ab\u00ac\u2260\u2717\u2718") and \
             not any(c in claim for c in "\U0001f6ab\u00ac\u2260\u2717\u2718"):
@@ -1168,10 +1334,23 @@ def negation_assessment(claim,quote):
            for i,w in enumerate(_qt)):
         return ("semantic-negation",0.0)  # "blue-free" shape
     _nq=" "+norm(quote)+" "
-    if any(ph in _nq for ph in (" anything but "," other than ",
-            " nowhere near "," far from "," opposite of ",
-            " free of "," devoid of "," absent from ")) and \
-            not any(ph in " "+norm(claim)+" " for ph in
+    _phrases=(" anything but "," other than "," nowhere near ",
+              " far from "," opposite of "," free of "," devoid of ",
+              " absent from ")
+    _phrase_hit=False
+    for _ph in _phrases:
+        _idx=_nq.find(_ph)
+        while _idx>=0:
+            _after=_nq[_idx+len(_ph):].split()[:1]
+            # "far from false" affirms; the phrase denies only
+            # what follows it, and a denial predicate there
+            # flips it back
+            if not (_after and _after[0] in
+                    {"false","wrong","incorrect","untrue","mistaken"}):
+                _phrase_hit=True; break
+            _idx=_nq.find(_ph,_idx+1)
+        if _phrase_hit: break
+    if _phrase_hit and not any(ph in " "+norm(claim)+" " for ph in
                     (" anything but "," other than "," opposite of ")):
         return ("semantic-negation",0.0)
     lo,hi=span

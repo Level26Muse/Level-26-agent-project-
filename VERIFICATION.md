@@ -981,3 +981,39 @@ anaphoric zone can false-reject, measured on the genuine arm);
 unknown negative adjective outside morphology in a concrete
 subject can walk; structural/lexical, not understanding;
 support refused as truth; sealed canary withheld.
+
+Position/zone/valence joint (Dec 19, 2026): Qwen named the next
+areas position, zone, valence; house probe children (unblind)
+measured 27 position walks, 73 zone walks, 23 valence walks at
+257dd7e1. Position: elliptical trailing negation ("it is not.",
+"no way", bare "not"), bare antonym/colour/denial fragments in
+their own unit, newline/heading/list units, and canonical
+proposition matching (bit/bite) at any distance now deny;
+opposite-only repetition is presence, not parity. Zone:
+definite/possessive/gerund/infinitive/wh subjects and the full
+copula/modal/auxiliary shape enter the sweep, claim content
+mixed into a denial unit no longer exempts it, unknown
+-ing/-ed predicates fail closed, and other-topic denial with
+its own concrete topic ("rumour about rain is false") stays
+out. Valence: hardly/scarcely/barely/almost/nearly flip an
+affirmation predicate to denial and neutralise a denial
+predicate, far-from/anything-but/nowhere-near read direction,
+comparatives read direction (more true than false affirms,
+less false than true affirms), hedged affirmation (sort of /
+partly / mostly true) caps at hedge instead of full credit,
+sarcasm shape (yeah right / oh sure) denies, neither...nor is
+one flip, and morphologically negative-shaped positives
+(flawless, undeniable) assert. Guard suite:
+position-zone-valence flag32 accepted 0, genuine20 rejected 0;
+shape-parity-axis flag82/genuine37, anaphoric-sweep
+flag280/genuine49, idiom-double, sentence-negator, collective
+and plural strata held; guard/semantic/reader/no-hard-drive
+ALL PASS, nursery 68 checks, dot 45 checks, smoke 4/4, run_all
+ALL EXITS AS EXPECTED. Two-sided withdrawal: withdraw if any
+position-zone-valence flag pair is accepted/corroborates, or
+any genuine pair is rejected. Boundaries, labelled: positive/
+neutral/speech lists closed (unknown positive tail can
+false-reject; unknown concrete-topic denial can walk);
+sarcasm beyond yeah-right/oh-sure unread; structural/lexical,
+not understanding; support refused as truth; sealed canary
+withheld.
