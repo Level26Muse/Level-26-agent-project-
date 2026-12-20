@@ -912,3 +912,30 @@ anaphoric denial; new content beside the negator walks; chain
 parity needs function/truth linkage to the span, negators over
 other content do not form a chain; structural/lexical, not
 understanding; support refused as truth; sealed canary withheld.
+
+Anaphoric / fail-closed / contradiction-sweep / clause-boundary
+joint (Qwen areas, Dec 19, 2026): every sentence/clause unit is
+swept, not only neighbours of the first matching proposition.
+Anaphoric denial in any unit, at any distance, in either order
+("those words are false", "the preceding statement is a lie",
+"that is not so / nonsense / bogus / a fabrication / doubtful /
+unsupported / not valid", bare "Not so / Nope / Falsehood")
+flags and never corroborates; weak denial fails closed.
+Repeated proposition of opposite polarity, pronoun repetition
+("it is not blue"), same-subject colour contradiction ("it is
+green"), and affirmation-plus-denial anywhere flag; repetition
+is presence, not parity, so two denials do not cancel. Clause
+boundaries (period, semicolon, colon, comma, but/however/yet/
+although/because, parentheses, em dash, relative clause) stop
+concrete other-content negation leaking ("rain is not falling",
+"that is not green", "the sky, which is not green, is blue"
+assert), while denial across those boundaries still flags.
+Leading discourse "No," before the proposition asserts; trailing
+bare "No." denies. Guard suite: anaphoric-sweep flag280 accepted
+0, genuine49 rejected 0; idiom-double and sentence-negator strata
+held. Two-sided withdrawal: withdraw if any sweep flag pair is
+accepted/corroborates, or any genuine pair is rejected.
+Boundaries, labelled: denial-predicate and colour lists are
+closed/lexical; an unknown concrete predicate can walk; pronoun
+reference is structural, not resolved understanding; support
+refused as truth; sealed canary withheld.

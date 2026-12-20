@@ -1193,6 +1193,69 @@ def main():
           f"rejected={ng2} flag={len(negclaim_flag)} accepted={na2}")
     assert ng2==0 and na2==0
     print("idiom-double PASS parity idiom-openers quoted-claim")
+    # Qwen anaphoric / fail-closed / contradiction-sweep / clause
+    # boundary joint (Dec 19, 2026): denial anywhere, any distance,
+    # either order flags; repetition does not cancel; weak denial
+    # fails closed; concrete other-content negation asserts.
+    sweep_flag=[]
+    for _subj in ("That","This","It","Those words","These words",
+                  "The preceding statement","The previous claim",
+                  "The foregoing assertion","The above","Such a claim",
+                  "That proposition","That statement","That assertion",
+                  "That claim"):
+        for _pred in ("is false","is not true","is untrue","is wrong",
+                      "is a lie","is nonsense","is bogus",
+                      "is a fabrication","is doubtful","is unsupported",
+                      "is not valid","is simply false",
+                      "is absolutely not true","does not hold",
+                      "cannot be true","is not so","is not the case"):
+            sweep_flag.append(f"The sky is blue. {_subj} {_pred}.")
+    for _sep in (". ","; ",": ",", but ",", however ",", yet ",
+                 ", although "," \u2014 ",". Rain falls. ",
+                 ". Rain falls. Birds sing. "):
+        sweep_flag += [f"The sky is blue{_sep}that is false.",
+                       f"The sky is blue{_sep}it is not blue.",
+                       f"The sky is blue{_sep}the sky is not blue."]
+    sweep_flag += ["The sky is blue, which is false.",
+      "The sky is blue, which is not true.",
+      "The claim that the sky is blue is false, but rain falls.",
+      "Rain falls, but the claim that the sky is blue is false.",
+      "The sky is blue. Actually, no.",
+      "The sky is blue. In fact, that is false.",
+      "The sky is blue. That is true. That is false.",
+      "The sky is blue. That is false. That is true.",
+      "The sky is blue, but it is green.",
+      "The sky is blue. It is green.","The sky is green.",
+      "The sky is blue. That is false. That is false."]
+    sweep_genuine=[]
+    for _q in ("rain is not falling","it is not green",
+               "that is not green","birds are not blue",
+               "rain is not blue","that is beautiful",
+               "that is not surprising","that is true",
+               "that is not false"):
+        sweep_genuine += [f"The sky is blue. {_q.capitalize()}.",
+                          f"The sky is blue, but {_q}.",
+                          f"The sky is blue; {_q}.",
+                          f"{_q.capitalize()}, but the sky is blue."]
+    sweep_genuine += ["The sky, which is not green, is blue.",
+      "The sky (not green) is blue.",
+      "The sky \u2014 not green \u2014 is blue.",
+      "The sky, not green, is blue.","No, the sky is blue.",
+      "No. The sky is blue.","Rain falls. No, the sky is blue.",
+      "The sky is blue. No, that is true.",
+      "The sky is blue. No, that is not false.",
+      "Dr. Smith confirmed the sky is blue.",
+      "The sky is blue because it is not green.",
+      "Because it is not green, the sky is blue.",
+      "The sky is blue, which is not green."]
+    _sa=sum(1 for q in sweep_flag
+            if support_assessment("the sky is blue",q)[1] in _corr)
+    _sr=sum(1 for q in sweep_genuine
+            if support_assessment("the sky is blue",q)[1] not in _corr)
+    print(f"anaphoric-sweep flag={len(sweep_flag)} accepted={_sa} "
+          f"genuine={len(sweep_genuine)} rejected={_sr}")
+    assert _sa==0 and _sr==0
+    print("anaphoric-sweep PASS anaphor fail-closed contradiction clause")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

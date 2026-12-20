@@ -129,8 +129,8 @@ def tokens(s): return set(token_list(s))
 def _clause_bounds(s):
     """Token indices that start a new clause (after . ; : ! ? , or clause word)."""
     toks=[]; bounds={0}
-    for raw in re.findall(r"[a-z0-9']+|[.;:!? ,]".replace(" ",""),s.lower()):
-        if raw in ".;:!?,":
+    for raw in re.findall(r"[a-z0-9']+|[.;:!? ,()\u2014-]".replace(" ",""),s.lower()):
+        if raw in ".;:!? ,()\u2014-".replace(" ",""):
             bounds.add(len(toks)); continue
         raw=raw.strip("'")
         if not raw: continue
@@ -762,77 +762,167 @@ def semantic_guard(claim,quote):
     return ("semantic-ok",1.0)
 
 def _sentence_negation(claim,quote):
-    """Claude probes: negator scope across a period / quote marks,
-    with idiom + double-negation parity (Dec 19, 2026).
-    Returns -1 (odd flips: flag semantic-negation), +1 (even
-    flips >=2: double-negation asserts), 0 (no sentence-scope
-    negation). "The sky is blue. That is false." flags; "That is
-    not false." and "The sky is not blue. That is false." assert
-    by parity; idiom openers ("No doubt...") never flip, and a
-    real negator beside an idiom still counts. Adjacent-sentence
-    negation counts only anaphoric/bare (that/it/this/claim +
-    false/not true, or bare False/No) with no new content --
-    "It is not green." after the claim asserts. A neighbouring
-    sentence repeating the claim with opposite polarity is a
-    contradiction and flags, never a double negation."""
+    """Qwen anaphoric / fail-closed / contradiction-sweep / clause
+    boundary joint (Dec 19, 2026). Sweep EVERY sentence/clause unit,
+    not only neighbours of the first matching proposition: an
+    anaphoric denial ("that is false / not so / a lie / nonsense"),
+    a repeated proposition of opposite polarity, a pronoun
+    repetition ("it is not blue"), or a same-subject colour
+    contradiction anywhere in the quote flags, in either order and
+    at any distance. Repetition is presence, not parity: two
+    denials do not cancel. Parity still governs one governing
+    chain/unit relative to the claim's polarity, so a negated
+    proposition plus one denial asserts. Denial-shaped anaphoric
+    predicates fail closed (non-corroborating) even when weak
+    (doubtful/unsupported); concrete other-content negation
+    ("that is not green", "rain is not falling") asserts. A
+    leading discourse "No," before the proposition/affirmation is
+    not a flip; a trailing bare "No." is a denial. Boundaries:
+    denial predicate list is closed/lexical; an unknown concrete
+    predicate can walk; structural, not understanding."""
     ct=token_list(claim); ctset=set(ct)
     claim_strong=1 if ctset&STRONG_NEG else 0
-    sents=[x for x in re.split(r"[.!?]+",quote) if token_list(x)]
-    if not sents: return 0
-    def score(x): return len(ctset&set(token_list(x)))
-    k=max(range(len(sents)),key=lambda i:score(sents[i]))
-    if score(sents[k])<2: return 0
-    _content0={w for w in ctset if w not in STOP and w not in STRONG_NEG}
-    def _flips0(x):
-        t=_strip_idioms(token_list(x))
-        return sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in t)
-    _matching=[i for i,x in enumerate(sents)
-               if _content0<=set(token_list(x))
-               and _flips0(x)%2==claim_strong]
-    if _matching: k=_matching[0]
-    anaphor={"that","it","this","claim","statement","assertion","quote","quoted"}
-    truth={"true","correct","right","accurate"}
+    content={w for w in ctset if w not in STOP and w not in STRONG_NEG}
+    if len(content)<2: return 0
+    # clause units: sentence punctuation, semicolon/colon, commas,
+    # and clause words all bound a unit for the sweep
+    raw_units=re.split(r"[.!?;:]+|,|\(|\)|\u2014|\b(?:but|however|yet|although|though|"
+                       r"whereas|nevertheless|nonetheless|because|since|while|when)\b",
+                       quote.lower())
+    units=[_strip_idioms(token_list(u)) for u in raw_units]
+    units=[u for u in units if u]
+    if not units: return 0
+    denial_pred={"false","untrue","incorrect","wrong","mistaken","unfounded",
+      "lie","falsehood","nonsense","bogus","fabrication","myth","denied",
+      "refuted","contradicted","doubtful","questionable","dubious","absurd",
+      "ridiculous","preposterous","impossible","unsupported","unproven",
+      "fails","failed","invalid","unsound","untenable","incredible",
+      "implausible","unreal","fictitious","fabricated","baseless",
+      "groundless","spurious","erroneous","inaccurate","untruthful"}
+    affirm_pred={"true","correct","right","accurate","valid","sound",
+      "tenable","credible","plausible","real","established","verified",
+      "confirmed","proven","proved","hold","stand"}
+    weak_denial={"doubtful","questionable","dubious","unsupported","unproven"}
+    anaphor={"that","this","it","these","those","which","such","above",
+      "foregoing","preceding","previous","earlier","claim","statement",
+      "assertion","proposition","words","word","quote","quoted"}
+    discourse={"actually","indeed","clearly","plainly","obviously",
+      "certainly","absolutely","simply","really","truly","just","merely",
+      "still","well","so","and","in","fact","reality","truth","course"}
+    colours={"blue","green","grey","gray","red","orange","yellow","purple",
+      "pink","brown","black","white","gold","silver","violet","indigo",
+      "turquoise","teal","magenta","cyan","beige","ivory","maroon","olive"}
     def flips(t):
         return sum(w in STRONG_NEG or w in SEMANTIC_NEG for w in t)
-    def anaphoric(t):
-        """Flip count if t is anaphoric/bare negation, else None."""
-        t=_strip_idioms(t); ts=set(t)
-        extra={w for w in ts if w not in STOP and w not in ctset
-               and w not in STRONG_NEG and w not in SEMANTIC_NEG
-               and w not in anaphor and w not in truth
-               and w not in {"_idiom_","doubt","only","question",
-                "wonder","least","less","surprisingly","unexpectedly"}}
-        if extra or not flips(t): return None
-        if ts&SEMANTIC_NEG or ts&truth or ts&anaphor or len(t)<=2:
-            return flips(t)
-        return None
-    # same sentence, outside the claim span (quoted-claim falsity)
-    t=_strip_idioms(token_list(sents[k]))
-    _cpos=[i for i,w in enumerate(t) if w in _content0]
-    span=(min(_cpos),max(_cpos)) if _cpos else _span(ct,t)
-    if span:
-        lo,hi=span
-        outside=t[:lo]+t[hi+1:]
-        of=anaphoric(outside)
-        if of is not None:
-            total=of+flips(t[lo:hi+1])+claim_strong
-            return 1 if total%2==0 else -1
-    # adjacent sentence: anaphoric denial, or repeated claim
-    content={w for w in ctset if w not in STOP and w not in STRONG_NEG}
-    base=flips(t[span[0]:span[1]+1]) if span else 0
-    for j in (k-1,k+1):
-        if not 0<=j<len(sents): continue
-        at=_strip_idioms(token_list(sents[j]))
-        overlap=content&set(at)
-        if len(overlap)>=min(2,len(content)) and flips(at):
-            # repeated proposition: opposite polarity contradicts
-            if (flips(at)%2)!=(claim_strong%2): return -1
-            continue
-        af=anaphoric(at)
-        if af is not None:
-            total=base+af+claim_strong
-            return 1 if total%2==0 else -1
-    return 0
+    def unit_flips(t):
+        # denial predicates outside SEMANTIC_NEG flip once each;
+        # affirmation predicates flip only under a negator (counted
+        # by the negator itself), never alone
+        return flips(t)+sum(w in denial_pred and w not in SEMANTIC_NEG
+                            for w in t)
+    # proposition units: full content present
+    matching=opposite=False; matching_flips=0; matching_governed=False; opposite_governed=False
+    prop_idx=set()
+    for i,u in enumerate(units):
+        if content<=set(u):
+            prop_idx.add(i)
+            if unit_flips(u)%2==claim_strong:
+                matching=True; matching_flips=max(matching_flips,unit_flips(u)); matching_governed=matching_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+            else:
+                opposite=True; opposite_governed=opposite_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+    # partial pronoun repetition / colour contradiction
+    claim_colours=content&colours
+    subject=next((w for w in ct if w in content),None)
+    for i,u in enumerate(units):
+        if i in prop_idx: continue
+        us=set(u)
+        pronoun=bool(us&{"it","that","this"})
+        if pronoun and (content&us) and flips(u):
+            # "it is not blue": predicate repeated under negation
+            if (flips(u)%2)!=claim_strong: opposite=True
+            else: matching=True
+            prop_idx.add(i); continue
+        if claim_colours and (pronoun or subject in us):
+            other=(us&colours)-claim_colours
+            if other and not flips(u):
+                opposite=True; prop_idx.add(i)
+    if not (matching or opposite):
+        # proposition may span comma clauses ("the sky, which is
+        # not green, is blue"): fall back to sentence units
+        sents=[_strip_idioms(token_list(x)) for x in
+               re.split(r"[.!?;:\n]+",quote.lower())]
+        for raw in re.split(r"[.!?;:\n]+",quote.lower()):
+            # drop parenthetical/relative segments with no claim
+            # content before counting flips
+            segs=[_strip_idioms(token_list(x)) for x in
+                  re.split(r",|\(|\)|\u2014",raw)]
+            kept=[x for x in segs if content&set(x)]
+            u=[w for x in kept for w in x] or _strip_idioms(token_list(raw))
+            if u and content<=set(u):
+                if unit_flips(u)%2==claim_strong:
+                    matching=True; matching_flips=max(matching_flips,unit_flips(u)); matching_governed=matching_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+                else:
+                    opposite=True; opposite_governed=opposite_governed or bool(set(u)&(SEMANTIC_NEG|denial_pred))
+        if not (matching or opposite): return 0
+    if matching and opposite:
+        return -1  # contradiction sweep: both polarities present
+    # anaphoric denial / affirmation units anywhere
+    denial_parities=set(); affirmation=False
+    for i,u in enumerate(units):
+        if i in prop_idx: continue
+        t=list(u)
+        # leading discourse "No" is handled by position below
+        while t and t[0] in discourse: t=t[1:]
+        if not t: continue
+        ts=set(t)
+        if t==["no"] or t==["nope"]:
+            # discourse "No," before a proposition or an anaphoric
+            # truth unit is not a flip; trailing bare "No." denies
+            nxt=units[i+1] if i+1<len(units) else []
+            if i==0 or (nxt and (content<=set(nxt) or set(nxt)&anaphor)):
+                continue
+            denial_parities.add(1); continue
+        if t in (["not","so"],["not","true"],["false"],["wrong"],
+                 ["untrue"],["falsehood"],["nonsense"]):
+            denial_parities.add(1); continue
+        if not (ts&anaphor): continue
+        if content&ts: continue
+        # predicate zone: after copula/modal if present
+        pred=t
+        for j,w in enumerate(t):
+            if w in {"is","are","was","were","be","been","seems","seem",
+                     "cannot","can't","does","do","did"}:
+                pred=t[j+1:]; break
+        ps=set(pred)
+        has_denial=bool(ps&denial_pred) or bool(ps&SEMANTIC_NEG)
+        has_affirm=bool(ps&affirm_pred)
+        negated=bool(set(t)&STRONG_NEG)
+        abstract=any(w.endswith(("ness","ity","hood","tion","sion",
+                                 "ment","ance","ence")) for w in ps)
+        if has_denial or (negated and (has_affirm or ps&{"so","case"}
+                                       or abstract)):
+            denial_parities.add(unit_flips(t)%2)
+        elif has_affirm and not negated:
+            affirmation=True
+        elif negated and ps&weak_denial:
+            denial_parities.add(1)
+    if len(denial_parities)>1:
+        return -1  # denial and double-denial both present: disputed
+    if affirmation and denial_parities:
+        return -1  # "that is true. that is false." contradiction
+    if denial_parities:
+        d=next(iter(denial_parities))
+        if matching:
+            return -1 if d else 1
+        # opposite proposition: one denial flips it back to claim
+        return 1 if d else -1
+    if affirmation:
+        return 0 if matching else -1
+    if matching and matching_governed and matching_flips+claim_strong>=2:
+        return 1  # governed double negation in the proposition unit
+    # governed opposite proposition flags here; plain opposite
+    # proposition is named strong/semantic by negation_assessment
+    return -1 if opposite_governed else 0
 def negation_assessment(claim,quote):
     """Return (kind, factor): none/strong/weak/distant/hedge."""
     ct=token_list(claim); qt,bounds=_clause_bounds(quote)
@@ -846,8 +936,18 @@ def negation_assessment(claim,quote):
     qt2=_strip_idioms(qt)
     claim_strong=bool(set(ct)&STRONG_NEG)
     window=[i for i in range(max(0,lo-6),hi+1) if _same_clause(bounds,i,lo) or lo<=i<=hi]
-    strong_at=[i for i in window if qt2[i] in STRONG_NEG]
-    semantic_at=[i for i in window if qt2[i] in SEMANTIC_NEG and qt2[i] not in ct]
+    # clause-boundary joint: a parenthetical/relative segment inside
+    # the span carrying no claim content ("the sky, which is not
+    # green, is blue" / "the sky (not green) is blue") does not
+    # negate the claim; its negators are out of scope
+    _content={w for w in ct if w not in STOP and w not in STRONG_NEG}
+    _segs=sorted(bounds)+[len(qt2)]
+    _ignored=set()
+    for _a,_b in zip(_segs,_segs[1:]):
+        if lo<_a and _b-1<hi and not (_content&set(qt2[_a:_b])):
+            _ignored.update(range(_a,_b))
+    strong_at=[i for i in window if qt2[i] in STRONG_NEG and i not in _ignored]
+    semantic_at=[i for i in window if qt2[i] in SEMANTIC_NEG and qt2[i] not in ct and i not in _ignored]
     # Negation-chain parity (Claude double-negation probes): a
     # chain of negators governing the span ("not true that...",
     # "false that...", "cannot deny...") flips once per negator;
@@ -860,7 +960,7 @@ def negation_assessment(claim,quote):
      "quote","quoted","_idiom_","doubt","only","question","wonder",
      "least","less","surprisingly","unexpectedly","one","anyone",
      "anybody","can","could"}
-    chain=[i for i in window if i<lo and (qt2[i] in STRONG_NEG or
+    chain=[i for i in window if i<lo and i not in _ignored and (qt2[i] in STRONG_NEG or
            (qt2[i] in SEMANTIC_NEG and qt2[i] not in ct)) and
            all(qt2[m] in _chain_words for m in range(i+1,lo))]
     if chain:
@@ -925,8 +1025,9 @@ def assertion_guard(claim,quote):
     # "The claim '...' is (not) false/true": the speaker endorses
     # or denies the proposition; the negation guard decides, the
     # noun "claim" alone is not attribution (Claude probes).
-    _endorsed=_attr=={"claim"} and bool(set(unit)&
-        (SEMANTIC_NEG|{"true","correct","right","accurate"}))
+    _endorsed=_attr<={"claim"} and bool(set(unit)&
+        {"claim","statement","assertion","proposition"}) and bool(set(unit)&
+        (SEMANTIC_NEG|{"true","correct","right","accurate","falsehood"}))
     if _attr and not _endorsed and not (set(unit)&{"confirmed","proved","proven","verified"}) \
        and not (set(ct)&ATTRIBUTION):
         return ("attribution",0.20)
