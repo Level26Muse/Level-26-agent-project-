@@ -1342,3 +1342,21 @@ genuine rejects. Boundaries: closed frame lists; speaker
 assumption (I assume) still flags; modal could/might/may caps
 as hedge by prior design; support refused as truth; sealed
 canary withheld; CI unconfirmed through this lane.
+
+Dec 20, 2026 Qwen 6f hypothetical-imperative joint (paced lane;
+Qwen 6f first-pair grade: hypothetical imperatives 0/10,
+scenario/assumption/take-as/future forms walked, exact list
+not on disk in fixing lane, house probes): stipulative
+imperative governing claim clause/world/as-complement caps
+hypothetical; presenting imperative (look/see/listen/
+consider-this/face-it/believe-me, punctuated) asserts;
+imagine-that/picture-this govern hypothetically unless
+punctuated idiom; scenario variants, theoretically/
+principally/assumedly, future will/shall/going-to and
+future time adjunct bound to claim cap hypothetical, claim
+itself future untouched. Guard stratum qwen-6f-imperative
+flag29 accepted 0 genuine14 rejected 0; prior strata held.
+Nursery 192, Dot 45 unchanged. Boundaries: closed verb/
+frame lists; accept/allow/concede stipulative reading
+labelled; support refused as truth; sealed canary withheld;
+CI unconfirmed through this lane.

@@ -276,18 +276,41 @@ _ASSERTIVE_FRAMES=("if anything","if you ask me","picture this",
  "for example","for instance","in practice","in fact",
  "in reality","believe it or not","whether you believe it or not",
  "i would say","i would argue","in the picture","in the photograph",
- "for all practical purposes","as ever")
+ "for all practical purposes","as ever",
+ # presenting imperatives (Qwen 6f hypothetical-imperative
+ # joint): look/see/listen/consider-this/face-it present the
+ # claim, they do not hypothesise it
+ "look","see","listen","consider this","face it","admit it",
+ "believe me","mark my words","mind you","check it out",
+ "note that","remember that","observe that","trust me")
 def _assertive_frame(claim,quote):
     nq,nc=norm(quote),norm(claim)
     if not nc or nc not in nq: return False
     hit=[f for f in _ASSERTIVE_FRAMES if f in nq]
+    # "imagine that <claim>" / "picture this <claim>" govern the
+    # claim clause hypothetically; only the punctuated idiom
+    # ("imagine that, <claim>" / "picture this: <claim>") asserts
+    _lq=quote.lower()
+    for _f in ("imagine that","picture this"):
+        if _f in hit and not re.search(re.escape(_f)+r"\s*[,:\u2014-]",
+                                       _lq) and \
+           not _lq.rstrip(".! ").endswith(_f):
+            hit.remove(_f)
+    # bare look/see/listen assert only as discourse openers
+    # ("Look, <claim>"), not governing a clause ("see if...")
+    for _f in ("look","see","listen"):
+        if _f in hit and not re.match(r"\s*"+_f+r"\s*[,:\u2014-]",
+                                      _lq):
+            hit.remove(_f)
     if not hit: return False
     rest=nq.replace(nc," ",1)
     for f in hit: rest=rest.replace(f," ")
     # frame exemption dies if the remainder itself denies or
-    # hypothesises ("picture this: <claim>, if only...")
+    # hypothesises ("picture this: <claim>, if only...",
+    # "for example, say <claim>")
     return not (set(rest.split())&{"not","never","false","wrong",
-        "if","would","suppose","pretend","wish","hypothetically"})
+        "if","would","suppose","pretend","wish","hypothetically",
+        "say","assume","imagine","consider","stipulate","grant"})
 def tokens(s): return set(token_list(s))
 def _clause_bounds(s):
     """Token indices that start a new clause (after . ; : ! ? , or clause word)."""
@@ -2549,6 +2572,52 @@ def assertion_guard(claim,quote):
             or re.search(r"\b(will|shall) be\b[^.]*\b(tomorrow|later|"
                          r"soon|next|in the future)\b",_nq2)
             and norm(claim) not in _nq2):
+        return ("hypothetical",0.20)
+    # hypothetical imperative by form (Qwen 6f grade: ten
+    # hypothetical imperatives 0/10, scenario/assumption/
+    # take-as/future forms walked): a sentence-initial
+    # stipulative verb governing the claim clause, a world,
+    # or an as/to-be complement does not assert here/now.
+    # Presenting imperatives are exempt above (look/see/
+    # consider-this with punctuation). Closed verb list.
+    if re.match(r"\s*(just |please |now )?(consider|imagine|"
+                r"suppose|assume|pretend|picture|envision|"
+                r"visualise|visualize|hypothesise|hypothesize|"
+                r"posit|stipulate|grant|fancy|dream|conjure|"
+                r"invent|feign|simulate|model|project|"
+                r"anticipate)\b[^.]*\b(that|a world|for a moment|"
+                +re.escape(norm(claim).split()[0] if norm(claim)
+                          else "that")+r")\b",_nq2) or \
+       re.match(r"\s*(just |please )?(take|treat|regard|count|"
+                r"call|accept|allow|concede)\b[^.]*\b(as|to be|"
+                r"that)\b",_nq2) or \
+       re.search(r"\b(take|treat|regard|count|call) [^.]*"
+                 r"\b(as|to be|for now|for the exercise)\b",_nq2) and \
+       {canon(t) for t in ct if t not in STOP}&{canon(t) for t in qt} or \
+       re.search(r"\b(theoretically|principally|assumedly|"
+                 r"hypothetically speaking)\b",_nq2) or \
+       re.search(r"\b(in|under|on) (the|this|that|a|an|one|"
+                 r"given|hypothetical|imagined) "
+                 r"(given |hypothetical )?"
+                 r"(scenario|model|simulation|counterfactual|"
+                 r"hypothetical|example|textbook)\b",_nq2):
+        return ("hypothetical",0.20)
+    # future tense does not assert the present claim: will/
+    # shall/going-to governing the claim predicate, or a
+    # future time adjunct bound to the claim clause. A claim
+    # that is itself future-tense is untouched.
+    if not (set(ct)&{"will","shall","tomorrow","future","soon",
+                     "later","next"}) and (
+            (norm(claim) not in _nq2 and
+             re.search(r"\b(will|shall|going to) (be|turn|become|"
+                      r"stay|remain)\b",_nq2))
+            or re.search(r"\b(tomorrow|next week|next month|"
+                         r"next year|in future|in the future)\b"
+                         r"[^.]*"+re.escape(norm(claim)),_nq2)
+            or re.search(re.escape(norm(claim))+
+                         r"[^.]*\b(tomorrow|next week|next month|"
+                         r"next year|in future|in the future)\b",
+                         _nq2)):
         return ("hypothetical",0.20)
     if re.search(r"\b(per|via) [a-z']+\b|\bh t [a-z']+\b",norm(quote)) \
        and not re.search(r"\b(per|via) (my|our|the claim|this|cent|centage|se)\b",

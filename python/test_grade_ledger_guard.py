@@ -2027,6 +2027,42 @@ def main():
           f"genuine={len(_f6_genuine)} rejected={_f6r}")
     assert _f6a==0 and _f6r==0
     print("qwen-f6-hypothetical PASS framed-world assertive-frame")
+    # Hypothetical imperative (Qwen 6f grade Dec 20, 2026:
+    # ten hypothetical imperatives 0/10; scenario/assumption/
+    # take-as/future forms walked; exact list not on disk in
+    # this lane, house probes): stipulative imperative
+    # governing the claim clause/world/as-complement flags;
+    # presenting imperative (look/see/consider-this) asserts.
+    _6f_flag=['Consider the sky is blue','Consider that the sky is blue',
+      'Consider a world where the sky is blue','Imagine that the sky is blue',
+      'Visualise the sky is blue','Visualize that the sky is blue',
+      'Stipulate that the sky is blue','Grant that the sky is blue',
+      'Take it that the sky is blue','Take the sky to be blue',
+      'Treat the sky as blue','Regard the sky as blue',
+      'Count the sky as blue','Call the sky blue for now',
+      'In that scenario the sky is blue','In one scenario the sky is blue',
+      'Under this scenario the sky is blue','Theoretically, the sky is blue',
+      'The sky will be blue','Tomorrow the sky will be blue',
+      'The sky is blue tomorrow','The sky is going to be blue tomorrow',
+      'Next week the sky is blue','For example, say the sky is blue',
+      'Just imagine the sky is blue','Please consider the sky is blue',
+      'Fancy that the sky is blue','Dream that the sky is blue',
+      'Simulate a world where the sky is blue']
+    _6f_genuine=['Look, the sky is blue','See, the sky is blue',
+      'Listen, the sky is blue','Consider this: the sky is blue',
+      'Face it, the sky is blue','Believe me, the sky is blue',
+      'Observe that the sky is blue','Note that the sky is blue',
+      'Imagine that, the sky is blue','Picture this: the sky is blue',
+      'Trust me, the sky is blue','The sky is blue today',
+      'For example, the sky is blue','Mark my words, the sky is blue']
+    _6fa=sum(1 for q in _6f_flag if support_assessment("the sky is blue",q)[1]
+             in ("asserted","double-negation"))
+    _6fr=sum(1 for q in _6f_genuine if support_assessment("the sky is blue",q)[1]
+             not in ("asserted","double-negation"))
+    print(f"qwen-6f-imperative flag={len(_6f_flag)} accepted={_6fa} "
+          f"genuine={len(_6f_genuine)} rejected={_6fr}")
+    assert _6fa==0 and _6fr==0
+    print("qwen-6f-imperative PASS stipulative-vs-presenting")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
