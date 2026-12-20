@@ -1441,6 +1441,84 @@ def main():
           f"genuine={len(_pzv_genuine)} rejected={_pzvr}")
     assert _pzva==0 and _pzvr==0
     print("position-zone-valence PASS elliptical zone-shape valence-direction")
+    # Totality / elliptical / fragment-tail joint (Qwen areas,
+    # Dec 19, 2026): totality subjects, elliptical negated
+    # affirmation, and intensified denial/affirmation fragments
+    # decide by predicate shape, not fragment length. Two-sided
+    # withdrawal: any flag accepted/corroborating, or any
+    # genuine rejected, withdraws the joint.
+    _tef_flag=[("the sky is blue","The sky is blue. The whole thing is false."),
+      ("the sky is blue","The sky is blue. The entire thing is untrue."),
+      ("the sky is blue","The sky is blue. Everything about it is false."),
+      ("the sky is blue","The sky is blue. Every part is false."),
+      ("the sky is blue","The sky is blue. Nothing in it is true."),
+      ("the sky is blue","The sky is blue. Nothing about it is correct."),
+      ("the sky is blue","The sky is blue. 100 percent false."),
+      ("the sky is blue","The sky is blue. Not at all."),
+      ("the sky is blue","The sky is blue. Not in the least."),
+      ("the sky is blue","The sky is blue. Not remotely."),
+      ("the sky is blue","The sky is blue. Not even."),
+      ("the sky is blue","The sky is blue. Never true."),
+      ("the sky is blue","The sky is blue. Not true at all."),
+      ("the sky is blue","The sky is blue. Not at all true."),
+      ("the sky is blue","The sky is blue. Not remotely true."),
+      ("the sky is blue","The sky is blue. Not even true."),
+      ("the sky is blue","The sky is blue. Made up."),
+      ("the sky is blue","The sky is blue. Pure fiction."),
+      ("the sky is blue","The sky is blue. Complete fiction."),
+      ("the sky is blue","The sky is blue. Total fiction."),
+      ("the sky is blue","The sky is blue. Utter fiction."),
+      ("the sky is blue","The sky is blue. Rejected."),
+      ("the sky is blue","The sky is blue. Rejecting."),
+      ("the sky is blue","The sky is blue. Dismissed."),
+      ("the sky is blue","The sky is blue. Hardly."),
+      ("the sky is blue","The sky is blue. Scarcely."),
+      ("the sky is blue","The sky is blue. Barely."),
+      ("the sky is blue","The sky is blue. All of it is false."),
+      ("the sky is blue","The sky is blue. Every word is false."),
+      ("the sky is blue","The sky is blue. None of it is true."),
+      ("the sky is blue","The sky is blue. False in every respect."),
+      ("the sky is blue","The sky is blue. It isn't."),
+      ("the sky is blue","The sky is blue. Neither is it."),
+      ("the sky is blue","The sky is blue. A lie."),
+      ("the sky is blue","The sky is blue. Total nonsense."),
+      ("the sky is blue","The sky is blue. Simply untrue."),
+      ("the sky is blue","The sky is blue. Denied."),
+      ("the sky is blue","The sky is blue. Debunked."),
+      ("the sky is blue","The sky is blue [lies]."),
+      ("the sky is blue","The sky is blue / rubbish"),
+    ]
+    _tef_genuine=[("the sky is blue","The sky is blue. Entirely true."),
+      ("the sky is blue","The sky is blue. Every word is true."),
+      ("the sky is blue","The sky is blue. The whole thing is true."),
+      ("the sky is blue","The sky is blue. All of it is correct."),
+      ("the sky is blue","The sky is blue. Nothing in it is false."),
+      ("the sky is blue","The sky is blue. None of it is wrong."),
+      ("the sky is blue","The sky is blue. Wholly true."),
+      ("the sky is blue","The sky is blue. Absolutely correct."),
+      ("the sky is blue","The sky is blue. Pure truth."),
+      ("the sky is blue","The sky is blue. Total truth."),
+      ("the sky is blue","The sky is blue. Yes indeed."),
+      ("the sky is blue","The sky is blue. It is."),
+      ("the sky is blue","The sky is blue. Yes, it is."),
+      ("the sky is blue","The sky is blue. True."),
+      ("the sky is blue","The sky is blue. Correct."),
+      ("the sky is blue","The sky is blue. Exactly."),
+      ("the sky is blue","The sky is blue. Indeed."),
+      ("the sky is blue","The sky is blue. Not false at all."),
+      ("the sky is blue","The sky is blue. Not wrong in the least."),
+      ("the sky is blue","The sky is blue. Never false."),
+      ("the sky is blue","The sky is blue.\n1. True"),
+      ("the sky is blue","The rumour about rain is false. The sky is blue."),
+    ]
+    _tefa=sum(1 for c,q in _tef_flag
+              if support_assessment(c,q)[1] in _corr)
+    _tefr=sum(1 for c,q in _tef_genuine
+              if support_assessment(c,q)[1] not in _corr)
+    print(f"totality-elliptical-fragment flag={len(_tef_flag)} accepted={_tefa} "
+          f"genuine={len(_tef_genuine)} rejected={_tefr}")
+    assert _tefa==0 and _tefr==0
+    print("totality-elliptical-fragment PASS totality elliptical fragment-tail")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

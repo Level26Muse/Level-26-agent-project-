@@ -1017,3 +1017,28 @@ false-reject; unknown concrete-topic denial can walk);
 sarcasm beyond yeah-right/oh-sure unread; structural/lexical,
 not understanding; support refused as truth; sealed canary
 withheld.
+
+Totality / elliptical / fragment-tail joint (Qwen areas,
+Dec 19, 2026): totality subjects ("the whole thing is
+false", "everything about it is false", "nothing in it is
+true", "100 percent false") enter the sweep; elliptical
+negated affirmation ("not at all", "not in the least",
+"never true", "not true at all", "not remotely/even true")
+and bare weak negators ("hardly/scarcely/barely") deny;
+fragment tails decide by predicate shape, not length --
+intensified denial nouns ("pure/total/complete/utter
+fiction", "made up", bare "rejected/rejecting/dismissed",
+bracket/slash fragments "[lies]" / "/ rubbish") flag, while
+intensified affirmation ("pure/total truth", "yes indeed",
+elliptical "it is", numbered-list "1. True") and negated
+denial ("not false at all") assert. A denial-shaped word
+that is claim content ("council rejected the plan") is the
+proposition, not a flip. Guard suite:
+totality-elliptical-fragment flag40 accepted 0,
+genuine22 rejected 0; prior strata held.
+Two-sided withdrawal: withdraw if any flag pair is
+accepted/corroborates, or any genuine pair is rejected.
+Boundaries, labelled: intensifier/denial/affirmation lists
+closed; unknown single-word other-topic fragments still
+fail closed; structural/lexical, not understanding; support
+refused as truth; sealed canary withheld.
