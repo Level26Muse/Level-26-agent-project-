@@ -1785,6 +1785,80 @@ def main():
     assert _eba==0 and _ebr==0 and _council[1]=="asserted", _council
     print("qwen-eb19 PASS elliptical-shape comparative-valence "
           "sarcasm-fragment neutral-tail council-regression")
+    # Qwen e143 areas: antonym parity (false is antonym of true
+    # and semantic negator -- one flip, not two), elliptical
+    # adjuncts, genuine tails, direction drift, counterfactuals.
+    # Exact Qwen break list was not on disk in this lane; house
+    # probes measured these shapes at e1432569. Withdraw if any
+    # flag asserts or any genuine rejects.
+    _e143_flag=[
+      ("The report is true","The report is true. That is false."),
+      ("The report is true","That is false. The report is true."),
+      ("The sky is blue","The sky is blue. It is not around here."),
+      ("The sky is blue","The sky is blue. It is not over there."),
+      ("The sky is blue","The sky is blue. It is not back then."),
+      ("The sky is blue","The sky is blue. It is not just now."),
+      ("The sky is blue","The sky is blue. It is not after all."),
+      ("The sky is blue",
+       "The sky is blue. It is not all things considered."),
+      ("The sky is blue",
+       "The sky is blue. That is drifting from the truth."),
+      ("The sky is blue",
+       "The sky is blue. That is falling short of true."),
+      ("The sky is blue","Were the sky blue, it would be blue."),
+      ("The sky is blue","The sky would be blue if it were blue."),
+      ("The sky is blue","John dismisses that the sky is blue."),
+      ("The sky is blue","John negates that the sky is blue."),
+      ("The sky is blue","John invalidates that the sky is blue."),
+      ("The sky is blue","John repudiates that the sky is blue."),
+      ("The sky is blue","John recants that the sky is blue."),
+      ("The sky is blue","John undermines that the sky is blue."),
+      ("The sky is blue","The sky is blue. The opposite is true."),
+      ("The sky is blue","The sky is blue. The reverse holds."),
+      ("The sky is blue","The sky is blue. Quite the reverse."),
+      ("The sky is blue","The sky is blue. That stopped being true."),
+      ("The sky is blue","The sky is blue. That used to hold."),
+      ("The sky is blue","The sky stopped being blue."),
+      ("The sky is blue","The sky is blue. Fake news."),
+      ("The sky is blue","The sky is blue. False news."),
+    ]
+    _e143_genuine=[
+      ("The report is true","The report is true. That is not false."),
+      ("The report is true","The report is true. That is true."),
+      ("The sky is blue","The sky is blue. Evident."),
+      ("The sky is blue","The sky is blue. Apparent."),
+      ("The sky is blue","The sky is blue. Plain."),
+      ("The sky is blue","The sky is blue. Manifest."),
+      ("The sky is blue","The sky is blue. Irrefutable."),
+      ("The sky is blue","The sky is blue. Incontrovertible."),
+      ("The sky is blue","The sky is blue. Understood."),
+      ("The sky is blue","The sky is blue. Here."),
+      ("The sky is blue","The sky is blue. There."),
+      ("The sky is blue","The sky is blue. In my view."),
+      ("The sky is blue","The sky is blue. In my opinion."),
+      ("The sky is blue","The sky is blue. In every way."),
+      ("The sky is blue","The sky is blue. In every sense."),
+      ("The sky is blue","The sky is blue. To my knowledge."),
+      ("The report is false","The report is false."),
+      ("The sky is blue","I say the sky is blue."),
+      ("The sky is blue","We claim the sky is blue."),
+      ("The sky is blue","The sky is blue. That stands."),
+      ("The sky is blue","The sky is blue. It holds up."),
+      ("The sky is blue","The sky is blue. In our view."),
+      ("The sky is blue","What colour is the sky? Blue."),
+      ("The sky is blue","The sky is blue, right?"),
+    ]
+    _e143a=sum(1 for c,q in _e143_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _e143r=sum(1 for c,q in _e143_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-e143 flag={len(_e143_flag)} accepted={_e143a} "
+          f"genuine={len(_e143_genuine)} rejected={_e143r}")
+    assert _e143a==0 and _e143r==0
+    print("qwen-e143 PASS antonym-parity elliptical-adjunct "
+          "genuine-tail direction-drift counterfactual")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

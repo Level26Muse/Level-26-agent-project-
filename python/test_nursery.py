@@ -830,7 +830,7 @@ for _seq in range(1000):
     _claims = [f"c{i}" for i in range(4)]
     _oid = 0
     for _step in range(14):
-        _op = _rng.randrange(8)
+        _op = _rng.randrange(9)
         _claim = _rng.choice(_claims)
         try:
             if _op <= 2:
@@ -859,6 +859,8 @@ for _seq in range(1000):
                 if _other != _claim:
                     _n.supersede(_claim, _other, source_id="keeper",
                                  reason="fuzz revision")
+            elif _op == 7:
+                _n.retrieve((1.0, 0.0))
             else:
                 _other = _rng.choice(_claims)
                 if _other != _claim:
@@ -928,9 +930,10 @@ check("degenerate centroid margin_status",
       == "degenerate_centroid")
 check("degenerate centroid refuses",
       not _dg.promote("cancel")["eligible"])
-# Retrievals declaration: abstention is a completed retrieval
-# (counted); a refused/raising retrieve is not. The counter is
-# bookkeeping, not validated provenance (declared boundary).
+# Retrievals validated (Qwen e143): abstention is a completed
+# retrieval (counted, marker logged); a refused/raising retrieve
+# is not. Rollback refuses a counter that does not match its
+# retrieve markers, even rehashed; snapshot v5, v4 refused.
 _ab = Nursery()
 _ab.observe("a1", "x", "x", "root-a", observed_at=0.0,
             vector=(1.0, 0.0))
@@ -940,5 +943,70 @@ _before = _ab.retrievals
 _res = _ab.retrieve((1.0, 0.0))
 check("abstention counted as retrieval",
       _res["abstain"] and _ab.retrievals == _before + 1)
+
+# Retrievals forge (Qwen e143): rehashed counter/marker edits refuse.
+import copy as _copy
+import hashlib as _hashlib
+import json as _json
+
+
+def _rehashed(snap):
+    blob = _json.dumps(snap["state"], sort_keys=True,
+                       allow_nan=False).encode()
+    snap["sha256"] = _hashlib.sha256(blob).hexdigest()
+    return snap
+
+
+def _refused(snap):
+    try:
+        Nursery().rollback(snap)
+    except ValueError:
+        return True
+    return False
+
+
+_rt = Nursery()
+_rt.retrieve((1.0, 0.0))  # empty nursery: completed, counted
+_rt.observe("r1", "x", "x", "root-a", observed_at=0.0,
+            vector=(1.0, 0.0))
+_rt.retrieve((1.0, 0.0))
+_snap_rt = _rt.snapshot()
+check("retrievals snapshot v5", _snap_rt["state"]["version"] == 5
+      and _snap_rt["state"]["retrievals"] == 2)
+check("retrievals honest rollback exact",
+      Nursery().rollback(_copy.deepcopy(_snap_rt))
+      == _snap_rt["sha256"])
+_forge = _copy.deepcopy(_snap_rt)
+_forge["state"]["retrievals"] = 999
+check("rehashed retrievals 999 refused", _refused(_rehashed(_forge)))
+_forge = _copy.deepcopy(_snap_rt)
+_forge["state"]["retrievals"] = 0
+check("rehashed retrievals erased refused", _refused(_rehashed(_forge)))
+_forge = _copy.deepcopy(_snap_rt)
+_forge["state"]["events"].append(["retrieve"])
+check("extra retrieve marker refused", _refused(_rehashed(_forge)))
+_forge = _copy.deepcopy(_snap_rt)
+_forge["state"]["events"] = [e for e in _forge["state"]["events"]
+                             if e != ["retrieve"]]
+check("removed retrieve markers refused", _refused(_rehashed(_forge)))
+_forge = _copy.deepcopy(_snap_rt)
+_forge["state"]["events"].append(["retrieve", "extra"])
+_forge["state"]["retrievals"] += 1
+check("malformed retrieve marker refused", _refused(_rehashed(_forge)))
+_forge = _copy.deepcopy(_snap_rt)
+_forge["state"]["version"] = 4
+check("snapshot v4 refused", _refused(_rehashed(_forge)))
+_pad = _copy.deepcopy(_snap_rt)
+_pad["state"]["events"] += [["retrieve"]] * 997
+_pad["state"]["retrievals"] = 999
+check("padded markers+counter declared fabrication",
+      not _refused(_rehashed(_pad)))
+_before_events = len(_rt.events)
+try:
+    _rt.retrieve((1.0, 0.0, 0.0))
+except ValueError:
+    pass
+check("raising retrieve logs no marker",
+      len(_rt.events) == _before_events and _rt.retrievals == 2)
 
 print(f"nursery suite ALL PASS ({PASS} checks)")

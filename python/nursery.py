@@ -72,7 +72,13 @@ defeats the independence count, so roots are custody claims, not
 proof of independence. Hopfield margin measures separation in the supplied
 geometry, not truth. ACT-R parameters are modelling choices, not
 constants of nature. Support/activation scores are refused as truth
-measures throughout.
+measures throughout. Retrievals counts completed retrieve() calls,
+abstentions included, raising calls excluded; each completed call
+logs a bare retrieve marker and rollback refuses a counter that
+does not match its markers (snapshot v5; v4 refused, no migration
+-- synthesising markers would launder a forged count). Padding
+markers and counter together is a self-consistent fabrication:
+the hash is a checksum, not authentication.
 """
 from __future__ import annotations
 
@@ -83,7 +89,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded")
-SNAPSHOT_VERSION = 4
+SNAPSHOT_VERSION = 5
 KEEPER = "keeper"
 
 
@@ -217,7 +223,7 @@ class Nursery:
         self.associations = {}       # claim_key -> Association
         self.edges = {}              # (a, b) sorted -> weight
         self.edge_sources = {}       # (a, b) -> {(source, sign)}
-        self.events = []             # provenance-bearing event log
+        self.events = []             # event log; retrieve = count marker
         self.retrievals = 0
 
     # -- provenance ----------------------------------------------------
@@ -506,7 +512,9 @@ class Nursery:
         """Soft Hopfield lookup; abstains only on a measured blend.
 
         A lone ranked claim is not a blend. Retrieval changes no
-        weights and no status.
+        weights and no status; it increments the retrievals counter
+        and logs one bare retrieve marker (completed calls only,
+        abstentions included, raising calls excluded).
         """
         cue = _finite_vector(cue_vector, "cue_vector")
         threshold = (self.margin_threshold if margin_threshold is None
@@ -518,8 +526,9 @@ class Nursery:
             if len(centroid) != len(cue):
                 raise ValueError("cue dimension must match stored vectors")
             ranked.append((key, sum(a * b for a, b in zip(cue, centroid))))
-        # Counter moves only on a completed retrieval, never on a
-        # refused one.
+        # Counter and marker move only on a completed retrieval,
+        # never on a refused one; one site, so they cannot drift.
+        self.events.append(("retrieve",))
         self.retrievals += 1
         if not ranked:
             reason = ("degenerate centroid: measured confusion"
@@ -972,6 +981,7 @@ class Nursery:
         """
         replay = {}
         seen_obs = set()
+        retrieve_events = 0
         edges, edge_sources = {}, {}
 
         def assoc(key):
@@ -1187,8 +1197,12 @@ class Nursery:
                     bad("restore_margin event invalid in replay")
                 a["status"] = "working"
                 a["margin_demoted"] = False
+            elif kind == "retrieve":
+                retrieve_events += 1
             else:
                 bad(f"unknown event {kind!r} in replay")
+        if retrieve_events != state["retrievals"]:
+            bad("retrievals do not match retrieve events")
         if seen_obs != set(obs) or set(replay) != set(assocs):
             bad("replay does not cover observations/associations")
         for key, a in assocs.items():
@@ -1560,6 +1574,8 @@ class Nursery:
                     _bounded(float(e[4]), -1.0, 1.0, "strength")
                 except ValueError:
                     bad("consolidate event strength")
+            elif kind == "retrieve" and len(e) == 1:
+                pass
             elif kind == "decay_edges" and len(e) == 3 \
                     and _label(e[2], "source") == e[2]:
                 try:

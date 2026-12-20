@@ -1224,3 +1224,50 @@ regresses, or no-geometry/no-rival graduation breaks.
 Boundaries: closed lexical valence lists; sarcasm beyond
 labelled shapes unread; support refused as truth; sealed
 canary withheld; CI unconfirmed through this lane.
+
+Dec 19, 2026 late — Qwen e143 joint (parent e1432569).
+Qwen custody 278/278, totality 832/0, council fixed, Nursery
+182 and Dot 45 held, Nursery not withdrawn; grade/guard
+withdrawal triggered both arms (8 walks corroborating, 14
+false-rejects; exact break list not on disk in this lane, so
+house probes measured the named areas at e1432569 and fixes
+are graded against those probes, not Qwen's exact wording).
+Antonym parity: an antonym is one flip and only strong
+negators add more, so "the report is true. that is false"
+denies and "that is not false" asserts (false counted as
+both antonym and semantic negator before). Denial verbs
+governing a that-clause (dismisses/negates/invalidates/
+repudiates/recants/undermines class) deny. Opposite/reverse/
+converse true-or-holds, quite the reverse, other way round,
+stopped/ceased/used-to/formerly true-or-holding, no longer
+true, fake/false news deny; stopped/ceased being <predicate>
+is opposite, not matching. Elliptical adjuncts around here/
+over there/back then/just now/after all/all things
+considered deny. Direction drifting-from-truth and falling-
+short-of-true deny. Counterfactual were/would/if shapes are
+hypothetical across clause bounds. Genuine tails evident/
+apparent/plain/manifest/irrefutable/incontrovertible/
+understood/here/there, in-my/our-view, in-every-way/sense,
+to-my-knowledge, that-stands, holds-up assert; first-person
+speaker attribution (I say / we claim) asserts; answered
+question (What colour is the sky? Blue.) and tag question
+assert; exact denial-vocab claim (the report is false)
+asserts. Guard stratum qwen-e143 flag26 accepted 0 genuine24
+rejected 0; prior strata held.
+Nursery retrievals validated: completed retrieve() calls
+(abstentions included, raising calls excluded) log a bare
+retrieve marker beside the counter increment; rollback
+replay refuses a counter that does not match its markers,
+even rehashed (999, erased, extra/removed/malformed marker
+all refused in suite). Snapshot v5; v4 refused with no
+migration (synthesising markers would launder a forged
+count). Padding markers and counter together remains a
+self-consistent fabrication -- checksum, not authentication,
+declared. Fuzz now includes retrieve ops. Nursery 192
+checks. Two-sided withdrawal: withdraw if any e143 flag
+corroborates, any genuine rejects, a rehashed retrievals
+edit is accepted, or an honest snapshot refuses.
+Boundaries: closed lexical lists; ambiguous sarcasm (sure
+thing/good one/right on) remains asserted, labelled;
+support/activation refused as truth; sealed canary
+withheld; CI unconfirmed through this lane.
