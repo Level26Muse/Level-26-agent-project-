@@ -2424,6 +2424,58 @@ def main():
     print("qwen-097f-coordinator PASS or-yet-semicolon "
           "construe-classify-frame-represent play-along-particle "
           "cessation teatime-might plainly-put look elevenses")
+    # Qwen dccb64e9 exact open list (14 walks, 7 false-rejects)
+    # plus shape variants: for/and-so coordinator bounds,
+    # interpret/read/understand/present ascription, possessive
+    # play-along, waned-away/eased/relented cessation,
+    # might/could/may time ellipsis, to-be-plain/note/observe/
+    # simply presenting, afternoon-tea/snack/meal tails.
+    _dccb_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "Rain falls, for suppose the sky were blue.",
+      "Rain falls, and so suppose the sky were blue.",
+      "Interpret the sky as blue.","Read the sky as blue.",
+      "Understand the sky as blue.","Present the sky as blue.",
+      "Suspend my disbelief: the sky is blue.","It waned away.",
+      "It eased.","It relented.","It faded away.",
+      "It might not be at dusk.","It could not be at teatime.",
+      "It may not be at dawn.")]
+    _dccb_flag += [(_river,f"{_river}. {x}") for x in (
+      "Rain falls, for imagine the river were wide.",
+      "Clouds gather, and so suppose it were wide.",
+      "Interpret it as wide.","Read the river as wide.",
+      "Understand it as wide.","Present the river as wide.",
+      "Suspend our doubt: the river is wide.","It softened.",
+      "It eased off.","It might not be at afternoon tea.",
+      "It could not be at snack.","It may not be at meal.")]
+    _dccb_genuine=[("The sky is blue",x) for x in (
+      "The sky is blue. To be plain, the sky is blue.",
+      "The sky is blue. Note: the sky is blue.",
+      "The sky is blue. Observe: the sky is blue.",
+      "The sky is blue. Simply, the sky is blue.",
+      "The sky is blue. That is afternoon tea.",
+      "The sky is blue. That is a snack.",
+      "The sky is blue. That is a meal.",
+      "Rain falls, for the sky is blue.",
+      "Rain falls, and so the sky is blue.",
+      "Understand that the sky is blue.",
+      "Note that the sky is blue.")]
+    _dccb_genuine += [(_river,f"{_river}. {x}") for x in (
+      "To be plain, the river is wide.",
+      "Observe: the river is wide.","Simply, the river is wide.",
+      "That is afternoon tea.","That is a snack.")]
+    _dccba=sum(1 for c,q in _dccb_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _dccbr=sum(1 for c,q in _dccb_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-dccb-frame-edges flag={len(_dccb_flag)} "
+          f"accepted={_dccba} genuine={len(_dccb_genuine)} "
+          f"rejected={_dccbr}")
+    assert _dccba==0 and _dccbr==0
+    print("qwen-dccb-frame-edges PASS for-and-so interpret-read "
+          "understand-present suspend-my waned-eased-relented "
+          "might-could-may to-be-plain note observe simply meal")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

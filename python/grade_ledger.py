@@ -347,7 +347,8 @@ _PUNCT_FRAMES=("say","next","observe","note","remember",
  # presenting witness/plainly (Qwen d525 joint): punctuated
  # they present this world; unpunctuated witness governs a
  # clause and is left to the sweep
- "witness","put plainly","plainly put")
+ "witness","put plainly","plainly put","to be plain",
+ "simply")
 def _assertive_frame(claim,quote):
     nq,nc=norm(quote),norm(claim)
     if not nc or nc not in nq: return False
@@ -387,6 +388,13 @@ def _assertive_frame(claim,quote):
     return not (set(rest.split())&{"not","never","false","wrong",
         "if","would","suppose","pretend","wish","hypothetically",
         "say","assume","imagine","consider","stipulate","grant"})
+# Frame-edges joint (Qwen dccb64e9 exact open list, Dec 20,
+# 2026): for/and-so coordinator bounds; interpret/read/
+# understand/present ascribe as-complements; possessive
+# play-along (suspend my disbelief); waned-away/eased/
+# relented cessation; might/could/may time ellipsis;
+# punctuated to-be-plain/note/observe/simply present;
+# afternoon-tea/snack/meal other-topic tails. Closed classes.
 # Coordinator-bounds joint (Qwen 097f6207 exact open list,
 # Dec 20, 2026): or/yet and semicolon+conjunction are clause
 # bounds like and/but; construe/classify/frame/represent
@@ -464,7 +472,7 @@ def _frame_function_guard(claim,quote):
                         r"working|true|"+re.escape(predicate)+r"))?"
                         r"\s*[.!?]*$",low) or \
                re.match(r"\s*"+_subj+r"\s+(?:wound\s+down|petered\s+out|"
-                        r"fizzled\s+out|died\s+(?:out|down)|faded(?:\s+(?:out|away))?|dimmed|waned|ebbed|subsided|abated|dwindled(?:\s+away)?|paled|dulled|slackened|receded|lessened|weakened|diminished|ran\s+down|"
+                        r"fizzled\s+out|died\s+(?:out|down)|faded(?:\s+(?:out|away))?|dimmed|waned(?:\s+away)?|eased(?:\s+off)?|relented|softened|ebbed|subsided|abated|dwindled(?:\s+away)?|paled|dulled|slackened|receded|lessened|weakened|diminished|ran\s+down|"
                         r"ran\s+out|gave\s+out|burned\s+out|burnt\s+out|"
                         r"tapered\s+off)\s*[.!?]*$",low):
                 return ("semantic-negation",0.0)
@@ -473,7 +481,7 @@ def _frame_function_guard(claim,quote):
         # at present", "it had not been on Monday", "the dog did
         # not yesterday"). A predicate tail ("it is not green")
         # is other content and asserts in the sweep.
-        _adj=(r"(?:at\s+present|at\s+noon|at\s+midnight|at\s+dawn|at\s+dusk|at\s+daybreak|at\s+nightfall|at\s+sunrise|at\s+sunset|at\s+(?:teatime|breakfast|lunch|dinner|supper|brunch|elevenses|mealtime)|by\s+then|for\s+long|now|today|"
+        _adj=(r"(?:at\s+present|at\s+noon|at\s+midnight|at\s+dawn|at\s+dusk|at\s+daybreak|at\s+nightfall|at\s+sunrise|at\s+sunset|at\s+(?:teatime|afternoon\s+tea|breakfast|lunch|dinner|supper|brunch|elevenses|mealtime|snack|meal)|by\s+then|for\s+long|now|today|"
               r"yesterday|tomorrow|tonight|then|there|here|anymore|"
               r"ever|again|currently|presently|recently|lately|"
               r"on\s+(?:monday|tuesday|wednesday|thursday|friday|"
@@ -519,7 +527,7 @@ def _frame_function_guard(claim,quote):
         # stipulative imperative at a clause start governing the
         # claim clause/world/as-complement; punctuated presenting
         # idiom at the same start is exempt
-        for m in re.finditer(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+|"
+        for m in re.finditer(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+|"
                              r"now\s+)?("+_stip+r")\b",low):
             tail=low[m.end():]
             if m.group(1) in ("imagine","picture","fancy","consider") and \
@@ -534,22 +542,22 @@ def _frame_function_guard(claim,quote):
                     tail):
                 continue  # presenting evidence, not stipulation
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?say\s+"
+        if re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?say\s+"
                      r"(?:that\s+|the\s+"+re.escape(subject)+r"\b|"
                      r"it\s+(?:is|was|were)\b|"+re.escape(subject)+r"\b)",
                      low):
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)let\s+(?:the\s+"
+        if re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)let\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+be\s+"
                      +re.escape(predicate)+r"\b",low):
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?"
-                     r"(?:play\s+along|go\s+along|humour\s+me|(?:set|put|leave)\s+(?:aside\s+(?:(?:your|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)|(?:(?:your|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)\s+aside)|"
-                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:your|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
+        if re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
+                     r"(?:play\s+along|go\s+along|humour\s+me|(?:set|put|leave)\s+(?:aside\s+(?:(?:your|my|our|his|her|their|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)|(?:(?:your|my|our|his|her|their|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)\s+aside)|"
+                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:your|my|our|his|her|their|the|all)\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
                      r"close\s+your\s+eyes|how\s+about|what\s+about)\b",
                      low):
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?"
+        if re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
                      r"(?:enter|fabricate|create|build|make\s+up|"
                      r"dream\s+up|step\s+into|welcome\s+to|permit|"
                      r"allow|take|accept)\s+(?:a|the|this|that)\s+"
@@ -560,25 +568,25 @@ def _frame_function_guard(claim,quote):
         # treat/regard/count/call/concede/grant framing the claim
         # as/to-be/that/predicate; presenting see/note/observe/
         # remember/understand/know that and hold-in-mind assert
-        if re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?"
+        if re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
                      r"(?:see|view|think\s+of|conceive(?:\s+of)?)\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+"
                      r"(?:as\s+(?!follows\b)|to\s+be\b)",low) or \
-           re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?"
+           re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
                      r"(?:deem|judge|hold)\s+(?:that\s+|the\s+"
                      +re.escape(subject)+r"\b|it\s+(?!true\b)|"
                      +re.escape(subject)+r"\b)",low) or \
            re.search(r"\btake\s+it\s+that\b",low) or \
-           re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?"
+           re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
                      r"(?:take|treat|regard|count|call)\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+"
                      r"(?:as|to\s+be|"+re.escape(predicate)+r")\b",low) or \
-           re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?"
+           re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
                      r"(?:concede|grant)\s+that\b",low):
             return ("hypothetical",0.20)
         # ascription imperative over the claim subject/pronoun
-        if re.search(r"(?:^(?:(?:and|but|or|yet|so|then)\s+)?|[:;,]\s*(?:(?:and|but|or|yet|so|then)\s+)?|\s+(?:and|but|or|yet)\s+)(?:just\s+|please\s+)?"
-                     r"(?:label|describe|paint|make|define|mark|name|cast|construe|classify|frame|represent|"
+        if re.search(r"(?:^(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|[:;,]\s*(?:(?:and\s+so|and|but|or|yet|so|then|for)\s+)?|\s+(?:and\s+so|and|but|or|yet|for)\s+)(?:just\s+|please\s+)?"
+                     r"(?:label|describe|paint|make|define|mark|name|cast|construe|classify|frame|represent|interpret|read|understand|present|"
                      r"set|turn|colour|color|portray|depict|render|"
                      r"characterise|characterize|score)\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+"
@@ -2002,6 +2010,7 @@ def _sentence_negation(claim,quote):
       "autumn","fall","winter","spring","summer","teatime",
       "daytime","nighttime","season","colour","color","hue",
       "breakfast","lunch","dinner","supper","brunch","mealtime","elevenses",
+      "snack","meal","tea",
       "shade","tone","topic","subject","matter","issue","point",
       "theme","question","focus","category","heading","weather"}
     _speech={"remark","version","account","story","tale","idea","talk","affair","sum","lot",

@@ -1475,3 +1475,22 @@ Boundaries: closed verb/frame/meal lists; support/ranking
 refused as truth; sealed canary withheld; CI unconfirmed
 through this lane; local only, not pushed or sent pending
 Patrick approval.
+
+Dec 20, 2026 Qwen dccb64e9 frame-edges joint (exact Qwen
+open list on disk, 14 walks + 7 false-rejects): for/and-so
+are coordinator clause bounds; interpret/read/understand/
+present ascribe as-complements; possessive play-along
+(suspend my disbelief); waned-away/eased/relented cessation
+and might/could/may time auxiliary ellipsis cap
+semantic-negation; punctuated To be plain,/Note:/Observe:/
+Simply, present and assert; afternoon-tea/snack/meal join
+meal other-topic tails. Guard stratum qwen-dccb-frame-edges
+flag26 accepted 0 genuine16 rejected 0 (exact 14+7 plus
+shape variants); prior strata held incl. qwen-d2-frame-
+function flag91/0 genuine53/0, qwen-d525-frame-bounds
+flag17/0 genuine10/0, qwen-097f-coordinator flag34/0
+genuine10/0; exact Qwen list house score 14/14 capped,
+7/7 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
+closed verb/frame/meal lists; support/ranking refused as
+truth; sealed canary withheld; CI unconfirmed through this
+lane; local only, not pushed or sent pending Patrick approval.
