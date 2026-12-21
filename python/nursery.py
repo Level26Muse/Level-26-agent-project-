@@ -1102,6 +1102,8 @@ class Nursery:
             elif kind == "resolve":
                 _, claim, cid, source, disposition = e
                 a = assoc(claim)
+                if a["status"] == "superseded":
+                    bad("resolve event on superseded tombstone in replay")
                 if cid not in a["contradictions"]:
                     bad("resolve event for unknown contradiction")
                 contradictor = a["contradictions"][cid]
