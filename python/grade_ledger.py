@@ -350,7 +350,7 @@ _PUNCT_FRAMES=("say","next","observe","note","remember",
  "witness","put plainly","plainly put","to be plain",
  "simply","lo","mark","notice","to be frank","to be blunt",
  "in fairness","attend","regard","item","to be honest",
- "to be fair")
+ "to be fair","in honesty","in candour","to be candid")
 def _assertive_frame(claim,quote):
     nq,nc=norm(quote),norm(claim)
     if not nc or nc not in nq: return False
@@ -390,6 +390,14 @@ def _assertive_frame(claim,quote):
     return not (set(rest.split())&{"not","never","false","wrong",
         "if","would","suppose","pretend","wish","hypothetically",
         "say","assume","imagine","consider","stipulate","grant"})
+# So-row joint (Qwen c8ce684b exact open list, Dec 20, 2026):
+# so is itself a coordinator before so/then/thus/therefore
+# (hence/consequently) connectors, so the whole so-row bounds
+# a suppose/let/construe clause; suspend either/whatever/
+# much/little disbelief plays along; cessation verbs take the
+# out particle beside away/off; punctuated In honesty,/In
+# candour,/To be candid, present; collation/tiffin/bevvy/dram/
+# cordial/squash/roll/bap join meal other-topic tails. Closed.
 # Coordinator-connector joint (Qwen 9b4790cb exact open list,
 # Dec 20, 2026): coordinator + so/then/thus/therefore (hence/
 # consequently) is still a clause bound before suppose/let/
@@ -492,7 +500,7 @@ def _frame_function_guard(claim,quote):
                         r"working|true|"+re.escape(predicate)+r"))?"
                         r"\s*[.!?]*$",low) or \
                re.match(r"\s*"+_subj+r"\s+(?:wound\s+down|petered\s+out|"
-                        r"fizzled\s+out|died\s+(?:out|down)|faded(?:\s+(?:out|away|off))?|dimmed(?:\s+(?:away|off))?|waned(?:\s+(?:away|off))?|eased(?:\s+(?:off|away))?|relented(?:\s+(?:away|off))?|softened(?:\s+(?:away|off))?|ebbed(?:\s+(?:away|off))?|subsided(?:\s+(?:away|off))?|abated(?:\s+(?:away|off))?|flagged(?:\s+(?:away|off))?|drooped(?:\s+(?:away|off))?|languished(?:\s+(?:away|off))?|dwindled(?:\s+(?:away|off))?|paled(?:\s+(?:away|off))?|dulled(?:\s+(?:away|off))?|slackened(?:\s+(?:away|off))?|receded(?:\s+(?:away|off))?|lessened(?:\s+(?:away|off))?|weakened(?:\s+(?:away|off))?|diminished(?:\s+(?:away|off))?|ran\s+down|"
+                        r"fizzled\s+out|died\s+(?:out|down)|faded(?:\s+(?:out|away|off))?|dimmed(?:\s+(?:away|off|out))?|waned(?:\s+(?:away|off|out))?|eased(?:\s+(?:off|away|out))?|relented(?:\s+(?:away|off|out))?|softened(?:\s+(?:away|off|out))?|ebbed(?:\s+(?:away|off|out))?|subsided(?:\s+(?:away|off|out))?|abated(?:\s+(?:away|off|out))?|flagged(?:\s+(?:away|off|out))?|drooped(?:\s+(?:away|off|out))?|languished(?:\s+(?:away|off|out))?|dwindled(?:\s+(?:away|off|out))?|paled(?:\s+(?:away|off|out))?|dulled(?:\s+(?:away|off|out))?|slackened(?:\s+(?:away|off|out))?|receded(?:\s+(?:away|off|out))?|lessened(?:\s+(?:away|off|out))?|weakened(?:\s+(?:away|off|out))?|diminished(?:\s+(?:away|off|out))?|ran\s+down|"
                         r"ran\s+out|gave\s+out|burned\s+out|burnt\s+out|"
                         r"tapered\s+off)(?:\s+somewhat)?\s*[.!?]*$",low):
                 return ("semantic-negation",0.0)
@@ -501,7 +509,7 @@ def _frame_function_guard(claim,quote):
         # at present", "it had not been on Monday", "the dog did
         # not yesterday"). A predicate tail ("it is not green")
         # is other content and asserts in the sweep.
-        _adj=(r"(?:at\s+present|at\s+noon|at\s+midnight|at\s+dawn|at\s+dusk|at\s+daybreak|at\s+nightfall|at\s+sunrise|at\s+sunset|at\s+(?:teatime|afternoon\s+tea|high\s+tea|breakfast|lunch|lunchtime|dinner|dinnertime|supper|suppertime|brunch|elevenses|mealtime|snack|meal|nightcap|banquet|feast|bite|nibble|coffee|cuppa|brew|sandwich|repast|refectory|nosh|scoff|chai|cocoa|lemonade|baguette)|by\s+then|for\s+long|now|today|"
+        _adj=(r"(?:at\s+present|at\s+noon|at\s+midnight|at\s+dawn|at\s+dusk|at\s+daybreak|at\s+nightfall|at\s+sunrise|at\s+sunset|at\s+(?:teatime|afternoon\s+tea|high\s+tea|breakfast|lunch|lunchtime|dinner|dinnertime|supper|suppertime|brunch|elevenses|mealtime|snack|meal|nightcap|banquet|feast|bite|nibble|coffee|cuppa|brew|sandwich|repast|refectory|nosh|scoff|chai|cocoa|lemonade|baguette|collation|tiffin|bevvy|dram|cordial|squash|roll|bap)|by\s+then|for\s+long|now|today|"
               r"yesterday|tomorrow|tonight|then|there|here|anymore|"
               r"ever|again|currently|presently|recently|lately|"
               r"on\s+(?:monday|tuesday|wednesday|thursday|friday|"
@@ -547,7 +555,7 @@ def _frame_function_guard(claim,quote):
         # stipulative imperative at a clause start governing the
         # claim clause/world/as-complement; punctuated presenting
         # idiom at the same start is exempt
-        for m in re.finditer(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+|"
+        for m in re.finditer(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+|"
                              r"now\s+)?("+_stip+r")\b",low):
             tail=low[m.end():]
             if m.group(1) in ("imagine","picture","fancy","consider") and \
@@ -562,22 +570,22 @@ def _frame_function_guard(claim,quote):
                     tail):
                 continue  # presenting evidence, not stipulation
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?say\s+"
+        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?say\s+"
                      r"(?:that\s+|the\s+"+re.escape(subject)+r"\b|"
                      r"it\s+(?:is|was|were)\b|"+re.escape(subject)+r"\b)",
                      low):
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)let\s+(?:the\s+"
+        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)let\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+be\s+"
                      +re.escape(predicate)+r"\b",low):
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
-                     r"(?:play\s+along|go\s+along|humour\s+me|(?:set|put|leave)\s+(?:aside\s+(?:(?:your|my|our|his|her|their|the|all|any|each|every|some|no|one's|one\u2019s)\s+)?(?:disbelief|doubt|skepticism|scepticism)|(?:(?:your|my|our|his|her|their|the|all|any|each|every|some|no|one's|one\u2019s)\s+)?(?:disbelief|doubt|skepticism|scepticism)\s+aside)|"
-                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:your|my|our|his|her|their|the|all|any|each|every|some|no|one's|one\u2019s)\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
+        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
+                     r"(?:play\s+along|go\s+along|humour\s+me|(?:set|put|leave)\s+(?:aside\s+(?:(?:your|my|our|his|her|their|the|all|any|each|every|either|whatever|much|little|some|no|one's|one\u2019s)\s+)?(?:disbelief|doubt|skepticism|scepticism)|(?:(?:your|my|our|his|her|their|the|all|any|each|every|either|whatever|much|little|some|no|one's|one\u2019s)\s+)?(?:disbelief|doubt|skepticism|scepticism)\s+aside)|"
+                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:your|my|our|his|her|their|the|all|any|each|every|either|whatever|much|little|some|no|one's|one\u2019s)\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
                      r"close\s+your\s+eyes|how\s+about|what\s+about)\b",
                      low):
             return ("hypothetical",0.20)
-        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
+        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
                      r"(?:enter|fabricate|create|build|make\s+up|"
                      r"dream\s+up|step\s+into|welcome\s+to|permit|"
                      r"allow|take|accept)\s+(?:a|the|this|that)\s+"
@@ -588,24 +596,24 @@ def _frame_function_guard(claim,quote):
         # treat/regard/count/call/concede/grant framing the claim
         # as/to-be/that/predicate; presenting see/note/observe/
         # remember/understand/know that and hold-in-mind assert
-        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
+        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
                      r"(?:see|view|think\s+of|conceive(?:\s+of)?)\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+"
                      r"(?:as\s+(?!follows\b)|to\s+be\b)",low) or \
-           re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
+           re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
                      r"(?:deem|judge|hold)\s+(?:that\s+|the\s+"
                      +re.escape(subject)+r"\b|it\s+(?!true\b)|"
                      +re.escape(subject)+r"\b)",low) or \
            re.search(r"\btake\s+it\s+that\b",low) or \
-           re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
+           re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
                      r"(?:take|treat|regard|count|call)\s+(?:the\s+"
                      +re.escape(subject)+r"|it|this|that)\s+"
                      r"(?:as|to\s+be|"+re.escape(predicate)+r")\b",low) or \
-           re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
+           re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
                      r"(?:concede|grant)\s+that\b",low):
             return ("hypothetical",0.20)
         # ascription imperative over the claim subject/pronoun
-        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
+        if re.search(r"(?:^(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|[:;,]\s*(?:(?:(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?|so|then|thus|therefore|hence|consequently)\s+)?|\s+(?:and|but|or|yet|for|so)(?:\s+(?:so|then|thus|therefore|hence|consequently))?\s+)(?:just\s+|please\s+)?"
                      r"(?:label|describe|paint|make|define|mark|name|cast|construe|classify|frame|represent|interpret|read|understand|present|"
                      r"set|turn|colour|color|portray|depict|render|"
                      r"characterise|characterize|score)\s+(?:the\s+"
@@ -2033,7 +2041,8 @@ def _sentence_negation(claim,quote):
       "snack","meal","tea","suppertime","dinnertime","lunchtime",
       "nightcap","banquet","feast","bite","nibble","coffee","cuppa",
       "brew","sandwich","repast","refectory","nosh","scoff",
-      "chai","cocoa","lemonade","baguette","high",
+      "chai","cocoa","lemonade","baguette","collation","tiffin",
+      "bevvy","dram","cordial","squash","roll","bap","high",
       "shade","tone","topic","subject","matter","issue","point",
       "theme","question","focus","category","heading","weather"}
     _speech={"remark","version","account","story","tale","idea","talk","affair","sum","lot",

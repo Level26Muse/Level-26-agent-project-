@@ -2593,6 +2593,62 @@ def main():
           "thus-therefore let construe suspend-some-no-ones "
           "cessation-away-off fairness-attend-regard-item "
           "honest-fair meal-tails")
+    # Qwen c8ce684b exact open list (20 walks, 11 false-rejects)
+    # plus shape variants: so-row coordinator bounds, suspend
+    # either/whatever/much/little, cessation out particle,
+    # honesty/candour/candid presenting, collation/tiffin/
+    # bevvy/dram/cordial/squash/roll/bap meal tails.
+    _c8ce_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "Rain falls, so so suppose the sky were blue.",
+      "Rain falls, so then suppose the sky were blue.",
+      "Rain falls, so thus suppose the sky were blue.",
+      "Rain falls, so therefore suppose the sky were blue.",
+      "Rain falls, so hence suppose the sky were blue.",
+      "Rain falls, so consequently suppose the sky were blue.",
+      "Suspend either disbelief: the sky is blue.",
+      "Suspend whatever disbelief: the sky is blue.",
+      "Suspend much disbelief: the sky is blue.",
+      "Suspend little disbelief: the sky is blue.",
+      "It ebbed out.","It receded out.","It lessened out.",
+      "It diminished out.","It flagged out.","It drooped out.",
+      "It languished out.","It waned out.","It eased out.",
+      "It subsided out.")]
+    _c8ce_flag += [(_river,f"{_river}. {x}") for x in (
+      "Rain falls, so then suppose the river were wide.",
+      "Clouds gather, so therefore imagine the river were wide.",
+      "Rain falls, so thus construe the river as wide.",
+      "Rain falls, so hence let the river be wide.",
+      "Suspend either doubt: the river is wide.",
+      "Suspend whatever doubt: the river is wide.",
+      "Suspend much doubt: the river is wide.",
+      "Suspend little doubt: the river is wide.",
+      "It ebbed out.","It receded out.","It flagged out.",
+      "It waned out.","It eased out.","It subsided out.")]
+    _c8ce_genuine=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      "In honesty, the sky is blue.","In candour, the sky is blue.",
+      "To be candid, the sky is blue.","That is a collation.",
+      "That is a tiffin.","That is a bevvy.","That is a dram.",
+      "That is a cordial.","That is a squash.","That is a roll.",
+      "That is a bap.")]
+    _c8ce_genuine += [(_river,f"{_river}. {x}") for x in (
+      "In honesty, the river is wide.","In candour, the river is wide.",
+      "To be candid, the river is wide.","That is a collation.",
+      "That is a tiffin.","That is a bap.",
+      "Rain falls, so then the river is wide.",
+      "Rain falls, so the river is wide.")]
+    _c8cea=sum(1 for c,q in _c8ce_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _c8cer=sum(1 for c,q in _c8ce_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-c8ce-so-row flag={len(_c8ce_flag)} "
+          f"accepted={_c8cea} genuine={len(_c8ce_genuine)} "
+          f"rejected={_c8cer}")
+    assert _c8cea==0 and _c8cer==0
+    print("qwen-c8ce-so-row PASS so-row suspend-either-whatever-"
+          "much-little cessation-out honesty-candour-candid "
+          "meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

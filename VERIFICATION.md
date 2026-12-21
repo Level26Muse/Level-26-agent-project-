@@ -1536,3 +1536,22 @@ Dot 48 unchanged. Boundaries: closed verb/frame/meal lists;
 support/ranking refused as truth; sealed canary withheld;
 CI unconfirmed through this lane; local only, not pushed or
 sent pending Patrick approval.
+
+Dec 20, 2026 Qwen c8ce684b so-row joint (exact Qwen open
+list on disk, 20 walks + 11 false-rejects): so is itself a
+coordinator before so/then/thus/therefore (hence/
+consequently) connectors, bounding suppose/let/construe
+clauses; suspend either/whatever/much/little disbelief
+plays along; cessation verbs take the out particle beside
+away/off; punctuated In honesty,/In candour,/To be candid,
+present and assert; collation/tiffin/bevvy/dram/cordial/
+squash/roll/bap join meal other-topic tails. Guard stratum
+qwen-c8ce-so-row flag34 accepted 0 genuine19 rejected 0
+(exact 20+11 plus shape variants); prior strata held incl.
+qwen-9b47-coordinator-connector flag34/0 genuine25/0,
+qwen-7f5c-frame-tail flag36/0 genuine27/0; exact Qwen list
+house score 20/20 capped, 11/11 asserted. Nursery 192,
+Dot 48 unchanged. Boundaries: closed verb/frame/meal
+lists; support/ranking refused as truth; sealed canary
+withheld; CI unconfirmed through this lane; pushed at
+Patrick's confirmed word despite execution-risk notice.
