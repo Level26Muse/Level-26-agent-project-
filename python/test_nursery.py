@@ -387,6 +387,18 @@ for name, fn in [
          lambda: nn.diffusion(["alpha", "ghost"])),
         ("retrieve threshold bound",
          lambda: seeded().retrieve((1.0, 0.0), margin_threshold=-1)),
+        ("retrieve threshold NaN refused",
+         lambda: seeded().retrieve((1.0, 0.0),
+                                   margin_threshold=float("nan"))),
+        ("retrieve threshold inf refused",
+         lambda: seeded().retrieve((1.0, 0.0),
+                                   margin_threshold=float("inf"))),
+        ("retrieve threshold above 2 refused",
+         lambda: seeded().retrieve((1.0, 0.0), margin_threshold=2.5)),
+        ("retrieve threshold string refused",
+         lambda: seeded().retrieve((1.0, 0.0), margin_threshold="0.5")),
+        ("retrieve threshold bool refused",
+         lambda: seeded().retrieve((1.0, 0.0), margin_threshold=True)),
         ("bool min_roots refused", lambda: Nursery(min_roots=True)),
         ("bool beta refused", lambda: Nursery(beta=True)),
         ("bool vector refused",
@@ -398,6 +410,21 @@ for name, fn in [
         fn(); check(name, False)
     except ValueError:
         check(name, True)
+# Invariant 4: the [0, 2] boundaries are valid thresholds, and the
+# stored gate parameter is validated at the point of use too -- a
+# mutated NaN stored threshold must not silently disable abstention.
+_nb = seeded()
+check("retrieve threshold 0.0 accepted",
+      isinstance(_nb.retrieve((1.0, 0.0), margin_threshold=0.0), dict))
+check("retrieve threshold 2.0 accepted",
+      isinstance(_nb.retrieve((1.0, 0.0), margin_threshold=2.0), dict))
+_nm = seeded()
+_nm.margin_threshold = float("nan")
+try:
+    _nm.retrieve((1.0, 0.0))
+    check("mutated stored threshold refused", False)
+except ValueError:
+    check("mutated stored threshold refused", True)
 # Rollback: rehashed cycle / NaN edge / fabricated roots / working.
 import hashlib as _h2, json as _j2
 def rehashed(state):
@@ -583,6 +610,70 @@ nrestore = Nursery()
 check("rollback head still cannot re-spend after honest restore",
       nrestore.rollback(snap_chain) == snap_chain["sha256"]
       and not nrestore.promote("c")["eligible"])
+# Disjoint-root supersession: the successor holds none of the old
+# claim's observations and shares none of its roots; the spent roots
+# it carries are justified by the recursive supersedes union alone,
+# so an honest snapshot of that shape must roll back exact -- and a
+# consumed root justified by neither own observations nor any
+# supersede ancestor must still be refused.
+ndis = Nursery()
+ndis.observe("d1", "old", "x", "w1", vector=(1.0, 0.0), parents=())
+ndis.observe("d2", "old", "x", "w2", vector=(1.0, 0.0), parents=())
+ndis.promote("old")
+ndis.observe("e1", "new", "x", "v1", vector=(0.0, 1.0), parents=())
+ndis.observe("e2", "new", "x", "v2", vector=(0.0, 1.0), parents=())
+ndis.supersede("old", "new", source_id="keeper", reason="revised")
+ndis.promote("new")
+check("disjoint successor carries spent roots",
+      ndis.associations["new"].consumed_roots
+      == frozenset({"w1", "w2", "v1", "v2"}))
+snap_dis = ndis.snapshot()
+ndis_r = Nursery()
+check("disjoint-root snapshot rollbacks exact",
+      ndis_r.rollback(snap_dis) == snap_dis["sha256"]
+      and ndis_r.associations["new"].consumed_roots
+      == frozenset({"w1", "w2", "v1", "v2"})
+      and ndis_r.status("new") == "working")
+# Carry-only successor: never promoted, consumed is purely carried.
+ncarry = Nursery()
+ncarry.observe("f1", "old", "x", "u1", vector=(1.0, 0.0), parents=())
+ncarry.observe("f2", "old", "x", "u2", vector=(1.0, 0.0), parents=())
+ncarry.promote("old")
+ncarry.observe("g1", "new", "x", "t1", vector=(0.0, 1.0), parents=())
+ncarry.supersede("old", "new", source_id="keeper", reason="revised")
+snap_carry = ncarry.snapshot()
+ncarry_r = Nursery()
+check("carry-only disjoint snapshot rollbacks exact",
+      ncarry_r.rollback(snap_carry) == snap_carry["sha256"]
+      and ncarry_r.associations["new"].consumed_roots
+      == frozenset({"u1", "u2"}))
+# Two-level disjoint chain: grandchild carries both ancestors' roots.
+ndeep = Nursery()
+ndeep.observe("h1", "a", "x", "p1", vector=(1.0, 0.0), parents=())
+ndeep.observe("h2", "a", "x", "p2", vector=(1.0, 0.0), parents=())
+ndeep.promote("a")
+ndeep.observe("i1", "b", "x", "q1", vector=(1.0, 0.0), parents=())
+ndeep.observe("i2", "b", "x", "q2", vector=(1.0, 0.0), parents=())
+ndeep.supersede("a", "b", source_id="keeper", reason="revised")
+ndeep.promote("b")
+ndeep.observe("j1", "c", "x", "r1", vector=(0.0, 1.0), parents=())
+ndeep.observe("j2", "c", "x", "r2", vector=(0.0, 1.0), parents=())
+ndeep.supersede("b", "c", source_id="keeper", reason="revised")
+ndeep.promote("c")
+snap_deep = ndeep.snapshot()
+ndeep_r = Nursery()
+check("two-level disjoint chain rollbacks exact",
+      ndeep_r.rollback(snap_deep) == snap_deep["sha256"]
+      and ndeep_r.associations["c"].consumed_roots
+      == frozenset({"p1", "p2", "q1", "q2", "r1", "r2"}))
+_dis_forged = copy.deepcopy(snap_dis["state"])
+_dis_forged["associations"]["new"].update(
+    consumed_roots=["ghost-root", "v1", "v2", "w1", "w2"])
+try:
+    ndis_r.rollback(rehashed(_dis_forged))
+    check("rollback refuses unjustified consumed root", False)
+except ValueError:
+    check("rollback refuses unjustified consumed root", True)
 # Carried contradiction collision never overwrites successor's own.
 ncoll = Nursery()
 ncoll.observe("o1", "old", "x", "r1", parents=())

@@ -535,9 +535,15 @@ class Nursery:
         abstentions included, raising calls excluded).
         """
         cue = _finite_vector(cue_vector, "cue_vector")
-        threshold = (self.margin_threshold if margin_threshold is None
-                     else _bounded(margin_threshold, 0.0, 2.0,
-                                   "margin_threshold"))
+        # Invariant 4 (Gemini): the effective threshold is validated
+        # at the point of use, finite in [0, 2] -- whether it arrived
+        # as this call's argument or as the stored gate parameter.
+        # A NaN threshold would make every margin comparison False
+        # and silently disable the blend abstention, so validating
+        # only the argument left a mutated stored value unguarded.
+        threshold = _bounded(
+            self.margin_threshold if margin_threshold is None
+            else margin_threshold, 0.0, 2.0, "margin_threshold")
         centroids, degenerate = self._centroids()
         ranked = []
         for key, centroid in centroids.items():
@@ -1457,8 +1463,13 @@ class Nursery:
             if a["status"] != "disputed" and a["disputed_from"]:
                 bad("disputed_from outside dispute")
             roots = set().union(*(set(obs[i]["roots"]) for i in ids))
-            # Consumed roots may be carried across supersession from
-            # ancestors, so the allowed set is own + ancestors' roots.
+            # Consumed roots are justified by own observations OR by
+            # the recursive supersedes union: a disjoint-root
+            # successor carries its ancestors' spent roots in its
+            # consumed set without holding their observations, so the
+            # allowed set is own observation roots + every superseded
+            # ancestor's observation roots + every superseded
+            # ancestor's consumed roots, taken recursively.
             # Laundering bound (Invariant 3): the same recursion also
             # fixes the REQUIRED set -- every root an ancestor spent
             # must still be spent here. Live supersede() unions the
@@ -1482,6 +1493,7 @@ class Nursery:
                         else set()
                     if isinstance(assocs[anc]["consumed_roots"], list):
                         required |= set(assocs[anc]["consumed_roots"])
+                        allowed |= set(assocs[anc]["consumed_roots"])
                     stack += assocs[anc]["supersedes"]
             consumed = a["consumed_roots"]
             if not isinstance(consumed, list) or \
