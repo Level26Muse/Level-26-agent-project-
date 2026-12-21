@@ -57,7 +57,7 @@ ENTRIES = [
     ("provenance_gate.py --help", ["provenance_gate.py", "--help"], 0,
      "packet gate CLI; one ladder, proven not mintable", {}),
     ("test_provenance_gate.py", ["test_provenance_gate.py"], 0,
-     "80 checks; floor/echo/root fold/registry cap/absent parents held/shape/packet-hash", {}),
+     "90 checks; floor/echo/root fold/registry cap/absent parents held/parents audit all sources/shape/packet-hash", {}),
     ("test_resident_round.py", ["test_resident_round.py"], 0,
      "19 checks; process-split gate/bees/birds files+pids, no synthetic votes, absent parents held, mixed fidelity", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,

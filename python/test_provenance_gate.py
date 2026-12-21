@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from provenance_gate import (check_packet, correction_scan,  # noqa: E402
-                             packet_sha256)
+                             packet_sha256, render)
 
 fails = []
 checks = 0
@@ -314,6 +314,23 @@ eq("parents absent held named",any("parents absent" in d["why"] for d in r["clai
 raw["claims"][0]["sources"][0]["parents"]=[]
 r=check_packet(raw,anchored_roots={"a","b"})
 eq("one declared origin one absent one root",r["claims"][0]["root_count"],1)
+# Live-house parents audit: every source audited, guard-flagged too.
+# A hypothetical (guard-flagged) quote with absent parents must still
+# name held lineage; explicit []/named count as explicit.
+live={"packet":"live","claims":[{"id":"lh","claim":SKY,"drawer":"developing","sources":[{"root":"hypo","quote":"Suppose the sky were blue, rain falls."},{"root":"origin","quote":"The sky is blue.","parents":[]},{"root":"copy","quote":"The sky is blue today.","parents":["origin"]}]}]}
+r=check_packet(live)
+eq("audit covers all sources",len(r["claims"][0]["parents_audit"]),3)
+eq("guard-flagged absent held named",r["claims"][0]["parents_held"],["hypo"])
+eq("explicit origin+copy counted",r["claims"][0]["parents_explicit_count"],2)
+eq("claim not all explicit",r["claims"][0]["parents_all_explicit"],False)
+eq("receipt held count",r["parents_held_count"],1)
+eq("receipt not all explicit",r["parents_all_explicit"],False)
+eq("held reason named",any("lineage undeclared" in x for x in r["claims"][0]["reasons"]),True)
+eq("render parents line","Parents: explicit 2/3; held: hypo" in render(r),True)
+live["claims"][0]["sources"][0]["parents"]=["wire"]
+r=check_packet(live)
+eq("all explicit after declare",r["parents_all_explicit"],True)
+eq("held count zero after declare",r["parents_held_count"],0)
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

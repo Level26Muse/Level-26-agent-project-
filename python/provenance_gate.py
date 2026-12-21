@@ -36,7 +36,11 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
 - Lineage must be declared: a source with parents absent or null
   is held undeclared and mints no root; only explicit parents=[]
   declares an origin, named parents declare a copy (fresh root
-  only with independent=True).
+  only with independent=True). The parents audit runs on EVERY
+  source, guard-flagged included (live-house joint, Dec 21, 2026):
+  a quote the guard flags still names its held lineage in the
+  receipt (parents_audit / parents_held / parents_all_explicit),
+  so a live packet cannot hide undeclared lineage behind triage.
 - Packet shape is validated strictly: duplicate claim ids, empty
   claims/quotes/roots, unknown drawers, non-bool independent flags,
   and malformed contradictions block with named reasons instead of
@@ -191,11 +195,23 @@ def _validate_claim(claim, seen_ids):
 def check_claim(nursery, claim, anchored_roots=None):
     cid, text = claim["id"], claim["claim"]
     guard_rows, effective, deduped = [], [], []
+    # Parents audit first, for every source: explicit [] origin or
+    # named parents copy; absent/null held undeclared. Guard triage
+    # below must not swallow this -- live packets hid lineage there.
+    parents_audit = [{
+        "root": src["root"],
+        "parents": src.get("parents"),
+        "explicit": src.get("parents") is not None,
+        "held": src.get("parents") is None,
+    } for src in claim["sources"]]
+    parents_held = [a["root"] for a in parents_audit if a["held"]]
     seen_roots, seen_quotes = set(), set()
     for src in claim["sources"]:
         score, kind = support_assessment(text, src["quote"])
         row = {"root": src["root"], "score": score, "kind": kind,
-               "counted": False}
+               "counted": False,
+               "parents": src.get("parents"),
+               "parents_explicit": src.get("parents") is not None}
         guard_rows.append(row)
         if kind not in CORROBORATING or score <= 0:
             continue  # guard-flagged: triage, never a witness
@@ -280,6 +296,12 @@ def check_claim(nursery, claim, anchored_roots=None):
             f"effective roots {root_count} / Nursery {status}: "
             "below the two-root working gate, developing floor "
             "only -- a single witness never earns the ceiling"]
+    if parents_held:
+        reasons = reasons + [
+            f"{len(parents_held)} source(s) lineage undeclared "
+            "(parents absent/null) held: omission mints no root; "
+            "declare parents=[] for an origin or named parents "
+            "for a copy"]
     if deduped:
         reasons = reasons + [
             f"{len(deduped)} source(s) deduped as echo/non-"
@@ -297,6 +319,11 @@ def check_claim(nursery, claim, anchored_roots=None):
             "anchored_root_count": sum(1 for r in roots if anchored_roots is not None and _identity(r) in anchored_roots),
             "witness_count": len(effective),
             "source_count": len(claim["sources"]),
+            "parents_audit": parents_audit,
+            "parents_explicit_count": sum(
+                1 for a in parents_audit if a["explicit"]),
+            "parents_held": parents_held,
+            "parents_all_explicit": not parents_held,
             "deduped_sources": deduped,
             "nursery_status": status, "guard": guard_rows,
             "open_contradictions": [c["id"] for c in open_contra],
@@ -323,6 +350,10 @@ def check_packet(packet, anchored_roots=None):
     blocked = bool(shape_errors) or any(r["blocked"] for r in rows)
     receipt = {"packet": packet.get("packet", "unnamed"),
                "roots_declared_only": anchored_roots is None,
+               "parents_all_explicit": bool(rows) and all(
+                   r["parents_all_explicit"] for r in rows),
+               "parents_held_count": sum(
+                   len(r["parents_held"]) for r in rows),
                "packet_sha256": packet_sha256(packet),
                "verdict": "BLOCKED" if blocked else "CLEAR TO POST",
                "shape_errors": shape_errors, "claims": rows}
@@ -348,7 +379,11 @@ def render(receipt):
                   f"Roots: {', '.join(row['roots']) or 'none'} "
                   f"(root_count={row['root_count']}, witnesses="
                   f"{row['witness_count']}/{row['source_count']}); "
-                  f"Nursery: {row['nursery_status']}"]
+                  f"Nursery: {row['nursery_status']}",
+                  f"Parents: explicit "
+                  f"{row.get('parents_explicit_count', 0)}/"
+                  f"{row['source_count']}; held: "
+                  f"{', '.join(row.get('parents_held', [])) or 'none'}"]
         lines += [f"- guard {g['root']}: {g['kind']} {g['score']}"
                   f"{' counted' if g['counted'] else ''}"
                   for g in row["guard"]]
