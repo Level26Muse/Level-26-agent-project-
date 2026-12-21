@@ -87,6 +87,7 @@ the hash is a checksum, not authentication.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -1774,6 +1775,152 @@ class Nursery:
                     "or degenerate (Invariant 7e, live veto)")
         _load(self)
         return self.snapshot()["sha256"]
+
+
+def migrate_legacy_snapshot(snapshot):
+    """Repair a legacy snapshot into a rollback-able one, or refuse.
+
+    Explicit opt-in, never called by rollback: rollback stays
+    reject-all, so a snapshot written by pre-fix code -- negative
+    edge weights from the old symmetric consolidate formula,
+    a working status the provenance terms never earned, edges
+    left pointing at superseded tombstones, duplicate edge
+    entries from a supersede migration that appended instead of
+    merging -- is refused there forever unless someone chooses
+    to run it through here. The repairs are exactly four, each
+    logged in the returned action list:
+
+    (i)   a negative edge weight is clamped to 0.0 (the current
+          decay rule's floor for that history: replay of a
+          negative-strength event on an absent edge yields 0.0);
+    (ii)  a working status its own terms do not support --
+          promotions not an int >= 1, lineage roots or consumed
+          roots below the snapshot's min_roots, or unresolved
+          contradictions carried in working -- is demoted to
+          the status live semantics assign it: disputed (from
+          working) when contradictions are carried, quarantine
+          otherwise. No status is ever raised, here or anywhere
+          else in this helper;
+    (iii) an edge (and its edge_sources entry) touching a
+          superseded tombstone is dropped;
+    (iv)  duplicate entries for one edge are deduplicated,
+          keeping the minimum weight.
+
+    Integrity failures are refused, not repaired: a snapshot
+    whose hash does not match its own state, a version this
+    helper has no repair path for, non-finite JSON, or any
+    state the four repairs cannot make exact -- the repaired
+    snapshot is validated by actually rolling it back into a
+    scratch Nursery built from the snapshot's own config, and
+    any refusal there refuses the migration. The hash is
+    recomputed over the repaired state; the input snapshot is
+    never mutated. Returns (migrated_snapshot, actions); a
+    snapshot needing no repair returns unchanged with an
+    empty action list.
+    """
+    def refuse(msg):
+        raise ValueError(f"migration refused: {msg}")
+    if not isinstance(snapshot, dict) or \
+            set(snapshot) != {"sha256", "state"}:
+        refuse("snapshot must have exactly sha256 and state")
+    if not isinstance(snapshot["sha256"], str) or \
+            not isinstance(snapshot["state"], dict):
+        refuse("sha256/state types")
+    try:
+        blob = json.dumps(snapshot["state"], sort_keys=True,
+                          allow_nan=False).encode()
+    except (TypeError, ValueError):
+        refuse("state is not finite JSON")
+    if hashlib.sha256(blob).hexdigest() != snapshot["sha256"]:
+        refuse("snapshot hash mismatch: integrity failure, "
+               "migration does not launder hashes")
+    state = copy.deepcopy(snapshot["state"])
+    if state.get("version") != SNAPSHOT_VERSION:
+        refuse(f"snapshot version {state.get('version')!r}: repairs "
+               f"are state repairs at version {SNAPSHOT_VERSION} "
+               "only, no version migration path")
+    config = state.get("config")
+    if not isinstance(config, dict):
+        refuse("config missing")
+    try:
+        scratch = Nursery(**config)
+    except (TypeError, ValueError) as exc:
+        refuse(f"config does not construct a Nursery: {exc}")
+    obs, assocs = state.get("observations"), state.get("associations")
+    if not isinstance(obs, dict) or not isinstance(assocs, dict) or \
+            not isinstance(state.get("edges"), list) or \
+            not isinstance(state.get("edge_sources"), list):
+        refuse("state sections malformed: nothing repairable "
+               "can be identified")
+    min_roots = config.get("min_roots")
+    actions = []
+    # (iii) + (i) + (iv): one pass over the edge list.
+    tombstones = {key for key, a in assocs.items()
+                  if isinstance(a, dict)
+                  and a.get("status") == "superseded"}
+    kept, dropped_tombstone_keys = {}, set()
+    for edge in state["edges"]:
+        if not isinstance(edge, list) or len(edge) != 3:
+            refuse("edge entry malformed: not a repairable shape")
+        a, b, w = edge
+        if a in tombstones or b in tombstones:
+            actions.append(("drop_tombstone_edge", a, b, w))
+            dropped_tombstone_keys.add((a, b))
+            continue
+        if type(w) in (int, float) and w < 0:
+            actions.append(("clamp_negative_edge", a, b, w, 0.0))
+            w = 0.0
+        if (a, b) in kept:
+            merged = min(kept[(a, b)], w)
+            actions.append(("dedup_edge", a, b, merged,
+                            max(kept[(a, b)], w)))
+            kept[(a, b)] = merged
+        else:
+            kept[(a, b)] = w
+    state["edges"] = [[a, b, w] for (a, b), w in sorted(kept.items())]
+    sources = []
+    for entry in state["edge_sources"]:
+        if isinstance(entry, list) and len(entry) == 3 and \
+                (entry[0], entry[1]) in dropped_tombstone_keys:
+            actions.append(("drop_tombstone_edge_sources",
+                            entry[0], entry[1]))
+            continue
+        sources.append(entry)
+    state["edge_sources"] = sources
+    # (ii): demote a working status its own terms do not support.
+    for key, a in assocs.items():
+        if not isinstance(a, dict) or a.get("status") != "working":
+            continue
+        ids = a.get("observation_ids") or []
+        roots = set()
+        for oid in ids:
+            o = obs.get(oid)
+            if isinstance(o, dict) and isinstance(o.get("roots"), list):
+                roots |= set(o["roots"])
+        promotions, consumed = a.get("promotions"), \
+            a.get("consumed_roots")
+        unearned = type(promotions) is not int or promotions < 1 \
+            or not isinstance(consumed, list) \
+            or len(consumed) < min_roots or len(roots) < min_roots
+        if a.get("contradictions"):
+            a["status"] = "disputed"
+            if not a.get("disputed_from"):
+                a["disputed_from"] = "working"
+            actions.append(("demote_unearned_working", key,
+                            "working", "disputed"))
+        elif unearned:
+            a["status"] = "quarantine"
+            actions.append(("demote_unearned_working", key,
+                            "working", "quarantine"))
+    blob = json.dumps(state, sort_keys=True,
+                      allow_nan=False).encode()
+    migrated = {"sha256": hashlib.sha256(blob).hexdigest(),
+                "state": state}
+    try:
+        scratch.rollback(copy.deepcopy(migrated))
+    except ValueError as exc:
+        refuse(f"repairs do not validate: {exc}")
+    return migrated, actions
 
 
 def _self_test():
