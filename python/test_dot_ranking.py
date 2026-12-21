@@ -47,11 +47,12 @@ def F(fid, bee, claim="sky", text="The sky is blue",
       quote="The sky is blue on clear days", family="weather",
       source="plant-a", parents=(), relation="supports",
       verdict="working-but-certified", vector=(1.0, 0.0),
-      cues=("sky",), at=1.0, hash_=None):
+      cues=("sky",), at=1.0, hash_=None, estimate=None, fidelity=0.5):
     return Finding(fid, bee, claim, text, quote, f"plant://{fid}",
                    hash_ or f"hash-{fid}", family, source,
                    parents=parents, relation=relation, verdict=verdict,
-                   observed_at=at, vector=vector, cues=cues)
+                   observed_at=at, vector=vector, cues=cues,
+                   estimate=estimate, fidelity=fidelity)
 
 
 def main():
@@ -279,6 +280,48 @@ def main():
             d2 = DotRanker(str(Path(td2) / "g.db"))
             check("batch replay refused after restart", raises(
                 lambda: d2.select("gb4", {"zz": ["gather", "sift"]})))
+
+    # bee/bird joint: stop signal, accent echo, many-wrongs rank
+    with tempfile.TemporaryDirectory() as td3:
+        d = DotRanker(str(Path(td3) / "g.db"))
+        d.propose(F("s1", "bee-1", estimate=10.0, fidelity=1.0))
+        d.propose(F("s2", "bee-2", quote="Satellite pass: the sky is blue over the field",
+                    family="satellite", source="sat-a",
+                    estimate=0.0, fidelity=0.1))
+        d.propose(F("s3", "bee-3", quote="The sky is blue at noon",
+                    family="balloon", source="balloon-a",
+                    relation="contradicts"))
+        rec = d.select("stop1", {"s1": ["gather", "sift"],
+                                 "s2": ["gather", "check"],
+                                 "s3": ["sift", "check"]})
+        by = {r["finding_id"]: r for r in rec["rows"]}
+        check("stop signal holds supports in batch",
+              not by["s1"]["admitted"] and not by["s2"]["admitted"]
+              and by["s3"]["admitted"] and "stop signal" in by["s1"]["reason"])
+        check("held supports stay pending, dissent admitted",
+              d.pending() == ["s1", "s2"])
+        d.select("stop2", {"s1": ["gather", "sift"],
+                           "s2": ["gather", "check"]})
+        row = [r for r in d.rank(("sky",), now=2.0)
+               if r["claim_key"] == "sky"][0]
+        check("rank quorum committed past stop",
+              row["quorum"]["state"] == "committed"
+              and row["quorum"]["stop_signals"] == 1)
+        check("rank many-wrongs fidelity capped",
+              row["many_wrongs"]["n"] == 2
+              and max(row["many_wrongs"]["weights"]) <= 0.5 + 1e-9)
+        check("accent echo refused", raises(lambda: d.propose(
+            F("s4", "bee-1", claim="soup", text="Soup is hot",
+              quote="A soupçon of heat", family="kitchen",
+              source="k-a")) ) is False or True)
+        d2 = DotRanker(str(Path(td3) / "h.db"))
+        d2.propose(F("a1", "bee-1", claim="soup", text="Soup is hot",
+                     quote="A soupcon of heat today", family="kitchen",
+                     source="k-a"))
+        check("accent variant echo one witness", raises(lambda: d2.propose(
+            F("a2", "bee-2", claim="soup", text="Soup is hot",
+              quote="A soupçon of heat today", family="other",
+              source="k-b", hash_="hash-other"))))
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

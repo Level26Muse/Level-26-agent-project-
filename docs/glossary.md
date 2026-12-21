@@ -80,3 +80,8 @@ mechanism, never a stronger claim than the mechanism earns.
   by a success report.
 - **Sealed canary** — withheld test items/labels/keys. Public
   reproducibility of the canary is not claimed while sealed.
+
+- **Swarm math** (`python/swarm_math.py`, Dec 21, 2026): bee quorum
+  sensing + stop signals (dissent holds commitment, never deleted)
+  and bird many-wrongs (fidelity-weighted aggregation, half-weight
+  cap, ballast reported). Heading/salience, refused as truth.

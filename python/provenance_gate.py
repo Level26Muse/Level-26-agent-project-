@@ -94,9 +94,11 @@ def _norm_quote(value):
     NFKC, format characters removed, case folded, every non-
     alphanumeric run collapsed to one space. The same quote wearing
     new punctuation, case, or a new root label is one witness."""
+    # Accent-folded (Qwen residual): NFKD, combining marks dropped,
+    # so soupcon/soupçon variants are one witness, not two roots.
     cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKC", value)
-        if unicodedata.category(ch) != "Cf").casefold()
+        ch for ch in unicodedata.normalize("NFKD", value)
+        if unicodedata.category(ch) not in ("Cf", "Mn")).casefold()
     return " ".join(
         "".join(ch if ch.isalnum() else " " for ch in cleaned).split())
 

@@ -1754,3 +1754,24 @@ eyeballed or re-claimed at the floor. Boundaries unchanged:
 roots declared not proven (two different quotes under two invented
 roots still defeats the count), guard lexical, support refused
 as truth, sealed canary withheld.
+
+Dec 21, 2026 bee/bird math joint + accent residual: Bee/Bird Math
+Spaces inspected (originals): bee quorum sensing/stop signals,
+bird separation/dissent, many-wrongs fidelity weighting (Sasaki),
+informed minority + uninformed ballast. Implemented live, not
+metaphor: python/swarm_math.py (quorum_sensing threshold>=2, stop
+signals hold at parity, dissent preserved; many_wrongs fidelity-
+weighted, single-estimate weight capped at half, ballast reported,
+aggregation refused as truth) wired into Dot: a contradicts finding
+with a bird vote in a batch is a stop signal holding supports
+admissions that batch (pending preserved, contradiction admits and
+demotes); rank rows carry quorum state + many_wrongs over counted
+disjoint-root witnesses only (correlated copies never aggregate).
+Finding gains estimate/fidelity (declared, not proven). Accent
+residual closed: provenance quote identity and Dot echo identity
+accent-fold (NFKD, combining marks dropped), soupcon/soupçon one
+witness. Tests: swarm 13, Dot 48->54, provenance 55->57, Nursery
+192 held. CI checked Dec 21: #70 527850f2 Success, #68 a91470f1
+Success (Actions pages fetched). Boundaries: fidelity declared,
+sigma/sqrt(N) assumes independent scattered errors, roots declared
+not proven, invented-roots seam stands.

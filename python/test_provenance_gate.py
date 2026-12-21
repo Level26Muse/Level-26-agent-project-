@@ -165,6 +165,17 @@ eq("relabel deduped named", len(r["claims"][0]["deduped_sources"]), 1)
 eq("relabel floor", r["claims"][0]["earned_drawer"], "developing")
 eq("relabel blocked at ceiling", r["verdict"], "BLOCKED")
 
+# Accent relabel (Qwen residual): soupcon/soupçon same quote, one root.
+r = check_packet(packet([{"id": "ac", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [
+                              {"root": "wire-a",
+                               "quote": "The sky is blue, a soupcon."},
+                              {"root": "wire-b",
+                               "quote": "The sky is blue, a soupçon!"}]}]))
+eq("accent relabel one root", r["claims"][0]["root_count"], 1)
+eq("accent relabel blocked", r["verdict"], "BLOCKED")
+
 # Root identity relabel: case / space / zero-width variants, one root
 # even with different quotes.
 r = check_packet(packet([{"id": "r", "claim": SKY,

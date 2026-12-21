@@ -73,6 +73,7 @@ import os
 import re
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,6 +81,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from grade_ledger import (CORROBORATING, GradeLedgerWriter,
                           support_assessment)
 from nursery import Nursery
+from swarm_math import quorum_sensing, many_wrongs
 
 BIRD_ROLES = ("gather", "sift", "check")  # three larger birds
 RELATIONS = ("supports", "contradicts", "investigates")
@@ -98,7 +100,11 @@ def _identity(value):
 
 
 def _norm_text(value):
-    return re.sub(r"[^0-9a-z]+", " ", value.casefold()).strip()
+    # Accent-folded echo identity (Qwen residual Dec 21): soupcon
+    # with/without cedilla is one witness, not two.
+    folded = "".join(ch for ch in unicodedata.normalize("NFKD", value)
+                     if unicodedata.category(ch) != "Mn")
+    return re.sub(r"[^0-9a-z]+", " ", folded.casefold()).strip()
 
 
 def _exact_int(value, name, lo, hi):
@@ -119,7 +125,7 @@ class Finding:
     __slots__ = ("finding_id", "bee_id", "claim_key", "claim_text",
                  "quote", "source_uri", "source_hash", "evidence_family",
                  "source_id", "parents", "relation", "verdict",
-                 "observed_at", "vector", "cues", "_frozen")
+                 "observed_at", "vector", "cues", "estimate", "fidelity", "_frozen")
 
     def __setattr__(self, name, value):
         if getattr(self, "_frozen", False):
@@ -130,7 +136,7 @@ class Finding:
                  source_uri, source_hash, evidence_family, source_id, *,
                  parents=(), relation="supports",
                  verdict="working-but-certified", observed_at=0.0,
-                 vector=(), cues=()):
+                 vector=(), cues=(), estimate=None, fidelity=0.5):
         self.finding_id = _label(finding_id, "finding_id")
         self.bee_id = _label(bee_id, "bee_id")
         self.claim_key = _label(claim_key, "claim_key")
@@ -173,6 +179,15 @@ class Finding:
                 not isinstance(cues, (list, tuple)) or len(cues) > 128:
             raise ValueError("cues must be a list/tuple <= 128 labels")
         self.cues = tuple(sorted({_label(c, "cue") for c in cues}))
+        if estimate is not None and (isinstance(estimate, bool) or
+                not isinstance(estimate, (int, float)) or
+                not math.isfinite(float(estimate))):
+            raise ValueError("estimate must be finite or None")
+        self.estimate = None if estimate is None else float(estimate)
+        if isinstance(fidelity, bool) or not isinstance(fidelity, (int, float)) \
+                or not 0 < float(fidelity) <= 1:
+            raise ValueError("fidelity must be in (0, 1]")
+        self.fidelity = float(fidelity)
         self._frozen = True
 
     def echo_keys(self):
@@ -200,7 +215,8 @@ class Finding:
                        self.source_id, parents=self.parents,
                        relation=self.relation, verdict=self.verdict,
                        observed_at=self.observed_at, vector=self.vector,
-                       cues=self.cues)
+                       cues=self.cues, estimate=self.estimate,
+                       fidelity=self.fidelity)
 
 
 class DotRanker:
@@ -401,6 +417,12 @@ class DotRanker:
         # Preflight the whole batch in admission order on a deep copy:
         # caps, echo witnesses, ledger duplicates, Nursery validity.
         # Any failure here admits nothing.
+        # Bee stop signal: a contradicts finding in this batch with
+        # >=1 bird vote holds supports admissions for that claim in
+        # this batch (dissent with teeth, preserved pending, never
+        # deleted). Contradiction itself still admits/demotes.
+        stop_claims = {_identity(f.claim_key) for f, v in plan
+                       if f.relation == "contradicts" and v}
         sim_nursery = copy.deepcopy(self.nursery)
         sim_root_counts = dict(self._root_counts)
         sim_rows, sim_ledger_keys = [], set()
@@ -408,6 +430,10 @@ class DotRanker:
         for finding, voters in plan:
             if len(voters) < self.quorum:
                 decisions.append(("short", finding, voters, None))
+                continue
+            if finding.relation == "supports" and \
+                    _identity(finding.claim_key) in stop_claims:
+                decisions.append(("stop", finding, voters, None))
                 continue
             roots = self._roots_of(finding, sim_nursery)
             capped = [r for r in sorted(roots, key=_identity)
@@ -448,7 +474,9 @@ class DotRanker:
                 "evidence_family": finding.evidence_family,
                 "quote_norm": _norm_text(finding.quote),
                 "source_hash": finding.source_hash,
-                "source_uri": finding.source_uri})
+                "source_uri": finding.source_uri,
+                "relation": finding.relation, "estimate": finding.estimate,
+                "fidelity": finding.fidelity})
             decisions.append(("admit", finding, voters, corroborates))
         rows = []
         for kind, finding, voters, info in decisions:
@@ -457,6 +485,11 @@ class DotRanker:
                              "admitted": False, "voters": voters,
                              "reason": f"quorum {len(voters)} < "
                                        f"{self.quorum}"})
+            elif kind == "stop":
+                rows.append({"finding_id": finding.finding_id,
+                             "admitted": False, "voters": voters,
+                             "reason": "stop signal: dissent in batch "
+                                       "holds commitment (bee quorum)"})
             elif kind == "capped":
                 rows.append({"finding_id": finding.finding_id,
                              "admitted": False, "voters": voters,
@@ -515,7 +548,8 @@ class DotRanker:
                "witness_roots": sorted(roots),
                "quote_norm": _norm_text(finding.quote),
                "source_hash": finding.source_hash,
-               "source_uri": finding.source_uri,
+               "source_uri": finding.source_uri, "relation": finding.relation,
+               "estimate": finding.estimate, "fidelity": finding.fidelity,
                "nursery_status": self.nursery.status(finding.claim_key),
                "roots": sorted(self.nursery.roots_for(finding.claim_key))}
         self._admitted[finding.finding_id] = row
@@ -549,8 +583,18 @@ class DotRanker:
             families = self.corroboration(key)  # Dot-gated, not raw ledger
             roots = len(self.nursery.roots_for(key))
             salience = nrow["score"]
+            counted = self._witnesses(key)
+            stops = sum(1 for r in self._admitted.values()
+                        if r["claim_key"] == key
+                        and r.get("relation") == "contradicts")
+            ballast = sum(1 for r in counted if r.get("estimate") is None)
             rows.append({
                 "claim_key": key, "status": nrow["status"],
+                "quorum": quorum_sensing(len(counted), stops),
+                "many_wrongs": many_wrongs(
+                    [(r["estimate"], r.get("fidelity", 0.5))
+                     for r in counted if r.get("estimate") is not None],
+                    ballast=ballast),
                 "corroboration_families": families, "roots": roots,
                 "actr": nrow["actr"], "diffusion": nrow["diffusion"],
                 "score": families + roots + salience,
