@@ -88,3 +88,5 @@ mechanism, never a stronger claim than the mechanism earns.
 
 
 Dec 21 resident joint: ø/æ/œ/ß/đ/ł/þ/ð fold in Dot+provenance echo; resident_round bees propose packet sources, birds 2/3 select, gate grades (live Wire30 packet developing CLEAR, correction scan still BLOCKED prisoner/BepiColombo). Dot56 provenance61 resident4 Nursery192. CI #71 fdc404c5 Success.
+
+- **Anchored root** — a lineage root in the keeper registry; declared roots alone are flagged, anchored roots can earn the ceiling.

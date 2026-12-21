@@ -104,3 +104,49 @@ def self_test():
 
 if __name__ == "__main__":
     self_test()
+
+def _root_id(root):
+    if not isinstance(root, str) or not root.strip():
+        raise ValueError("root must be non-empty text")
+    return " ".join(root.split()).casefold()
+
+def quorum_by_root(supporter_roots, stop_roots=(), *, threshold=2):
+    """Quorum over distinct roots: copies under one root are one bee.
+    A root on both sides is dissent, never support."""
+    supporter_roots = list(supporter_roots); stop_roots = list(stop_roots)
+    sup = {_root_id(r) for r in supporter_roots}
+    stop = {_root_id(r) for r in stop_roots}
+    both = sup & stop
+    sup -= both
+    out = quorum_sensing(len(sup), len(stop), threshold=threshold)
+    out.update({"supporter_roots": sorted(sup), "stop_roots": sorted(stop),
+                "conflicted_roots": sorted(both),
+                "copies_collapsed": len(supporter_roots) - len(sup) - len(both)})
+    return out
+
+def many_wrongs_rooted(estimates, *, ballast=0):
+    """many_wrongs over (value, fidelity, root): same-root copies
+    collapse to one witness (fidelity-weighted value, max fidelity)
+    before aggregation, so correlated copies cannot outvote roots.
+    Roots are declared, not proven: invented roots still game it,
+    which is why provenance anchoring sits upstream."""
+    by_root = {}
+    n_in = 0
+    for item in estimates:
+        try:
+            value, fidelity, root = item
+        except Exception:
+            raise ValueError("estimates must be (value, fidelity, root) triples")
+        # validate via many_wrongs rules
+        many_wrongs([(value, fidelity)])
+        rid = _root_id(root); n_in += 1
+        by_root.setdefault(rid, []).append((float(value), float(fidelity)))
+    collapsed = []
+    for rid in sorted(by_root):
+        rows = by_root[rid]
+        w = sum(f for _, f in rows)
+        collapsed.append((sum(v*f for v, f in rows)/w, max(f for _, f in rows)))
+    out = many_wrongs(collapsed, ballast=ballast)
+    out.update({"roots": sorted(by_root), "root_count": len(by_root),
+                "copies_collapsed": n_in - len(by_root)})
+    return out

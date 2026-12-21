@@ -177,7 +177,7 @@ def _validate_claim(claim, seen_ids):
                 "sources": sources, "contradictions": contradictions}
 
 
-def check_claim(nursery, claim):
+def check_claim(nursery, claim, anchored_roots=None):
     cid, text = claim["id"], claim["claim"]
     guard_rows, effective, deduped = [], [], []
     seen_roots, seen_quotes = set(), set()
@@ -232,6 +232,9 @@ def check_claim(nursery, claim):
         earned = "disputed"
         reasons = reasons + ["open contradiction: disputed until "
                              "resolved on the record"]
+    elif status == "working" and root_count >= 2 and anchored_roots is not None and sum(1 for r in roots if _identity(r) in anchored_roots) < 2:
+        earned = EARNED_FLOOR
+        reasons = reasons + ["declared roots are not anchored roots: fewer than two effective roots in the keeper registry, developing floor only -- invented roots mint no ceiling"]
     elif status == "working" and root_count >= 2:
         earned = EARNED_CEILING
         reasons = reasons + [
@@ -272,7 +275,7 @@ def check_claim(nursery, claim):
             "reasons": reasons, "blocked": blocked}
 
 
-def check_packet(packet):
+def check_packet(packet, anchored_roots=None):
     """Grade a packet dict; return a receipt dict with SHA-256 pin."""
     if not isinstance(packet, dict):
         packet = {"packet": "unnamed", "claims": None}
@@ -288,9 +291,10 @@ def check_packet(packet):
         if errors:
             shape_errors.extend(errors)
             continue
-        rows.append(check_claim(nursery, normalized))
+        rows.append(check_claim(nursery, normalized, {_identity(r) for r in anchored_roots} if anchored_roots is not None else None))
     blocked = bool(shape_errors) or any(r["blocked"] for r in rows)
     receipt = {"packet": packet.get("packet", "unnamed"),
+               "roots_declared_only": anchored_roots is None,
                "packet_sha256": packet_sha256(packet),
                "verdict": "BLOCKED" if blocked else "CLEAR TO POST",
                "shape_errors": shape_errors, "claims": rows}

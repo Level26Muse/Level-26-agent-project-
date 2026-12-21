@@ -266,6 +266,18 @@ with tempfile.TemporaryDirectory() as td:
                        capture_output=True, text=True)
     eq("cli correction exit", p.returncode, 1)
 
+# Invented roots: declared-only flagged; anchored registry refuses
+# ceiling to unregistered roots, grants it to registered ones.
+inv = packet([{"id":"inv","claim":SKY,"drawer":"working-but-certified","sources":[{"root":"invented-a","quote":"The sky is blue."},{"root":"invented-b","quote":"Blue is the colour of the sky today."}]}])
+r = check_packet(inv)
+eq("declared-only flagged", r["roots_declared_only"], True)
+r = check_packet(inv, anchored_roots={"wire-a","wire-b"})
+eq("invented roots no ceiling anchored", r["claims"][0]["earned_drawer"], "developing")
+eq("invented roots blocked anchored", r["verdict"], "BLOCKED")
+r = check_packet(inv, anchored_roots={"Invented-A","invented-b"})
+eq("anchored roots ceiling", r["verdict"], "CLEAR TO POST")
+eq("anchored not declared-only", r["roots_declared_only"], False)
+
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

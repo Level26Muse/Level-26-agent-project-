@@ -11,8 +11,8 @@ from provenance_gate import check_packet
 
 BIRDS = ("gather", "sift", "check")
 
-def run_round(packet, *, batch_id="resident-1", ledger_path=None):
-    gate = check_packet(packet)
+def run_round(packet, *, batch_id="resident-1", ledger_path=None, anchored_roots=None):
+    gate = check_packet(packet, anchored_roots=anchored_roots)
     tmp = None
     if ledger_path is None:
         tmp = tempfile.TemporaryDirectory(); ledger_path = str(Path(tmp.name)/"g.db")
