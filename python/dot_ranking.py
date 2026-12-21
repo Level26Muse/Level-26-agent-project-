@@ -81,7 +81,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from grade_ledger import (CORROBORATING, GradeLedgerWriter,
                           support_assessment)
 from nursery import Nursery
-from swarm_math import quorum_sensing, many_wrongs
+from swarm_math import quorum_sensing, many_wrongs, MAX_ESTIMATE
 
 BIRD_ROLES = ("gather", "sift", "check")  # three larger birds
 RELATIONS = ("supports", "contradicts", "investigates")
@@ -98,9 +98,9 @@ def _identity(value):
     """One identity everywhere (Nursery/provenance canonicalisation):
     NFKC, format chars removed, whitespace collapsed, case folded.
     'wire-a', 'wire-a<ZWSP>', fullwidth and case variants are one."""
-    cleaned = "".join(ch for ch in unicodedata.normalize("NFKC", value)
-                      if unicodedata.category(ch) != "Cf")
-    return " ".join(cleaned.split()).casefold()
+    cleaned = "".join(ch for ch in unicodedata.normalize("NFKD", value)
+                      if unicodedata.category(ch) not in ("Cf", "Mn"))
+    return " ".join(_fold(cleaned).split())
 
 
 _FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
@@ -143,7 +143,7 @@ class Finding:
 
     def __init__(self, finding_id, bee_id, claim_key, claim_text, quote,
                  source_uri, source_hash, evidence_family, source_id, *,
-                 parents=(), relation="supports",
+                 parents=None, relation="supports",
                  verdict="working-but-certified", observed_at=0.0,
                  vector=(), cues=(), estimate=None, fidelity=0.5):
         self.finding_id = _label(finding_id, "finding_id")
@@ -161,12 +161,18 @@ class Finding:
             raise ValueError(f"verdict must be one of {VERDICTS}")
         self.relation = relation
         self.verdict = verdict
-        if isinstance(parents, (str, bytes)) or \
-                not isinstance(parents, (list, tuple)):
-            raise ValueError("parents must be a list/tuple of labels")
-        self.parents = tuple(sorted({_label(p, "parent") for p in parents}))
-        if len(self.parents) != len(parents):
-            raise ValueError("duplicate parents")
+        # parents=None (omitted) is UNDECLARED lineage, not a root:
+        # explicit parents=() declares an origin root (custody claim).
+        # Omission must never mint a new root for a copy.
+        if parents is None:
+            self.parents = None
+        else:
+            if isinstance(parents, (str, bytes)) or \
+                    not isinstance(parents, (list, tuple)):
+                raise ValueError("parents must be a list/tuple of labels, or None if undeclared")
+            self.parents = tuple(sorted({_label(p, "parent") for p in parents}))
+            if len(self.parents) != len(parents):
+                raise ValueError("duplicate parents")
         if isinstance(observed_at, bool) or \
                 not isinstance(observed_at, (int, float)):
             raise ValueError("observed_at must be a number")
@@ -190,8 +196,9 @@ class Finding:
         self.cues = tuple(sorted({_label(c, "cue") for c in cues}))
         if estimate is not None and (isinstance(estimate, bool) or
                 not isinstance(estimate, (int, float)) or
-                not math.isfinite(float(estimate))):
-            raise ValueError("estimate must be finite or None")
+                not math.isfinite(float(estimate)) or
+                abs(float(estimate)) > MAX_ESTIMATE):
+            raise ValueError(f"estimate must be finite within extreme bound {MAX_ESTIMATE} or None")
         self.estimate = None if estimate is None else float(estimate)
         if isinstance(fidelity, bool) or not isinstance(fidelity, (int, float)) \
                 or not 0 < float(fidelity) <= 1:
@@ -412,7 +419,7 @@ class DotRanker:
                 raise ValueError("a proposer cannot vote on its own "
                                  "finding: no self-selection through "
                                  "the choke")
-            for parent in finding.parents:
+            for parent in finding.parents or ():
                 if parent not in self.nursery.observations:
                     raise ValueError(
                         f"parent {parent!r} not admitted yet: derived "
@@ -430,8 +437,11 @@ class DotRanker:
         # >=1 bird vote holds supports admissions for that claim in
         # this batch (dissent with teeth, preserved pending, never
         # deleted). Contradiction itself still admits/demotes.
+        # Stop symmetry: a stop signal needs the same bird quorum as
+        # admission -- one vote dissents, it does not hold the batch.
         stop_claims = {_identity(f.claim_key) for f, v in plan
-                       if f.relation == "contradicts" and v}
+                       if f.relation == "contradicts" and len(v) >= self.quorum
+                       and f.parents is not None}
         sim_nursery = copy.deepcopy(self.nursery)
         sim_root_counts = dict(self._root_counts)
         sim_rows, sim_ledger_keys = [], set()
@@ -439,6 +449,9 @@ class DotRanker:
         for finding, voters in plan:
             if len(voters) < self.quorum:
                 decisions.append(("short", finding, voters, None))
+                continue
+            if finding.parents is None:
+                decisions.append(("lineage", finding, voters, None))
                 continue
             if finding.relation == "supports" and \
                     _identity(finding.claim_key) in stop_claims:
@@ -494,6 +507,10 @@ class DotRanker:
                              "admitted": False, "voters": voters,
                              "reason": f"quorum {len(voters)} < "
                                        f"{self.quorum}"})
+            elif kind == "lineage":
+                rows.append({"finding_id": finding.finding_id,
+                             "admitted": False, "voters": voters,
+                             "reason": "lineage undeclared (parents omitted): held pending, omission mints no root; declare parents=() for an origin or name parents for a copy"})
             elif kind == "stop":
                 rows.append({"finding_id": finding.finding_id,
                              "admitted": False, "voters": voters,
@@ -593,13 +610,19 @@ class DotRanker:
             roots = len(self.nursery.roots_for(key))
             salience = nrow["score"]
             counted = self._witnesses(key)
-            stops = sum(1 for r in self._admitted.values()
-                        if r["claim_key"] == key
-                        and r.get("relation") == "contradicts")
+            # Stops counted by distinct root, like supporters are
+            # gated by disjoint roots -- copies cannot flood dissent.
+            stops = len({_identity(root) for r in self._admitted.values()
+                         if r["claim_key"] == key
+                         and r.get("relation") == "contradicts"
+                         for root in r.get("witness_roots", [])})
             ballast = sum(1 for r in counted if r.get("estimate") is None)
             rows.append({
                 "claim_key": key, "status": nrow["status"],
-                "quorum": quorum_sensing(len(counted), stops),
+                "quorum": (dict(quorum_sensing(len(counted), stops),
+                                state="held-by-stop")
+                           if nrow["status"] == "disputed"
+                           else quorum_sensing(len(counted), stops)),
                 "many_wrongs": many_wrongs(
                     [(r["estimate"], r.get("fidelity", 0.5))
                      for r in counted if r.get("estimate") is not None],
@@ -666,7 +689,7 @@ def self_test():
         echo = Finding(echo.finding_id, echo.bee_id, echo.claim_key,
                        echo.claim_text, echo.quote, echo.source_uri,
                        "hash-f1", echo.evidence_family, echo.source_id,
-                       vector=echo.vector, cues=echo.cues)
+                       parents=(), vector=echo.vector, cues=echo.cues)
         try:
             dot.propose(echo); assert False
         except ValueError:

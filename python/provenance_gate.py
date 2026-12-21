@@ -6,7 +6,8 @@ packets, installed Dec 20, 2026) moves into the public Castle as a
 named joint, with the Dec 21 one-ladder ruling applied to it:
 
 - ONE verdict ladder everywhere. This gate never mints "proven".
-  Two independent corroborating roots earn working-but-certified,
+  - Two anchored corroborating roots earn working-but-certified;
+  registry absent (or <2 anchored) caps at developing.
   the same ceiling grade_ledger, Dot, and no_hard_drive apply to
   caller-requested proven. A packet claiming proven therefore
   BLOCKS, however many roots it carries: support is not territory.
@@ -85,13 +86,14 @@ def _fold(value):
     return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
 
 def _identity(value):
-    """Root identity as Nursery canonicalises labels: NFKC, format
-    characters removed, whitespace collapsed, case folded. 'Root-A',
-    'root-a ' and 'root-a<ZWSP>' are one root, not three."""
+    """Root identity: NFKC, format chars removed, whitespace collapsed,
+    case folded, and _FOLD applied -- 'Root-A', 'root-a<ZWSP>',
+    'smorrebrod' and 'smørrebrød' are one root, not two (Qwen
+    residual: gate folded quotes but not root labels)."""
     cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKC", value)
-        if unicodedata.category(ch) != "Cf")
-    return " ".join(cleaned.split()).casefold()
+        ch for ch in unicodedata.normalize("NFKD", value)
+        if unicodedata.category(ch) not in ("Cf", "Mn"))
+    return " ".join(_fold(cleaned).split())
 
 
 def _norm_quote(value):
@@ -232,9 +234,11 @@ def check_claim(nursery, claim, anchored_roots=None):
         earned = "disputed"
         reasons = reasons + ["open contradiction: disputed until "
                              "resolved on the record"]
-    elif status == "working" and root_count >= 2 and anchored_roots is not None and sum(1 for r in roots if _identity(r) in anchored_roots) < 2:
+    elif status == "working" and root_count >= 2 and sum(1 for r in roots if anchored_roots is not None and _identity(r) in anchored_roots) < 2:
+        # Registry absent caps at developing too: declared roots alone
+        # never earn the ceiling, however many are invented.
         earned = EARNED_FLOOR
-        reasons = reasons + ["declared roots are not anchored roots: fewer than two effective roots in the keeper registry, developing floor only -- invented roots mint no ceiling"]
+        reasons = reasons + ["no keeper registry supplied: declared roots cap at developing, ceiling needs >=2 anchored roots" if anchored_roots is None else "declared roots are not anchored roots: fewer than two effective roots in the keeper registry, developing floor only -- invented roots mint no ceiling"]
     elif status == "working" and root_count >= 2:
         earned = EARNED_CEILING
         reasons = reasons + [
@@ -267,6 +271,7 @@ def check_claim(nursery, claim, anchored_roots=None):
     return {"id": cid, "claim": text, "claimed_drawer": claimed,
             "earned_drawer": earned, "roots": roots,
             "root_count": root_count,
+            "anchored_root_count": sum(1 for r in roots if anchored_roots is not None and _identity(r) in anchored_roots),
             "witness_count": len(effective),
             "source_count": len(claim["sources"]),
             "deduped_sources": deduped,
@@ -345,6 +350,7 @@ def main(argv=None):
     ap.add_argument("--receipt")
     ap.add_argument("--correction-scan")
     ap.add_argument("--terms", default="")
+    ap.add_argument("--anchored-roots", default="", help="comma-separated keeper registry; absent caps at developing")
     args = ap.parse_args(argv)
     if args.correction_scan:
         terms = [t for t in args.terms.split(",") if t]
@@ -359,7 +365,7 @@ def main(argv=None):
     if not args.packet:
         ap.error("packet path required (or --correction-scan)")
     packet = json.loads(Path(args.packet).read_text(encoding="utf-8"))
-    receipt = check_packet(packet)
+    receipt = check_packet(packet, anchored_roots={r for r in args.anchored_roots.split(",") if r} or None)
     out = render(receipt)
     print(out)
     if args.receipt:

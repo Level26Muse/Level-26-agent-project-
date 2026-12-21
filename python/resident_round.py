@@ -30,7 +30,7 @@ def run_round(packet, *, batch_id="resident-1", ledger_path=None, anchored_roots
                     claim.get("claim","claim"), quote,
                     f"packet://{root}/{ci}/{si}",
                     hashlib.sha256(quote.encode()).hexdigest()[:16],
-                    root, root, verdict="working-but-certified"))
+                    root, root, parents=(), verdict="working-but-certified"))
                 proposed.append(fid); votes[fid] = [BIRDS[si % 3], BIRDS[(si+1) % 3]]
             except Exception as e:
                 refused.append({"finding": fid, "reason": str(e)})

@@ -304,8 +304,8 @@ def main():
                            "s2": ["gather", "check"]})
         row = [r for r in d.rank(("sky",), now=2.0)
                if r["claim_key"] == "sky"][0]
-        check("rank quorum committed past stop",
-              row["quorum"]["state"] == "committed"
+        check("disputed rank quorum held-by-stop, not committed",
+              row["quorum"]["state"] == "held-by-stop"
               and row["quorum"]["stop_signals"] == 1)
         check("rank many-wrongs fidelity capped",
               row["many_wrongs"]["n"] == 2
@@ -330,6 +330,31 @@ def main():
         d3.propose(F("o1","bee-1",claim="bread",text="Bread is served",quote="Smorrebrod is served today",family="k",source="o-a"))
         check("o-slash variant echo refused", raises(lambda: d3.propose(
             F("o2","bee-2",claim="bread",text="Bread is served",quote="Smørrebrød is served today",family="x",source="o-b",hash_="hash-o"))))
+    # stop symmetry + parents omission + extreme bound + root fold
+    with tempfile.TemporaryDirectory() as td4:
+        d = DotRanker(str(Path(td4) / "g.db"))
+        d.propose(F("t1", "bee-1"))
+        d.propose(F("t2", "bee-2", quote="The sky is blue at noon",
+                    family="balloon", source="balloon-a", relation="contradicts"))
+        rec = d.select("one-vote-stop", {"t1": ["gather", "sift"], "t2": ["gather"]})
+        by = {r["finding_id"]: r for r in rec["rows"]}
+        check("one-vote stop does not hold supports", by["t1"]["admitted"] and not by["t2"]["admitted"])
+        # omitted parents: held pending, mints no root
+        d.propose(Finding("t3", "bee-3", "rain", "Rain is falling",
+                          "Rain is falling today", "plant://t3", "hash-t3",
+                          "wire", "wire-a", vector=(0.0, 1.0), cues=("rain",)))
+        r3 = d.select("omit", {"t3": ["gather", "sift"]})["rows"][0]
+        check("parents omitted held, no root minted",
+              not r3["admitted"] and "lineage undeclared" in r3["reason"]
+              and "t3" in d.pending() and d.corroboration("rain") == 0)
+        check("extreme estimate refused", raises(lambda: F("t4", "bee-1", estimate=1e9)))
+        d2 = DotRanker(str(Path(td4) / "h.db"))
+        d2.propose(F("u1", "bee-1", source="smør"))
+        d2.select("u1b", {"u1": ["gather", "sift"]})
+        d2.propose(F("u2", "bee-2", source="smor", family="other",
+                     quote="Satellite pass: the sky is blue over the field"))
+        r_u2 = d2.select("u2b", {"u2": ["gather", "check"]})["rows"][0]
+        check("root fold adds no witness", not r_u2["corroborates"] and d2.corroboration("sky") == 1)
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

@@ -116,9 +116,12 @@ def _label(value, name):
     if not isinstance(value, str) or len(value) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
     cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKC", value)
-        if unicodedata.category(ch) != "Cf")
-    cleaned = " ".join(cleaned.split()).casefold()
+        ch for ch in unicodedata.normalize("NFKD", value)
+        if unicodedata.category(ch) not in ("Cf", "Mn"))
+    _fold = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
+             "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+    cleaned = " ".join("".join(_fold.get(ch, ch)
+                                for ch in cleaned.casefold()).split())
     if not cleaned or len(cleaned) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
     return cleaned

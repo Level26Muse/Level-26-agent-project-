@@ -86,7 +86,5 @@ mechanism, never a stronger claim than the mechanism earns.
   and bird many-wrongs (fidelity-weighted aggregation, half-weight
   cap, ballast reported). Heading/salience, refused as truth.
 
-
-Dec 21 resident joint: ø/æ/œ/ß/đ/ł/þ/ð fold in Dot+provenance echo; resident_round bees propose packet sources, birds 2/3 select, gate grades (live Wire30 packet developing CLEAR, correction scan still BLOCKED prisoner/BepiColombo). Dot56 provenance61 resident4 Nursery192. CI #71 fdc404c5 Success.
-
-- **Anchored root** — a lineage root in the keeper registry; declared roots alone are flagged, anchored roots can earn the ceiling.
+- **Anchored root** — a lineage root in the keeper registry; declared roots alone cap at developing (registry absent included); >=2 anchored roots can earn the ceiling. Root identity folds ø/æ/œ/ß/đ/ł/þ/ð.
+- **Lineage undeclared** — Dot Finding with parents omitted (None): held pending, mints no root; explicit parents=() declares an origin root, named parents declare a copy. Stop signals need bird quorum like admission; disputed rank quorum is held-by-stop. Many-wrongs estimates beyond 1e6 are refused unless a larger bound is declared.

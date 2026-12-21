@@ -75,3 +75,5 @@ to main and pull request — see `.github/workflows/ci.yml`.
 
 
 Dec 21 resident joint: ø/æ/œ/ß/đ/ł/þ/ð fold in Dot+provenance echo; resident_round bees propose packet sources, birds 2/3 select, gate grades (live Wire30 packet developing CLEAR, correction scan still BLOCKED prisoner/BepiColombo). Dot56 provenance61 resident4 Nursery192. CI #71 fdc404c5 Success.
+
+Dec 21 registry-cap joint: registry absent caps provenance at developing (ceiling needs >=2 anchored roots, CLI --anchored-roots); _identity/_label/_root_id apply _FOLD in provenance/Dot/Nursery/swarm (smør/smor one root); Dot stop symmetry (stop needs bird quorum, rank stops by distinct root, disputed quorum held-by-stop); parents omitted = lineage undeclared held pending, explicit parents=() declares origin; many-wrongs extreme bound 1e6 refused unless declared larger, Dot estimate same bound. Tests provenance71 Dot60 swarm20 resident8 Nursery192.

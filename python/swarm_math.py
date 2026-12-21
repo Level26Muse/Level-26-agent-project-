@@ -50,13 +50,18 @@ def quorum_sensing(supporters, stop_signals=0, *, threshold=2):
             "stop_signals": stop_signals, "threshold": threshold,
             "dissent_preserved": stop_signals > 0}
 
-def many_wrongs(estimates, *, ballast=0):
+MAX_ESTIMATE = 1_000_000.0  # extreme bound: refuse, never clip silently
+
+def many_wrongs(estimates, *, ballast=0, bound=MAX_ESTIMATE):
     """Fidelity-weighted aggregation. estimates: iterable of
     (value, fidelity) with fidelity in (0,1]. Weight is fidelity,
     capped so no single estimate exceeds half the total weight when
     others exist (informed minority steers, never owns). Ballast =
     uninformed members present; reported, adds no heading."""
     ballast = _count(ballast, "ballast")
+    if isinstance(bound, bool) or not isinstance(bound, (int, float)) or not math.isfinite(float(bound)) or float(bound) <= 0:
+        raise ValueError("bound must be a positive finite number")
+    bound = float(bound)
     rows = []
     for item in estimates:
         try:
@@ -66,6 +71,8 @@ def many_wrongs(estimates, *, ballast=0):
         if isinstance(value, bool) or not isinstance(value, (int, float)) \
                 or not math.isfinite(float(value)):
             raise ValueError("estimate value must be finite")
+        if abs(float(value)) > bound:
+            raise ValueError(f"estimate {value} exceeds extreme bound {bound}: declare a larger bound explicitly, no silent clipping")
         if isinstance(fidelity, bool) or not isinstance(fidelity, (int, float)) \
                 or not 0 < float(fidelity) <= 1:
             raise ValueError("fidelity must be in (0, 1]")
@@ -73,7 +80,7 @@ def many_wrongs(estimates, *, ballast=0):
     if not rows:
         return {"estimate": None, "n": 0, "ballast": ballast,
                 "effective_n": 0.0, "dispersion": None, "weights": [],
-                "truth": "refused: aggregation is heading, not truth"}
+                "bound": bound, "truth": "refused: aggregation is heading, not truth"}
     weights = [f for _, f in rows]
     if len(rows) > 1:
         # cap max share at 50%: scale the largest down to sum of rest
@@ -89,7 +96,7 @@ def many_wrongs(estimates, *, ballast=0):
             "effective_n": eff, "dispersion": math.sqrt(var),
             "weights": [w / total for w in weights],
             "plain_average": sum(v for v, _ in rows) / len(rows),
-            "truth": "refused: aggregation is heading, not truth"}
+            "bound": bound, "truth": "refused: aggregation is heading, not truth"}
 
 def self_test():
     assert quorum_sensing(1)["state"] == "gathering"
@@ -108,7 +115,12 @@ if __name__ == "__main__":
 def _root_id(root):
     if not isinstance(root, str) or not root.strip():
         raise ValueError("root must be non-empty text")
-    return " ".join(root.split()).casefold()
+    import unicodedata
+    cleaned = "".join(ch for ch in unicodedata.normalize("NFKD", root)
+                      if unicodedata.category(ch) not in ("Cf", "Mn"))
+    fold = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
+            "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+    return " ".join("".join(fold.get(ch, ch) for ch in cleaned.casefold()).split())
 
 def quorum_by_root(supporter_roots, stop_roots=(), *, threshold=2):
     """Quorum over distinct roots: copies under one root are one bee.
@@ -124,7 +136,7 @@ def quorum_by_root(supporter_roots, stop_roots=(), *, threshold=2):
                 "copies_collapsed": len(supporter_roots) - len(sup) - len(both)})
     return out
 
-def many_wrongs_rooted(estimates, *, ballast=0):
+def many_wrongs_rooted(estimates, *, ballast=0, bound=MAX_ESTIMATE):
     """many_wrongs over (value, fidelity, root): same-root copies
     collapse to one witness (fidelity-weighted value, max fidelity)
     before aggregation, so correlated copies cannot outvote roots.
@@ -138,7 +150,7 @@ def many_wrongs_rooted(estimates, *, ballast=0):
         except Exception:
             raise ValueError("estimates must be (value, fidelity, root) triples")
         # validate via many_wrongs rules
-        many_wrongs([(value, fidelity)])
+        many_wrongs([(value, fidelity)], bound=bound)
         rid = _root_id(root); n_in += 1
         by_root.setdefault(rid, []).append((float(value), float(fidelity)))
     collapsed = []
@@ -146,7 +158,7 @@ def many_wrongs_rooted(estimates, *, ballast=0):
         rows = by_root[rid]
         w = sum(f for _, f in rows)
         collapsed.append((sum(v*f for v, f in rows)/w, max(f for _, f in rows)))
-    out = many_wrongs(collapsed, ballast=ballast)
+    out = many_wrongs(collapsed, ballast=ballast, bound=bound)
     out.update({"roots": sorted(by_root), "root_count": len(by_root),
                 "copies_collapsed": n_in - len(by_root)})
     return out

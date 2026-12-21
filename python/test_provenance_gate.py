@@ -41,7 +41,7 @@ B = {"root": "b", "quote": "The sky is blue today."}
 # Two independent roots: Nursery working, capped one-ladder ceiling.
 r = check_packet(packet([{"id": "w", "claim": SKY,
                           "drawer": "working-but-certified",
-                          "sources": [A, B]}]))
+                          "sources": [A, B]}]), anchored_roots={"a", "b"})
 eq("two roots earned ceiling", r["claims"][0]["earned_drawer"],
    "working-but-certified")
 eq("two roots nursery working", r["claims"][0]["nursery_status"],
@@ -54,7 +54,7 @@ eq("two roots witnesses", r["claims"][0]["witness_count"], 2)
 
 # One ladder: claiming proven blocks however many roots.
 r = check_packet(packet([{"id": "w", "claim": SKY, "drawer": "proven",
-                          "sources": [A, B]}]))
+                          "sources": [A, B]}]), anchored_roots={"a", "b"})
 eq("proven claim blocked", r["verdict"], "BLOCKED")
 eq("proven never earned", r["claims"][0]["earned_drawer"],
    "working-but-certified")
@@ -88,7 +88,8 @@ r = check_packet(packet([{"id": "y", "claim": SKY,
                           "sources": [A, B],
                           "contradictions": [
                               {"id": "c1", "reason": "grey at dawn",
-                               "source": "checker", "resolved": True}]}]))
+                               "source": "checker", "resolved": True}]}]),
+                 anchored_roots={"a", "b"})
 eq("resolved contradiction clears", r["verdict"], "CLEAR TO POST")
 
 # Guard: hypothetical quote does not corroborate; cap + eyeball.
@@ -258,7 +259,8 @@ with tempfile.TemporaryDirectory() as td:
         [{"id": "w", "claim": SKY, "drawer": "working-but-certified",
           "sources": [A, B]}])))
     p = subprocess.run([sys.executable, str(HERE / "provenance_gate.py"),
-                        str(pkt)], capture_output=True, text=True)
+                        str(pkt), "--anchored-roots", "a,b"],
+                       capture_output=True, text=True)
     eq("cli clear exit", p.returncode, 0)
     p = subprocess.run([sys.executable, str(HERE / "provenance_gate.py"),
                         "--correction-scan", str(report),
@@ -271,6 +273,9 @@ with tempfile.TemporaryDirectory() as td:
 inv = packet([{"id":"inv","claim":SKY,"drawer":"working-but-certified","sources":[{"root":"invented-a","quote":"The sky is blue."},{"root":"invented-b","quote":"Blue is the colour of the sky today."}]}])
 r = check_packet(inv)
 eq("declared-only flagged", r["roots_declared_only"], True)
+eq("registry absent caps developing", r["claims"][0]["earned_drawer"], "developing")
+eq("registry absent blocked at ceiling", r["verdict"], "BLOCKED")
+eq("registry absent anchored count", r["claims"][0]["anchored_root_count"], 0)
 r = check_packet(inv, anchored_roots={"wire-a","wire-b"})
 eq("invented roots no ceiling anchored", r["claims"][0]["earned_drawer"], "developing")
 eq("invented roots blocked anchored", r["verdict"], "BLOCKED")
@@ -278,6 +283,10 @@ r = check_packet(inv, anchored_roots={"Invented-A","invented-b"})
 eq("anchored roots ceiling", r["verdict"], "CLEAR TO POST")
 eq("anchored not declared-only", r["roots_declared_only"], False)
 
+# Root-label fold: ø/o roots are one identity even with different quotes.
+r = check_packet(packet([{"id":"rf","claim":SKY,"drawer":"working-but-certified","sources":[{"root":"smør","quote":"The sky is blue."},{"root":"smor","quote":"Blue is the colour of the sky today."}]}]), anchored_roots={"smør","smor"})
+eq("root fold one root", r["claims"][0]["root_count"], 1)
+eq("root fold blocked", r["verdict"], "BLOCKED")
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)
