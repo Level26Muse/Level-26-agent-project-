@@ -19,6 +19,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nursery import Association, Nursery  # noqa: E402
+from nursery import migrate_legacy_snapshot as _migrate  # noqa: E402
 
 PASS = 0
 
@@ -1514,5 +1515,221 @@ _forge = _copy.deepcopy(_snap7e)
 _forge["state"]["observations"]["b1"]["vector"] = [1.0, 0.0]
 check("fanfix working inside margin refused by live veto",
       _refused(_rehashed(_forge)))
+
+# Migration joint (Dec 21 2026), three arms.
+# Arm 3 verification at the parent head: rollback ALREADY refuses
+# a snapshot carrying an edge to a superseded tombstone and
+# duplicate edge entries (the negative-edge refusal was pinned by
+# the decay joint); no code change, the two unpinned shapes are
+# pinned here.
+_i3 = Nursery()
+_i3.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+            parents=())
+_i3.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+            parents=())
+_i3.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
+            parents=())
+_i3.observe("g1", "gamma", "x", "root-g", vector=(-1.0, 0.0),
+            parents=())
+_i3.consolidate("alpha", "gamma", source_id="keeper", strength=0.8)
+_i3.promote("alpha")
+_i3.supersede("alpha", "beta", source_id="keeper", reason="revised")
+_snap_i3 = _i3.snapshot()
+_tomb = _copy.deepcopy(_snap_i3)
+_tomb["state"]["edges"].append(["alpha", "gamma", 0.1])
+_tomb["state"]["edges"].sort()
+check("rollback tombstone edge in snapshot refused",
+      _refused(_rehashed(_tomb)))
+_i3b = Nursery()
+_i3b.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+             parents=())
+_i3b.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
+             parents=())
+_i3b.consolidate("alpha", "beta", source_id="keeper", strength=0.8)
+_snap_dup = _i3b.snapshot()
+_d1 = _copy.deepcopy(_snap_dup)
+_d1["state"]["edges"].append(list(_d1["state"]["edges"][0]))
+check("rollback duplicate edge entry refused",
+      _refused(_rehashed(_d1)))
+_d2 = _copy.deepcopy(_snap_dup)
+_e0 = list(_d2["state"]["edges"][0]); _e0[2] = 0.5
+_d2["state"]["edges"].append(_e0)
+_d2["state"]["edges"].sort()
+check("rollback duplicate edge entry other weight refused",
+      _refused(_rehashed(_d2)))
+_d3 = _copy.deepcopy(_snap_dup)
+_d3["state"]["edge_sources"].append(
+    _copy.deepcopy(_d3["state"]["edge_sources"][0]))
+check("rollback duplicate edge_sources entry refused",
+      _refused(_rehashed(_d3)))
+# Arm 2 verification at the parent head: Gemini's 7e close-rival
+# false-reject (margin=0.000051 on her patched copy) does NOT
+# reproduce against the actual head -- the fanfix arm already
+# unified the rollback margin arm with the live _margin_veto.
+# Pinned at Gemini's literal geometry: a rival at margin ~5.1e-5
+# demotes the working claim live and the demoted snapshot rolls
+# back exact. No fix without a reproduction.
+_i2 = Nursery()
+_i2.observe("a1", "claim", "x", "root-a", vector=(1.0, 0.0),
+            parents=())
+_i2.observe("a2", "claim", "x", "root-z", vector=(1.0, 0.0),
+            parents=())
+_i2.promote("claim")
+_i2.observe("r1", "rival", "x", "root-r", vector=(0.999949, 0.0101),
+            parents=())
+_mgn = _i2.hopfield_margin("claim")["margin"]
+check("gemini literal close rival margin tiny but positive",
+      _mgn is not None and 0.0 < _mgn < _i2.margin_threshold)
+check("gemini literal close rival demoted, snapshot exact",
+      _i2.status("claim") == "quarantine"
+      and _i2.associations["claim"].margin_demoted
+      and Nursery().rollback(_copy.deepcopy(_i2.snapshot()))
+      == _i2.snapshot()["sha256"])
+# Arm 1: migrate_legacy_snapshot, the explicit opt-in repair
+# path. Rollback stays reject-all: every legacy shape below is
+# refused by rollback, and migration either repairs it into an
+# exact rollback or refuses it too. Repairs are only (i) clamp
+# a negative edge to 0.0, (ii) demote an unearned working status
+# (to disputed when contradictions are carried, else
+# quarantine; never an upgrade), (iii) drop tombstone edges,
+# (iv) dedup duplicate edges keeping the minimum weight.
+def _mig_refused(snap):
+    try:
+        _migrate(_copy.deepcopy(snap))
+    except ValueError:
+        return True
+    return False
+
+
+_mv = _i7e_base()
+_mv.contradict("beta", "c9", "held for investigation",
+               source_id="root-a")
+_snap_mv = _mv.snapshot()
+_before_mv = _copy.deepcopy(_snap_mv)
+_migrated, _actions = _migrate(_snap_mv)
+check("migration valid snapshot unchanged, empty log",
+      _actions == [] and _migrated["sha256"] == _snap_mv["sha256"]
+      and _snap_mv == _before_mv)
+check("migration never upgrades a status",
+      all(_migrated["state"]["associations"][k]["status"]
+          == v["status"]
+          for k, v in _before_mv["state"]["associations"].items()))
+_bad_hash = _copy.deepcopy(_snap_mv)
+_bad_hash["state"]["associations"]["beta"]["demotions"] = 7
+check("migration hash mismatch refused (integrity)",
+      _mig_refused(_bad_hash))
+_v5 = _copy.deepcopy(_snap_mv)
+_v5["state"]["version"] = 5
+check("migration version 5 refused (no version path)",
+      _mig_refused(_rehashed(_v5)))
+# (i) clamp: the pre-fix consolidate formula stored -0.1 for a
+# negative-strength push on an absent edge; current replay of
+# that history yields 0.0, so the clamp is exact.
+_mc = Nursery()
+_mc.observe("a1", "a", "x", "root-a", parents=())
+_mc.observe("b1", "b", "x", "root-b", parents=())
+_mc.consolidate("a", "b", source_id="keeper", strength=-1.0)
+_legacy = _mc.snapshot()
+_legacy["state"]["edges"][0][2] = -0.1
+_legacy = _rehashed(_legacy)
+check("legacy negative edge refused by rollback",
+      _refused(_copy.deepcopy(_legacy)))
+_migrated, _actions = _migrate(_legacy)
+check("migration clamps negative edge to zero, logged",
+      _migrated["state"]["edges"][0][2] == 0.0
+      and [a[0] for a in _actions] == ["clamp_negative_edge"]
+      and Nursery().rollback(_copy.deepcopy(_migrated))
+      == _migrated["sha256"])
+check("migration recomputes hash, input untouched",
+      _migrated["sha256"] != _legacy["sha256"]
+      and _legacy["state"]["edges"][0][2] == -0.1)
+# (i) a clamp that disagrees with replay is refused, not forced:
+# this history replays to 0.09, so a -0.1 state edge has no
+# honest repair.
+_mc2 = Nursery()
+_mc2.observe("a1", "a", "x", "root-a", parents=())
+_mc2.observe("b1", "b", "x", "root-b", parents=())
+_mc2.consolidate("a", "b", source_id="keeper", strength=1.0)
+_mc2.consolidate("a", "b", source_id="keeper-2", strength=-1.0)
+_forge_c = _mc2.snapshot()
+_forge_c["state"]["edges"][0][2] = -0.1
+check("migration clamp disagreeing with replay refused",
+      _mig_refused(_rehashed(_forge_c)))
+# (ii) unearned working: status claimed, promotion never ran.
+_mw = Nursery()
+_mw.observe("a1", "alpha", "x", "root-a", parents=())
+_mw.observe("a2", "alpha", "x", "root-z", parents=())
+_legacy = _mw.snapshot()
+_legacy["state"]["associations"]["alpha"]["status"] = "working"
+_legacy = _rehashed(_legacy)
+check("legacy unearned working refused by rollback",
+      _refused(_copy.deepcopy(_legacy)))
+_migrated, _actions = _migrate(_legacy)
+check("migration demotes unearned working to quarantine",
+      _migrated["state"]["associations"]["alpha"]["status"]
+      == "quarantine"
+      and [a[0] for a in _actions] == ["demote_unearned_working"]
+      and Nursery().rollback(_copy.deepcopy(_migrated))
+      == _migrated["sha256"])
+# (ii) working carrying contradictions: live semantics assign
+# disputed, from working.
+_md = _i7e_base()
+_md.contradict("alpha", "c1", "dusk report", source_id="root-b")
+_legacy = _md.snapshot()
+_legacy["state"]["associations"]["alpha"]["status"] = "working"
+_legacy = _rehashed(_legacy)
+check("legacy working-with-contradictions refused by rollback",
+      _refused(_copy.deepcopy(_legacy)))
+_migrated, _actions = _migrate(_legacy)
+check("migration demotes working-with-contradictions to disputed",
+      _migrated["state"]["associations"]["alpha"]["status"]
+      == "disputed"
+      and _migrated["state"]["associations"]["alpha"]
+      ["disputed_from"] == "working"
+      and Nursery().rollback(_copy.deepcopy(_migrated))
+      == _migrated["sha256"])
+# (iii) tombstone edge dropped, with its edge_sources entry.
+_mt = _copy.deepcopy(_snap_i3)
+_mt["state"]["edges"].append(["alpha", "gamma", 0.1])
+_mt["state"]["edges"].sort()
+_mt["state"]["edge_sources"].append(
+    ["alpha", "gamma", [["keeper", 1]]])
+_mt["state"]["edge_sources"].sort()
+_mt = _rehashed(_mt)
+check("legacy tombstone edge refused by rollback",
+      _refused(_copy.deepcopy(_mt)))
+_migrated, _actions = _migrate(_mt)
+check("migration drops tombstone edge and its sources",
+      all("alpha" not in (e[0], e[1])
+          for e in _migrated["state"]["edges"])
+      and all("alpha" not in (s[0], s[1])
+              for s in _migrated["state"]["edge_sources"])
+      and {a[0] for a in _actions}
+      == {"drop_tombstone_edge", "drop_tombstone_edge_sources"}
+      and Nursery().rollback(_copy.deepcopy(_migrated))
+      == _migrated["sha256"])
+# (iv) dedup by min: exact when the minimum is the replayed
+# weight, refused when it is not.
+_e = list(_snap_dup["state"]["edges"][0])
+_mdd = _copy.deepcopy(_snap_dup)
+_mdd["state"]["edges"] = [[_e[0], _e[1], 0.5], [_e[0], _e[1], _e[2]]]
+_mdd = _rehashed(_mdd)
+_migrated, _actions = _migrate(_mdd)
+check("migration dedups duplicate edges keeping min",
+      _migrated["state"]["edges"] == [[_e[0], _e[1], _e[2]]]
+      and [a[0] for a in _actions] == ["dedup_edge"]
+      and Nursery().rollback(_copy.deepcopy(_migrated))
+      == _migrated["sha256"])
+_bad_dd = _copy.deepcopy(_snap_dup)
+_bad_dd["state"]["edges"] = [[_e[0], _e[1], 0.05],
+                             [_e[0], _e[1], 0.5]]
+check("migration dedup min disagreeing with replay refused",
+      _mig_refused(_rehashed(_bad_dd)))
+# No repair in scope: a margin forgery is refused by migration
+# too -- the helper repairs four shapes, not arbitrary states.
+_forge_m = _copy.deepcopy(_snap7e)
+_forge_m["state"]["observations"]["b1"]["vector"] = [1.0, 0.0]
+check("migration refuses forgery with no repair in scope",
+      _mig_refused(_rehashed(_forge_m)))
 
 print(f"nursery suite ALL PASS ({PASS} checks)")
