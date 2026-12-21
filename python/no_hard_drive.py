@@ -20,6 +20,16 @@ So this joint stores NO truth and NO conclusion cache:
              not assumed from labels alone: the same normalised quote
              under two family labels, the same source id, or a
              case-variant family label is one witness, not two.
+             Source ids and family labels are canonicalised with the
+             house fold (NFKD, Cf/Mn format and combining characters
+             removed, the ø/æ/œ/ß/đ/ł/þ/ð fold, casefold, whitespace
+             collapsed -- the Nursery's _label shape), so "a", "a "
+             and "A" are one source, not three, and an empty or
+             whitespace-only family label is no family at all: a
+             source carrying one is recorded but never counts as a
+             supporting witness (Gemini Dec 21, 2026 secondary
+             breaks, verified repo-live: all three id spellings and
+             the empty family decided pre-patch).
              Normalisation maps every punctuation character to a
              space, deletes every Unicode Cf format character
              (soft hyphen, ZWSP/ZWNJ/ZWJ, word joiner, BOM, bidi
@@ -56,9 +66,13 @@ So this joint stores NO truth and NO conclusion cache:
 Thresholds are invariants, not dials: min_families < 2 or
 min_support < 0.8 is refused at construction, and the instance is
 frozen -- assigning _min_families (or a cache) after construction
-raises. (In-process introspection can still reach private state,
-as everywhere in this repo; a process/service split is the real
-boundary and is not claimed.)
+raises, and deleting an attribute raises too: __delattr__ is
+closed alongside __setattr__, because a deleted _min_families
+left the instance standing but broken (del succeeded pre-patch,
+verified repo-live). (In-process introspection can still reach
+private state -- object.__delattr__ included -- as everywhere in
+this repo; a process/service split is the real boundary and is
+not claimed.)
 
 Boundary, plainly: the searcher is injected; this module does not
 itself fetch the web, and a lying or captured searcher feeds it
@@ -71,9 +85,11 @@ discipline: no cache, no stored truth, fresh search or abstain.
 Withdrawal rule (pre-stated): withdraw this joint if any test shows
 a decide() answered without searching, a receipt answering alone,
 an abstain case deciding (veto, hedge, stale, duplicate-quote
-independence included), a forged/unkeyed receipt verifying, a
-threshold lowered after construction, or a decision above
-working-but-certified. Punctuation/Cf dedup is two-sided (Qwen
+independence included), a canonical-variant source id or family
+label minting a second witness, an empty family counting as a
+witness, a forged/unkeyed receipt verifying, a threshold lowered
+after construction, an attribute deleted off a constructed
+instance, or a decision above working-but-certified. Punctuation/Cf dedup is two-sided (Qwen
 Dec 19, 2026): withdraw it if any comma/semicolon/hyphen or Cf
 variant pair still decides as two witnesses, or if genuinely
 distinct labelled quote pairs collapse to one normalised key
@@ -127,6 +143,27 @@ def _key_bytes(key):
     if key is None:
         return None
     return key.encode() if isinstance(key, str) else bytes(key)
+
+
+_IDENTITY_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss",
+                  "đ": "d", "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+
+
+def _norm_identity(value):
+    """Canonical source/family identity, the house fold (the
+    Nursery's _label shape): NFKD, every Cf format and Mn
+    combining character removed, the ø/æ/œ/ß/đ/ł/þ/ð fold applied,
+    casefolded, whitespace collapsed. "a", "a " and "A" are one
+    source; "søren" and "soren" are one source. Non-strings and
+    labels that fold to nothing return "" -- an empty identity is
+    no identity, and an empty family is no witness."""
+    if not isinstance(value, str):
+        return ""
+    cleaned = "".join(
+        ch for ch in unicodedata.normalize("NFKD", value)
+        if unicodedata.category(ch) not in ("Cf", "Mn"))
+    return " ".join("".join(_IDENTITY_FOLD.get(ch, ch)
+                             for ch in cleaned.casefold()).split())
 
 
 def _norm_quote(quote):
@@ -219,6 +256,11 @@ class NoHardDrive:
             "NoHardDrive is frozen: thresholds are invariants, "
             "no cache attaches")
 
+    def __delattr__(self, name):
+        raise AttributeError(
+            "NoHardDrive is frozen: thresholds are invariants, "
+            "no attribute deletes")
+
     def __init__(self, searcher, min_families=DECIDE_MIN_FAMILIES,
                  min_support=DECIDE_MIN_SUPPORT, max_age_days=None,
                  hmac_key=None):
@@ -295,13 +337,22 @@ class NoHardDrive:
                 continue
             if kind in DECIDING_KINDS and support >= self._min_support:
                 # Independence counted: identical normalised quote,
-                # same source id, or case-variant family = one witness.
+                # same canonical source id, or case-variant family =
+                # one witness. An empty/whitespace family is no
+                # family: the source is recorded above but is never
+                # a supporting witness, and it does not consume the
+                # quote/id either -- a real family's later use of
+                # the same quote or id still counts on its own.
+                fam = _norm_identity(src.family)
+                if not fam:
+                    continue
                 qkey = _sha(_norm_quote(src.quote))
-                if qkey in seen_quotes or src.source_id in seen_ids:
+                idkey = _norm_identity(src.source_id)
+                if qkey in seen_quotes or idkey in seen_ids:
                     continue
                 seen_quotes.add(qkey)
-                seen_ids.add(src.source_id)
-                supporting.add(src.family.strip().casefold())
+                seen_ids.add(idkey)
+                supporting.add(fam)
         if vetoes:
             decision, drawer, reason = "abstain", "disputed", \
                 f"veto in fresh search ({', '.join(sorted(set(vetoes)))}); " \
