@@ -1459,7 +1459,16 @@ class Nursery:
             roots = set().union(*(set(obs[i]["roots"]) for i in ids))
             # Consumed roots may be carried across supersession from
             # ancestors, so the allowed set is own + ancestors' roots.
-            allowed, stack, seen_anc = set(roots), list(a["supersedes"]), set()
+            # Laundering bound (Invariant 3): the same recursion also
+            # fixes the REQUIRED set -- every root an ancestor spent
+            # must still be spent here. Live supersede() unions the
+            # old claim's consumed roots into its successor, so an
+            # honest head's consumed set contains the transitive
+            # union; a snapshot that shrinks it (or reorders the
+            # supersede events so replay unions less) is laundering
+            # spent roots back into spendable ones and is refused.
+            allowed, required, stack, seen_anc = set(roots), set(), \
+                list(a["supersedes"]), set()
             while stack:
                 anc = stack.pop()
                 if anc in seen_anc:
@@ -1471,12 +1480,18 @@ class Nursery:
                         for i in assocs[anc]["observation_ids"]
                         if i in obs)) if assocs[anc]["observation_ids"] \
                         else set()
+                    if isinstance(assocs[anc]["consumed_roots"], list):
+                        required |= set(assocs[anc]["consumed_roots"])
                     stack += assocs[anc]["supersedes"]
             consumed = a["consumed_roots"]
             if not isinstance(consumed, list) or \
                     consumed != sorted(set(consumed)) or \
                     not set(consumed) <= allowed:
                 bad("consumed_roots")
+            if not required <= set(consumed):
+                bad("consumed_roots shrink below the recursive "
+                    "supersession union: spent ancestor roots "
+                    "laundered back to spendable")
             if a["status"] == "working" and (
                     len(roots) < self.min_roots or a["promotions"] < 1
                     or len(consumed) < self.min_roots):

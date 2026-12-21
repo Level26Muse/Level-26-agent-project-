@@ -543,6 +543,46 @@ for oid, claim, root in [("c1", "c", "s1"), ("c2", "c", "s2")]:
 nchain.supersede("b", "c", source_id="keeper", reason="revised")
 check("chain cannot re-spend ancestor roots",
       not nchain.promote("c")["eligible"])
+# Invariant 3: rollback must refuse a consumed set shrunk below the
+# recursive supersession union, however the events are ordered.
+snap_chain = nchain.snapshot()
+def chain_mutated(fn):
+    st = copy.deepcopy(snap_chain["state"]); fn(st)
+    return {"sha256": _h2.sha256(_j2.dumps(
+        st, sort_keys=True, allow_nan=False).encode()).hexdigest(),
+        "state": st}
+check("chain snapshot rollbacks exact",
+      nchain.rollback(snap_chain) == snap_chain["sha256"])
+try:
+    nchain.rollback(chain_mutated(
+        lambda st: st["associations"]["c"].update(
+            consumed_roots=["s3", "s4"])))
+    check("rollback refuses consumed shrunk at head", False)
+except ValueError:
+    check("rollback refuses consumed shrunk at head", True)
+try:
+    nchain.rollback(chain_mutated(
+        lambda st: (st["associations"]["b"].update(
+            consumed_roots=["s3", "s4"]),
+            st["associations"]["c"].update(
+                consumed_roots=["s3", "s4"]))))
+    check("rollback refuses consumed shrunk mid-chain", False)
+except ValueError:
+    check("rollback refuses consumed shrunk mid-chain", True)
+def _reorder_supersede(st):
+    ev = st["events"]
+    idx = [i for i, e in enumerate(ev) if e[0] == "supersede"]
+    ev[idx[0]], ev[idx[1]] = ev[idx[1]], ev[idx[0]]
+    st["associations"]["c"].update(consumed_roots=["s1", "s2"])
+try:
+    nchain.rollback(chain_mutated(_reorder_supersede))
+    check("rollback refuses reordered supersede events", False)
+except ValueError:
+    check("rollback refuses reordered supersede events", True)
+nrestore = Nursery()
+check("rollback head still cannot re-spend after honest restore",
+      nrestore.rollback(snap_chain) == snap_chain["sha256"]
+      and not nrestore.promote("c")["eligible"])
 # Carried contradiction collision never overwrites successor's own.
 ncoll = Nursery()
 ncoll.observe("o1", "old", "x", "r1", parents=())
