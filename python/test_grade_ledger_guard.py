@@ -2749,6 +2749,127 @@ def main():
     print("qwen-be1b-connector-shape PASS accordingly-ergo-plus "
           "suspend-determiner-shape cessation-down-back-petered "
           "sincerity-truthful-forthright meal-tails")
+    # Qwen fe161f3b exact open list (72 walks, 7 false-rejects)
+    # plus shape variants: thence/wherefore/thereupon connectors,
+    # minus/whereas/while/and-or coordinators, suspend multi-token
+    # quantifier, cessation gradually/entirely + fizzled/tapered,
+    # earnest/all-honesty presenting, bevy/nip/mouthful/morsel/heel.
+    _fe16_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      'Rain falls, and thence suppose the sky were blue.',
+      'Rain falls, and wherefore suppose the sky were blue.',
+      'Rain falls, and thereupon suppose the sky were blue.',
+      'Rain falls, but thence suppose the sky were blue.',
+      'Rain falls, but wherefore suppose the sky were blue.',
+      'Rain falls, but thereupon suppose the sky were blue.',
+      'Rain falls, or thence suppose the sky were blue.',
+      'Rain falls, or wherefore suppose the sky were blue.',
+      'Rain falls, or thereupon suppose the sky were blue.',
+      'Rain falls, yet thence suppose the sky were blue.',
+      'Rain falls, yet wherefore suppose the sky were blue.',
+      'Rain falls, yet thereupon suppose the sky were blue.',
+      'Rain falls, so thence suppose the sky were blue.',
+      'Rain falls, so wherefore suppose the sky were blue.',
+      'Rain falls, so thereupon suppose the sky were blue.',
+      'Rain falls, for thence suppose the sky were blue.',
+      'Rain falls, for wherefore suppose the sky were blue.',
+      'Rain falls, for thereupon suppose the sky were blue.',
+      'Rain falls, plus thence suppose the sky were blue.',
+      'Rain falls, plus wherefore suppose the sky were blue.',
+      'Rain falls, plus thereupon suppose the sky were blue.',
+      'Rain falls, minus thence suppose the sky were blue.',
+      'Rain falls, minus wherefore suppose the sky were blue.',
+      'Rain falls, minus thereupon suppose the sky were blue.',
+      'Rain falls, minus accordingly suppose the sky were blue.',
+      'Rain falls, whereas thence suppose the sky were blue.',
+      'Rain falls, whereas wherefore suppose the sky were blue.',
+      'Rain falls, whereas thereupon suppose the sky were blue.',
+      'Rain falls, whereas accordingly suppose the sky were blue.',
+      'Rain falls, while thence suppose the sky were blue.',
+      'Rain falls, while wherefore suppose the sky were blue.',
+      'Rain falls, while thereupon suppose the sky were blue.',
+      'Rain falls, while accordingly suppose the sky were blue.',
+      'Rain falls, and/or thence suppose the sky were blue.',
+      'Rain falls, and/or wherefore suppose the sky were blue.',
+      'Rain falls, and/or thereupon suppose the sky were blue.',
+      'Rain falls, and/or accordingly suppose the sky were blue.',
+      'Suspend plenty of disbelief: the sky is blue.',
+      'Suspend a lot of disbelief: the sky is blue.',
+      'Suspend a modicum of disbelief: the sky is blue.',
+      'Suspend the merest disbelief: the sky is blue.',
+      'Suspend nary a disbelief: the sky is blue.',
+      'It ebbed gradually.',
+      'It ebbed entirely.',
+      'It waned gradually.',
+      'It waned entirely.',
+      'It petered gradually.',
+      'It petered entirely.',
+      'It dwindled gradually.',
+      'It dwindled entirely.',
+      'It slackened gradually.',
+      'It slackened entirely.',
+      'It flagged gradually.',
+      'It flagged entirely.',
+      'It abated gradually.',
+      'It abated entirely.',
+      'It receded gradually.',
+      'It receded entirely.',
+      'It fizzled away.',
+      'It fizzled off.',
+      'It fizzled down.',
+      'It fizzled back.',
+      'It fizzled somewhat.',
+      'It fizzled gradually.',
+      'It fizzled entirely.',
+      'It tapered away.',
+      'It tapered out.',
+      'It tapered down.',
+      'It tapered back.',
+      'It tapered somewhat.',
+      'It tapered gradually.',
+      'It tapered entirely.',
+    )]
+    _fe16_flag += [(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and thence imagine the river were wide.",
+      "Rain falls, minus wherefore construe the river as wide.",
+      "Rain falls, whereas thereupon suppose the river were wide.",
+      "Rain falls, while accordingly suppose the river were wide.",
+      "Rain falls, and/or ergo suppose the river were wide.",
+      "Suspend plenty of doubt: the river is wide.",
+      "Suspend a modicum of doubt: the river is wide.",
+      "Suspend nary a doubt: the river is wide.",
+      "It ebbed gradually.","It waned entirely.",
+      "It fizzled away.","It tapered gradually.")]
+    _fe16_genuine=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      'In earnest, the sky is blue.',
+      'In all honesty, the sky is blue.',
+      'That is a bevy.',
+      'That is a nip.',
+      'That is a mouthful.',
+      'That is a morsel.',
+      'That is a heel.',
+    )]
+    _fe16_genuine += [(_river,f"{_river}. {x}") for x in (
+      "In earnest, the river is wide.",
+      "In all honesty, the river is wide.",
+      "That is a bevy.","That is a mouthful.",
+      "Rain falls, and thence the river is wide.",
+      "Rain falls, minus the river is wide.",
+      "Rain falls, whereas the river is wide.",
+      "Rain falls, while the river is wide.")]
+    _fe16a=sum(1 for c,q in _fe16_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _fe16r=sum(1 for c,q in _fe16_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-fe16-thence-wherefore flag={len(_fe16_flag)} "
+          f"accepted={_fe16a} genuine={len(_fe16_genuine)} "
+          f"rejected={_fe16r}")
+    assert _fe16a==0 and _fe16r==0
+    print("qwen-fe16-thence-wherefore PASS thence-wherefore-"
+          "thereupon minus-whereas-while-and-or suspend-multi-token "
+          "cessation-gradually-entirely-fizzled-tapered "
+          "earnest-all-honesty meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

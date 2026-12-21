@@ -1570,3 +1570,22 @@ asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
 verb/frame/meal lists; support/ranking refused as truth;
 sealed canary withheld; CI unconfirmed through this lane;
 pushed at Patrick's free-push word.
+
+Dec 20, 2026 Qwen fe161f3b thence-wherefore joint (exact Qwen
+open list on disk, 72 walks + 7 false-rejects): thence/
+wherefore/thereupon join the connector class and minus/
+whereas/while/and-or join the coordinator class bounding
+suppose/let/construe clauses; suspend takes a multi-token
+quantifier slot (plenty of/a lot of/a modicum of/the merest/
+nary a) before disbelief/doubt; cessation verbs take
+gradually/entirely and fizzled/tapered join cessation verbs;
+punctuated In earnest,/In all honesty, present and assert;
+bevy/nip/mouthful/morsel/heel join meal other-topic tails.
+Guard stratum qwen-fe16-thence-wherefore flag84 accepted 0
+genuine15 rejected 0 (exact 72+7 plus shape variants); prior
+strata held incl. qwen-be1b-connector-shape flag62/0
+genuine17/0; exact Qwen list house score 72/72 capped, 7/7
+asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
+verb/frame/meal lists; support/ranking refused as truth;
+sealed canary withheld; CI unconfirmed through this lane;
+pushed at Patrick's free-push word.
