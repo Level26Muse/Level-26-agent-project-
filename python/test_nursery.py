@@ -1268,4 +1268,133 @@ _gforge["state"]["edges"][0][2] = -0.1
 check("snapshot negative edge refused even rehashed",
       _refused(_rehashed(_gforge)))
 
+# Gemini Invariant 7e joint (Dec 21 2026): rollback refuses a
+# working claim whose promotions are not exactly an int >= 1, or
+# whose Hopfield margin is below the snapshot's threshold. The
+# literal Gemini constructions (promotions=0, margin=0.0) were
+# already refused at this head by the split checks (generic field
+# check, working provenance terms, final margin check); the joint
+# states the gate in one place at the working status and pins the
+# whole class. Close-rival caveat, tested on the honest arm: live
+# code never leaves a claim working inside a rival's margin -- a
+# close rival demotes it to quarantine/margin_demoted, whose
+# snapshot is honest at the same low margin; margin is measured
+# against active rivals only, at the snapshot's own threshold, so
+# threshold-0 and exactly-at-threshold promotions and a working
+# claim close only to a tombstone all roll back exact.
+def _i7e_base():
+    n = Nursery()
+    n.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+              parents=())
+    n.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+              parents=())
+    n.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
+              parents=())
+    n.promote("alpha")
+    return n
+
+
+_i7e = _i7e_base()
+_snap7e = _i7e.snapshot()
+check("i7e honest promoted far rival rollback exact",
+      Nursery().rollback(_copy.deepcopy(_snap7e)) == _snap7e["sha256"])
+for _val, _nm in ((0, "zero"), (1.0, "float"), (True, "bool"),
+                  ("1", "str")):
+    _forge = _copy.deepcopy(_snap7e)
+    _forge["state"]["associations"]["alpha"]["promotions"] = _val
+    if _val == 0:
+        _forge["state"]["events"] = [
+            e for e in _forge["state"]["events"] if e[0] != "promote"]
+    check(f"i7e working promotions {_nm} refused",
+          _refused(_rehashed(_forge)))
+_forge = _copy.deepcopy(_snap7e)
+_forge["state"]["observations"]["b1"]["vector"] = [1.0, 0.0]
+check("i7e working margin zero refused",
+      _refused(_rehashed(_forge)))
+_forge = _copy.deepcopy(_snap7e)
+_forge["state"]["observations"]["b1"]["vector"] = [0.96, 0.28]
+check("i7e working margin 0.04 below threshold refused",
+      _refused(_rehashed(_forge)))
+_i7e_nr = Nursery()
+_i7e_nr.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+                parents=())
+_i7e_nr.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+                parents=())
+_i7e_nr.promote("alpha")
+_snap_nr = _i7e_nr.snapshot()
+check("i7e honest promoted no rival rollback exact",
+      Nursery().rollback(_copy.deepcopy(_snap_nr))
+      == _snap_nr["sha256"])
+_i7e_t0 = Nursery(margin_threshold=0.0)
+_i7e_t0.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+                parents=())
+_i7e_t0.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+                parents=())
+_i7e_t0.observe("b1", "beta", "x", "root-b", vector=(1.0, 0.0),
+                parents=())
+check("i7e threshold zero identical rival promotes",
+      _i7e_t0.promote("alpha")["eligible"]
+      and _i7e_t0.status("alpha") == "working")
+_snap_t0 = _i7e_t0.snapshot()
+check("i7e threshold zero margin zero rollback exact",
+      Nursery(margin_threshold=0.0).rollback(
+          _copy.deepcopy(_snap_t0)) == _snap_t0["sha256"])
+_i7e_at = Nursery(margin_threshold=1.0)
+_i7e_at.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+                parents=())
+_i7e_at.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+                parents=())
+_i7e_at.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
+                parents=())
+check("i7e margin exactly at threshold promotes",
+      _i7e_at.promote("alpha")["eligible"]
+      and _i7e_at.status("alpha") == "working")
+_snap_at = _i7e_at.snapshot()
+check("i7e margin exactly at threshold rollback exact",
+      Nursery(margin_threshold=1.0).rollback(
+          _copy.deepcopy(_snap_at)) == _snap_at["sha256"])
+_i7e_cr = Nursery()
+_i7e_cr.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+                parents=())
+_i7e_cr.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+                parents=())
+_i7e_cr.promote("alpha")
+_i7e_cr.observe("b1", "beta", "x", "root-b", vector=(1.0, 0.0),
+                parents=())
+check("i7e close rival demotes working to quarantine",
+      _i7e_cr.status("alpha") == "quarantine"
+      and _i7e_cr.associations["alpha"].margin_demoted)
+_snap_cr = _i7e_cr.snapshot()
+check("i7e margin-demoted snapshot rollback exact",
+      Nursery().rollback(_copy.deepcopy(_snap_cr))
+      == _snap_cr["sha256"])
+_i7e_cr.observe("g1", "gamma", "x", "root-g", vector=(0.0, 1.0),
+                parents=())
+_i7e_cr.supersede("beta", "gamma", source_id="keeper",
+                  reason="rival withdrawn")
+check("i7e rival superseded away restores working",
+      _i7e_cr.status("alpha") == "working")
+_snap_rs = _i7e_cr.snapshot()
+check("i7e restored working snapshot rollback exact",
+      Nursery().rollback(_copy.deepcopy(_snap_rs))
+      == _snap_rs["sha256"])
+_i7e_tb = Nursery()
+_i7e_tb.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+                parents=())
+_i7e_tb.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+                parents=())
+_i7e_tb.observe("g1", "gamma", "x", "root-g", vector=(1.0, 0.0),
+                parents=())
+_i7e_tb.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
+                parents=())
+_i7e_tb.supersede("gamma", "beta", source_id="keeper",
+                  reason="gamma folded into beta")
+check("i7e close tombstone does not block promotion",
+      _i7e_tb.promote("alpha")["eligible"]
+      and _i7e_tb.status("alpha") == "working")
+_snap_tb = _i7e_tb.snapshot()
+check("i7e working close only to tombstone rollback exact",
+      Nursery().rollback(_copy.deepcopy(_snap_tb))
+      == _snap_tb["sha256"])
+
 print(f"nursery suite ALL PASS ({PASS} checks)")
