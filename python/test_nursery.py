@@ -1397,4 +1397,122 @@ check("i7e working close only to tombstone rollback exact",
       Nursery().rollback(_copy.deepcopy(_snap_tb))
       == _snap_tb["sha256"])
 
+# Fanfix joint (Dec 21 2026): three arms.
+# (1) Invariant 2b -- the ACT-R fan counts active claims only,
+# through _active(), the one list every ranking path shares.
+# Gemini's measurement (tombstone fan=2, association 1.3068...,
+# delta exactly -ln(2) against a clean fan=1) is pinned both
+# ways: a tombstone contributes nothing, and a successor counts
+# once for cues its own observations carry -- the -ln(2) delta
+# against the lone-claim nursery is the live successor's, never
+# the tombstone's.
+_ff_clean = Nursery()
+_ff_clean.observe("l1", "live", "x", "r1", cues=("shared",),
+                  parents=())
+_ff_fan1 = _ff_clean.actr_activation("live", ["shared"],
+                                     now=10.0)["association"]
+_ff_direct = Nursery()
+_ff_direct.observe("l1", "live", "x", "r1", cues=("shared",),
+                   parents=())
+_ff_direct.observe("h1", "head", "x", "r3", cues=("shared",),
+                   parents=())
+_ff_fan_direct = _ff_direct.actr_activation(
+    "live", ["shared"], now=10.0)["association"]
+_ff_tomb = Nursery()
+_ff_tomb.observe("l1", "live", "x", "r1", cues=("shared",),
+                 parents=())
+_ff_tomb.observe("d1", "dead", "x", "r2", cues=("shared",),
+                 parents=())
+_ff_tomb.observe("h1", "head", "x", "r3", cues=("shared",),
+                 parents=())
+_ff_tomb.supersede("dead", "head", source_id="keeper",
+                   reason="revised")
+check("fanfix tombstone adds nothing, successor counts once",
+      _ff_tomb.actr_activation("live", ["shared"], now=10.0)
+      ["association"] == _ff_fan_direct
+      and abs(_ff_fan_direct - (_ff_fan1 - math.log(2))) < 1e-12)
+_ff_tomb2 = Nursery()
+_ff_tomb2.observe("l1", "live", "x", "r1", cues=("shared",),
+                  parents=())
+_ff_tomb2.observe("d1", "dead", "x", "r2", cues=("shared",),
+                  parents=())
+_ff_tomb2.observe("h1", "head", "x", "r3", parents=())
+_ff_tomb2.supersede("dead", "head", source_id="keeper",
+                    reason="revised")
+check("fanfix cue-less successor leaves fan at one",
+      _ff_tomb2.actr_activation("live", ["shared"], now=10.0)
+      ["association"] == _ff_fan1)
+_ff_chain = Nursery()
+_ff_chain.observe("l1", "live", "x", "r1", cues=("shared",),
+                  parents=())
+_ff_chain.observe("a1", "aa", "x", "r2", cues=("shared",),
+                  parents=())
+_ff_chain.observe("b1", "bb", "x", "r3", cues=("shared",),
+                  parents=())
+_ff_chain.observe("c1", "cc", "x", "r4", cues=("shared",),
+                  parents=())
+_ff_chain.supersede("aa", "bb", source_id="keeper",
+                    reason="revised")
+_ff_chain.supersede("bb", "cc", source_id="keeper",
+                    reason="revised again")
+check("fanfix chain of tombstones counts only the head",
+      _ff_chain.actr_activation("live", ["shared"], now=10.0)
+      ["association"] == _ff_fan_direct)
+check("fanfix rank actr matches direct construction",
+      {r["claim_key"]: r["actr"]
+       for r in _ff_tomb.rank(["shared"], now=10.0)}["live"]
+      == {r["claim_key"]: r["actr"]
+          for r in _ff_direct.rank(["shared"], now=10.0)}["live"])
+# (2) Rollback roots shape matches live lineage semantics: a
+# child of rootless (undeclared-lineage) ancestors honestly
+# inherits an empty root set; the lineage recompute pins the
+# exact roots, so the snapshot round-trips -- while an
+# undeclared-lineage observation carrying roots stays refused.
+_ff_roots = Nursery()
+_ff_roots.observe("p1", "alpha", "x", "root-a")
+_ff_roots.observe("p2", "alpha", "x", "root-b", parents=("p1",))
+_ff_roots.observe("p3", "alpha", "x", "root-c", parents=("p2",))
+_snap_roots = _ff_roots.snapshot()
+check("fanfix child of rootless ancestors rollback exact",
+      Nursery().rollback(_copy.deepcopy(_snap_roots))
+      == _snap_roots["sha256"])
+_forge = _copy.deepcopy(_snap_roots)
+_forge["state"]["observations"]["p1"]["roots"] = ["root-a"]
+check("fanfix undeclared lineage carrying roots refused",
+      _refused(_rehashed(_forge)))
+# (3) The 7e margin arm now runs through the live _margin_veto
+# on the loaded state: the honest post-promotion close-rival
+# snapshot (live code demoted the claim; the snapshot is
+# quarantine at a low margin) round-trips exact, the restored
+# working snapshot round-trips exact, and a rehashed snapshot
+# that keeps a claim working inside a rival's margin is still
+# refused -- by the same function that demotes live.
+_ff_7e = Nursery()
+_ff_7e.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
+               parents=())
+_ff_7e.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
+               parents=())
+_ff_7e.promote("alpha")
+_ff_7e.observe("b1", "beta", "x", "root-b", vector=(1.0, 0.0),
+               parents=())
+check("fanfix close rival demoted the working claim live",
+      _ff_7e.status("alpha") == "quarantine"
+      and _ff_7e.associations["alpha"].margin_demoted)
+_snap_7e_demoted = _ff_7e.snapshot()
+check("fanfix post-promotion close-rival snapshot exact",
+      Nursery().rollback(_copy.deepcopy(_snap_7e_demoted))
+      == _snap_7e_demoted["sha256"])
+_ff_7e.supersede("beta", "alpha", source_id="keeper",
+                 reason="rival folded into alpha")
+check("fanfix rival superseded away restores working",
+      _ff_7e.status("alpha") == "working")
+_snap_7e_restored = _ff_7e.snapshot()
+check("fanfix restored working snapshot exact",
+      Nursery().rollback(_copy.deepcopy(_snap_7e_restored))
+      == _snap_7e_restored["sha256"])
+_forge = _copy.deepcopy(_snap7e)
+_forge["state"]["observations"]["b1"]["vector"] = [1.0, 0.0]
+check("fanfix working inside margin refused by live veto",
+      _refused(_rehashed(_forge)))
+
 print(f"nursery suite ALL PASS ({PASS} checks)")

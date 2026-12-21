@@ -321,6 +321,24 @@ for kw in ({"min_families": 1}, {"min_support": 0.5},
         check(f"threshold refused {kw}", False)
     except ValueError:
         check(f"threshold refused {kw}", True)
+
+# max_age_days must be a finite number: NaN would make every
+# staleness comparison False and silently disable the gate, inf
+# would never trip it, -inf/negatives invert it, and a bool or a
+# string is not a day count. Zero and fractional days stay legal.
+for bad_age in (float("nan"), float("inf"), float("-inf"), -0.5,
+                True, False, "30"):
+    try:
+        mind(GOOD, max_age_days=bad_age)
+        check(f"max_age_days refused {bad_age!r}", False)
+    except (ValueError, TypeError):
+        check(f"max_age_days refused {bad_age!r}", True)
+for good_age in (0, 0.5, 30):
+    try:
+        mind(GOOD, max_age_days=good_age)
+        check(f"max_age_days accepted {good_age!r}", True)
+    except (ValueError, TypeError):
+        check(f"max_age_days accepted {good_age!r}", False)
 m, _ = mind(GOOD)
 for attr, val in (("_min_families", 1), ("_min_support", 0.0),
                   ("_max_age_days", None), ("cache", {})):
