@@ -34,7 +34,8 @@ lexical English and does not cover it."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from no_hard_drive import NoHardDrive, Receipt, Source, _norm_quote
+from no_hard_drive import (NoHardDrive, Receipt, Source, _norm_identity,
+                           _norm_quote)
 
 CLAIM = "The sky is blue"
 GOOD = [Source("a", "weather", "The sky is blue today"),
@@ -129,6 +130,26 @@ cases = [
     ("same source id, two families",
      [Source("a", "weather", "The sky is blue today"),
       Source("a", "optics", "The sky is blue on clear days")]),
+    # Gemini Dec 21, 2026 secondary breaks, verified repo-live at
+    # the parent head: every shape below DECIDED pre-patch.
+    ("source id trailing-space variant, two families",
+     [Source("a", "weather", "The sky is blue today"),
+      Source("a ", "optics", "The sky is blue on clear days")]),
+    ("source id case variant, two families",
+     [Source("a", "weather", "The sky is blue today"),
+      Source("A", "optics", "The sky is blue on clear days")]),
+    ("source id fold variant (søren/soren), two families",
+     [Source("søren", "weather", "The sky is blue today"),
+      Source("soren", "optics", "The sky is blue on clear days")]),
+    ("source id ZWSP variant, two families",
+     [Source("a", "weather", "The sky is blue today"),
+      Source("a\u200b", "optics", "The sky is blue on clear days")]),
+    ("empty family is no witness",
+     [Source("a", "", "The sky is blue today"), GOOD[1]]),
+    ("whitespace-only family is no witness",
+     [Source("a", "   ", "The sky is blue today"), GOOD[1]]),
+    ("family accent-fold variant is echo",
+     [GOOD[0], Source("c", "Wéather", "The sky is blue again today")]),
     ("attribution only", [Source("a", "weather", "He claims the sky is blue"),
                           Source("b", "optics", "The sky is blue, according to John")]),
     ("question only", [Source("a", "weather", "Is the sky blue?"),
@@ -238,6 +259,26 @@ check("Cf delete-not-space: blue<ZWSP>today != blue today",
 check("Cf delete-not-space: blue<ZWJ>today == bluetoday",
       _norm_quote("The sky is blue\u200dtoday")
       == _norm_quote("The sky is bluetoday"))
+
+# canonical identity, unit level: variants are one, empty is none
+for variant in ("a", "a ", " A", "A", "a\u200b"):
+    check(f"identity one key: {variant!r}",
+          _norm_identity(variant) == _norm_identity("a"))
+check("identity fold: søren == soren",
+      _norm_identity("søren") == _norm_identity("soren"))
+check("identity fold: Wéather == weather",
+      _norm_identity("Wéather") == _norm_identity("weather"))
+check("identity empty is none",
+      _norm_identity("") == "" and _norm_identity("   ") == ""
+      and _norm_identity(None) == "" and _norm_identity(7) == "")
+# an empty-family source does not consume its quote or id: a real
+# family's later use of the same quote still counts on its own
+m, _ = mind([Source("a", "", "The sky is blue today"),
+             Source("b", "weather", "The sky is blue today"),
+             Source("c", "optics", "The sky is blue on clear days")])
+r = m.decide(CLAIM)
+check("empty family consumes nothing; real families decide",
+      r.decision == "decide" and r.families == ("optics", "weather"))
 
 # role-reversal: flag alone abstains, and VETOES beside asserting families
 m, _ = mind([Source("a", "news", "The man bit the dog by accident"),
@@ -349,5 +390,18 @@ for attr, val in (("_min_families", 1), ("_min_support", 0.0),
         check(f"frozen: {attr} assignment refused", True)
 check("no cache attribute", not hasattr(m, "cache")
       and not hasattr(m, "__dict__"))
+# frozen against deletion too: del _min_families SUCCEEDED pre-patch
+# (Gemini Dec 21, 2026, verified repo-live) and left the instance
+# standing but broken -- every later decide() raised AttributeError.
+for attr in ("_min_families", "_min_support", "_max_age_days",
+             "_searcher", "_hmac_key", "cache"):
+    try:
+        delattr(m, attr)
+        check(f"frozen: {attr} deletion refused", False)
+    except AttributeError:
+        check(f"frozen: {attr} deletion refused", True)
+r = m.decide(CLAIM)
+check("instance intact after deletion attempts",
+      r.decision == "decide" and r.families == ("optics", "weather"))
 
 print("no-hard-drive tests ALL PASS")

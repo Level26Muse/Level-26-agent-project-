@@ -41,7 +41,8 @@ ENTRIES = [
     ("no_hard_drive.py", ["no_hard_drive.py"], 0,
      "search/decide/abstain, receipts only, no stored truth", {}),
     ("test_no_hard_drive.py", ["test_no_hard_drive.py"], 0,
-     "no cache, receipt never answers, abstain cases", {}),
+     "no cache, receipt never answers, abstain cases, canonical "
+     "source/family identity, frozen against deletion", {}),
     ("nursery.py", ["nursery.py"], 0,
      "memory quarantine self-test; lineage gates promotion", {}),
     ("test_nursery.py", ["test_nursery.py"], 0,
