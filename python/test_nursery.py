@@ -480,6 +480,83 @@ for name, fn in [
     except ValueError:
         check(name, True)
 
+# Invariant 2a (Gemini): resolve never acts on a tombstone, live or
+# in rollback replay. Live resolve already refused; the replay branch
+# of _replay_events did not -- a rehashed snapshot whose event log
+# resolved a contradiction on the superseded claim was accepted,
+# quietly clearing the tombstone's retained dispute record while the
+# head still carried it. Pin the whole class.
+import hashlib as _h2a, json as _j2a
+
+
+def _rehashed(snap):
+    blob = _j2a.dumps(snap["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    snap["sha256"] = _h2a.sha256(blob).hexdigest()
+    return snap
+
+
+n2a = seeded()
+n2a.contradict("alpha", "c1", "doubt", source_id="keeper")
+n2a.supersede("alpha", "beta", source_id="keeper", reason="revised")
+_ev_before = list(n2a.events)
+try:
+    n2a.resolve("alpha", "c1", source_id="keeper")
+    check("2a resolve tombstone raises", False)
+except ValueError as _e2a:
+    check("2a resolve tombstone raises", True)
+    check("2a error names canonical head", "'beta'" in str(_e2a))
+check("2a refused resolve appends no event", n2a.events == _ev_before)
+check("2a refused resolve mutates nothing",
+      "c1" in n2a.associations["alpha"].contradictions
+      and "c1" in n2a.associations["beta"].contradictions
+      and n2a.associations["alpha"].status == "superseded"
+      and n2a.associations["beta"].status == "disputed")
+try:
+    n2a.resolve("alpha", "c1", source_id="keeper",
+                disposition="sustained")
+    check("2a sustained resolve tombstone refused", False)
+except ValueError:
+    check("2a sustained resolve tombstone refused", True)
+n2a.resolve("beta", "c1", source_id="keeper")
+check("2a resolve on head still works",
+      "c1" not in n2a.associations["beta"].contradictions)
+check("2a honest snapshot rollback exact",
+      n2a.rollback(n2a.snapshot()) == n2a.snapshot()["sha256"])
+# Two-level chain: the error names the canonical head, not the
+# direct successor.
+n2b = Nursery()
+n2b.observe("u1", "one", "x", "src-a", vector=(1.0, 0.0), parents=())
+n2b.observe("u2", "one", "x", "src-b", vector=(1.0, 0.0), parents=())
+n2b.contradict("one", "c1", "doubt", source_id="keeper")
+n2b.observe("v1", "two", "x", "src-a", vector=(0.0, 1.0), parents=())
+n2b.supersede("one", "two", source_id="keeper", reason="r1")
+n2b.observe("w1", "three", "x", "src-a", vector=(1.0, 1.0), parents=())
+n2b.supersede("two", "three", source_id="keeper", reason="r2")
+try:
+    n2b.resolve("one", "c1", source_id="keeper")
+    check("2a chain resolve raises", False)
+except ValueError as _e2b:
+    check("2a chain resolve raises", True)
+    check("2a chain error names canonical head",
+          "'three'" in str(_e2b))
+# Replay: a rehashed snapshot resolving on the tombstone is refused,
+# even with the claimed state adjusted to replay's own arithmetic.
+n2c = seeded()
+n2c.contradict("alpha", "c1", "doubt", source_id="keeper")
+n2c.supersede("alpha", "beta", source_id="keeper", reason="revised")
+_forged2a = copy.deepcopy(n2c.snapshot())
+_forged2a["state"]["events"].append(
+    ["resolve", "alpha", "c1", "keeper", "false_alarm"])
+_forged2a["state"]["associations"]["alpha"]["contradictions"] = {}
+try:
+    Nursery().rollback(_rehashed(_forged2a))
+    check("2a rehashed resolve-on-tombstone rollback refused", False)
+except ValueError:
+    check("2a rehashed resolve-on-tombstone rollback refused", True)
+check("2a honest tombstone snapshot rollback exact",
+      Nursery().rollback(n2c.snapshot()) == n2c.snapshot()["sha256"])
+
 # Supersession laundering: spent roots + contradictions travel.
 nsup = Nursery()
 nsup.observe("s1", "old", "x", "src-a", vector=(1.0, 0.0), parents=())
