@@ -1695,3 +1695,18 @@ genuine13/0. Nursery 192, Dot 48 unchanged. Boundaries:
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; pushed at Patrick's free-push
 word.
+
+Dec 21, 2026 records joint (Qwen a0f124a1 grade, exact111
+closed): item97 captured string is "Suspend merest hint of
+disbelief: the sky is blue." (with "of"); filed variant
+"Suspend merest hint disbelief: the sky is blue." (no "of")
+now caps by the same merest-<noun>[-of] shape, so index111
+and filed111 both close house-side. Verdict ladder decided:
+ONE ladder everywhere -- "proven" is not caller-mintable in
+grade_ledger, Dot, or no_hard_drive; caller-requested proven
+stores working-but-certified only on a corroborating guard
+kind with support>0, otherwise disputed. Guard exact111
+held (qwen-6b6c-thereinafter flag121/0 genuine4/0), records
+test PASS, Nursery 192, Dot 48 unchanged. Boundaries:
+support/ranking/search refused as truth; sealed canary
+withheld; pushed at Patrick's free-push word.

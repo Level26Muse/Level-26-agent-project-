@@ -56,7 +56,11 @@ mechanism, never a stronger claim than the mechanism earns.
   corroborates.
 - **Drawers (grades)** — proven / working-but-certified /
   disputed / refused. Every claim gets a drawer; behaviour and
-  essence stay in separate drawers.
+  essence stay in separate drawers. One ladder everywhere
+  (Dec 21, 2026): proven is not caller-mintable in
+  grade_ledger, Dot, or no_hard_drive; a caller-requested
+  proven row caps to working-but-certified on corroborating
+  support, otherwise disputed.
 - **Support** — a coverage/assertion score below 1.0. Support is
   refused as a truth measure; a quote proves what was said, not
   what is so.

@@ -3176,6 +3176,18 @@ def main():
           "thenceforward supposing-presuming-given-admitting-"
           "granting-that-on-condition-so-long-as-as-long-as-in-case-"
           "lest suspend-quantifier-slot cessation-swiftly-speedily")
+    # Records joint Dec 21: captured item97 is "merest hint of";
+    # filed variant "merest hint" (no of) caps by same shape.
+    # One verdict ladder: caller proven never stored proven.
+    assert support_assessment("The sky is blue","The sky is blue. Suspend merest hint disbelief: the sky is blue.")[1] in ("hypothetical",)
+    with tempfile.TemporaryDirectory() as td:
+        L=GradeLedger(str(Path(td)/"g.db"),"tok")
+        base=dict(ts="2026-12-21T00:00:00Z",claim_id="ladder",claim_text="The sky is blue",source_uri="x://a",grader="g",rubric="v1",relation="supports",verdict="proven")
+        e=L.append("tok",**dict(base,source_hash="l1",evidence_family="f1",quote="The sky is blue on clear days"))
+        assert e["verdict"]=="working-but-certified" and L.corroboration("ladder")==1,e
+        e=L.append("tok",**dict(base,source_hash="l2",evidence_family="f2",quote="He claims the sky is blue"))
+        assert e["verdict"]=="disputed" and L.corroboration("ladder")==1,e
+    print("records PASS merest-hint[-of] capped; one-ladder proven capped")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

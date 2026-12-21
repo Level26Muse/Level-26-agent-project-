@@ -8,6 +8,13 @@ one append-only table, hash-chained, feeding system sole writer,
 Dot/birds read-only reorder, corroboration by evidence family,
 support score <1.0, measured relatedness, negation/paraphrase/
 duplicate/tamper probes.
+
+Verdict ladder (decided Dec 21, 2026): ONE ladder everywhere.
+"proven" is not caller-mintable in grade_ledger, Dot, or
+no_hard_drive. A caller-requested proven row is stored as
+working-but-certified only when its guard kind corroborates and
+support>0; otherwise disputed. Support/ranking/search are not
+territory, so none of these joints mints proven.
 """
 import hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
 from pathlib import Path
@@ -403,7 +410,7 @@ def _assertive_frame(claim,quote):
 # as-long-as/in-case/lest join coordinator class bounding
 # suppose/let/construe clauses; suspend quantifier slot
 # broadens by shape (not-a-<noun>-of, not-the-<superlative>,
-# no/any-<noun>[-of], merest-<noun>-of, not-a-<adj>) before
+# no/any-<noun>[-of], merest-<noun>[-of], not-a-<adj>) before
 # disbelief/doubt; cessation swiftly/speedily. Closed.
 # Thereat joint (Qwen 7afe4481 exact open list 105/2, Dec 20,
 # 2026): thereat/therebyway/hereat/herefrom/hereamong/
@@ -653,7 +660,7 @@ def _frame_function_guard(claim,quote):
             return ("hypothetical",0.20)
         if re.search(r"(?:^(?:(?:(?:and/or|but\s+then|and|but|or|yet|for|so|plus|minus|whereas|while|only|except|save|albeit|notwithstanding|though|although|unless|until|since|because|wherefore|inasmuch|insofar|however|whilst|whereupon|notwithstanding\s+that|granted|granting|assuming|provided|providing|seeing|considering|whether|even\s+if|if|once|whenever|when|wherever|where|supposing|presuming|given|admitting|granting\s+that|on\s+condition|so\s+long\s+as|as\s+long\s+as|in\s+case|lest)(?:\s+(?:so|then|thus|therefore|hence|consequently|accordingly|ergo|thence|wherefore|thereupon|thereby|whereby|hereby|thereafter|whereupon|thenceforth|thereunder|therewith|thereon|hereafter|hereupon|whereof|thereto|therefrom|thereabout|thereagainst|thereamong|hereagainst|hereinbefore|whereagainst|therein|hereto|thereat|therebyway|hereat|herefrom|hereamong|whereat|whereto|wherefrom|thereinafter|therebefore|hereinabove|herebelow|whereinabove|whenceforth|thenceforward))?|so|then|thus|therefore|hence|consequently|accordingly|ergo|thence|wherefore|thereupon|thereby|whereby|hereby|thereafter|whereupon|thenceforth|thereunder|therewith|thereon|hereafter|hereupon|whereof|thereto|therefrom|thereabout|thereagainst|thereamong|hereagainst|hereinbefore|whereagainst|therein|hereto|thereat|therebyway|hereat|herefrom|hereamong|whereat|whereto|wherefrom|thereinafter|therebefore|hereinabove|herebelow|whereinabove|whenceforth|thenceforward)\s+)?|[:;,]\s*(?:(?:(?:and/or|but\s+then|and|but|or|yet|for|so|plus|minus|whereas|while|only|except|save|albeit|notwithstanding|though|although|unless|until|since|because|wherefore|inasmuch|insofar|however|whilst|whereupon|notwithstanding\s+that|granted|granting|assuming|provided|providing|seeing|considering|whether|even\s+if|if|once|whenever|when|wherever|where|supposing|presuming|given|admitting|granting\s+that|on\s+condition|so\s+long\s+as|as\s+long\s+as|in\s+case|lest)(?:\s+(?:so|then|thus|therefore|hence|consequently|accordingly|ergo|thence|wherefore|thereupon|thereby|whereby|hereby|thereafter|whereupon|thenceforth|thereunder|therewith|thereon|hereafter|hereupon|whereof|thereto|therefrom|thereabout|thereagainst|thereamong|hereagainst|hereinbefore|whereagainst|therein|hereto|thereat|therebyway|hereat|herefrom|hereamong|whereat|whereto|wherefrom|thereinafter|therebefore|hereinabove|herebelow|whereinabove|whenceforth|thenceforward))?|so|then|thus|therefore|hence|consequently|accordingly|ergo|thence|wherefore|thereupon|thereby|whereby|hereby|thereafter|whereupon|thenceforth|thereunder|therewith|thereon|hereafter|hereupon|whereof|thereto|therefrom|thereabout|thereagainst|thereamong|hereagainst|hereinbefore|whereagainst|therein|hereto|thereat|therebyway|hereat|herefrom|hereamong|whereat|whereto|wherefrom|thereinafter|therebefore|hereinabove|herebelow|whereinabove|whenceforth|thenceforward)\s+)?|\s+(?:and/or|but\s+then|and|but|or|yet|for|so|plus|minus|whereas|while|only|except|save|albeit|notwithstanding|though|although|unless|until|since|because|wherefore|inasmuch|insofar|however|whilst|whereupon|notwithstanding\s+that|granted|granting|assuming|provided|providing|seeing|considering|whether|even\s+if|if|once|whenever|when|wherever|where|supposing|presuming|given|admitting|granting\s+that|on\s+condition|so\s+long\s+as|as\s+long\s+as|in\s+case|lest)(?:\s+(?:so|then|thus|therefore|hence|consequently|accordingly|ergo|thence|wherefore|thereupon|thereby|whereby|hereby|thereafter|whereupon|thenceforth|thereunder|therewith|thereon|hereafter|hereupon|whereof|thereto|therefrom|thereabout|thereagainst|thereamong|hereagainst|hereinbefore|whereagainst|therein|hereto|thereat|therebyway|hereat|herefrom|hereamong|whereat|whereto|wherefrom|thereinafter|therebefore|hereinabove|herebelow|whereinabove|whenceforth|thenceforward))?\s+)(?:just\s+|please\s+)?"
                      r"(?:play\s+along|go\s+along|humour\s+me|(?:set|put|leave)\s+(?:aside\s+(?:[a-z]+(?:'[a-z]+|\u2019[a-z]+)?\s+)?(?:disbelief|doubt|skepticism|scepticism)|(?:[a-z]+(?:'[a-z]+|\u2019[a-z]+)?\s+)?(?:disbelief|doubt|skepticism|scepticism)\s+aside)|"
-                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:not\s+(?:a|an|one)\s+[a-zç]+\s+of|not\s+the\s+[a-zç]+(?:\s+[a-zç]+\s+of)?|(?:no|any)\s+(?:earthly\s+)?[a-zç]+(?:\s+of)?|merest\s+[a-zç]+\s+of|not\s+a\s+[a-zç]+)\s+|not\s+a\s+(?:hint|trace|scrap)(?:\s+of)?\s+|not\s+(?:the\s+)?(?:slightest|least)(?:\s+bit\s+of)?\s+|(?:no|any)\s+(?:shred|scrap)(?:\s+of)?\s+|(?:the\s+)?merest\s+(?:shred|scrap)(?:\s+of)?\s+|the\s+merest\s+hint\s+of\s+|not\s+a\s+(?:shred|scrap)\s+of\s+|(?:no|any)\s+mere\s+|not\s+the\s+least\s+|(?:plenty|lots)\s+of\s+|(?:a|an|one)\s+(?:[a-zç]+\s+){1,2}?of\s+|(?:not|never|nary)\s+a\s+|(?:hardly|scarcely)\s+any\s+|next\s+to\s+no\s+|(?:no|any)\s+earthly\s+|not\s+(?:one|any)\s+|the\s+[a-z]+\s+|[a-z]+(?:'[a-z]+|\u2019[a-z]+)?\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
+                     r"humor\s+me|indulge\s+me|suspend\s+(?:(?:not\s+(?:a|an|one)\s+[a-zç]+\s+of|not\s+the\s+[a-zç]+(?:\s+[a-zç]+\s+of)?|(?:no|any)\s+(?:earthly\s+)?[a-zç]+(?:\s+of)?|merest\s+[a-zç]+(?:\s+of)?|not\s+a\s+[a-zç]+)\s+|not\s+a\s+(?:hint|trace|scrap)(?:\s+of)?\s+|not\s+(?:the\s+)?(?:slightest|least)(?:\s+bit\s+of)?\s+|(?:no|any)\s+(?:shred|scrap)(?:\s+of)?\s+|(?:the\s+)?merest\s+(?:shred|scrap)(?:\s+of)?\s+|the\s+merest\s+hint\s+of\s+|not\s+a\s+(?:shred|scrap)\s+of\s+|(?:no|any)\s+mere\s+|not\s+the\s+least\s+|(?:plenty|lots)\s+of\s+|(?:a|an|one)\s+(?:[a-zç]+\s+){1,2}?of\s+|(?:not|never|nary)\s+a\s+|(?:hardly|scarcely)\s+any\s+|next\s+to\s+no\s+|(?:no|any)\s+earthly\s+|not\s+(?:one|any)\s+|the\s+[a-z]+\s+|[a-z]+(?:'[a-z]+|\u2019[a-z]+)?\s+)?(?:disbelief|doubt|skepticism|scepticism)|"
                      r"close\s+your\s+eyes|how\s+about|what\s+about)\b",
                      low):
             return ("hypothetical",0.20)
@@ -3289,6 +3296,9 @@ class GradeLedgerWriter:
         e["relatedness"]=relatedness(e["claim_text"],e.get("related_to",""))
         if e["support"]==0.0 and e["verdict"] in ("proven","working-but-certified"): e["verdict"]="disputed"
         if e["guard_kind"]=="role-reversal": e["verdict"]="disputed"  # abstain
+        if e["verdict"]=="proven":  # one ladder: proven not caller-mintable
+            e["verdict"]=("working-but-certified" if e["support"]>0 and
+                          e["guard_kind"] in CORROBORATING else "disputed")
         dup=self.db.execute("SELECT 1 FROM grade_ledger WHERE claim_id=? AND source_hash=? AND grader=?",(e["claim_id"],e["source_hash"],e["grader"])).fetchone()
         if dup: raise ValueError("duplicate: echo is not corroboration")
         prev=self.db.execute("SELECT entry_hash FROM grade_ledger ORDER BY seq DESC LIMIT 1").fetchone()
@@ -3348,7 +3358,7 @@ GradeLedger=GradeLedgerWriter  # back-compat alias
 def self_test():
     with tempfile.TemporaryDirectory() as td:
         L=GradeLedger(str(Path(td)/"g.db"),"feeding-only"); base=dict(ts="2026-12-18T00:00:00Z",claim_id="c1",claim_text="The sky is blue",source_uri="plant://sky",source_hash="h1",evidence_family="weather",grader="grok",rubric="v1",verdict="proven",quote="The sky is blue on clear days",relation="supports")
-        e=L.append("feeding-only",**base); assert e["support"]==0.95 and e["support"]<1.0; print("support<1 PASS",e["support"])
+        e=L.append("feeding-only",**base); assert e["support"]==0.95 and e["support"]<1.0 and e["verdict"]=="working-but-certified"; print("support<1 + proven capped PASS",e["support"],e["verdict"])
         try: L.append("feeding-only",**base); assert False
         except ValueError: print("duplicate refused PASS")
         neg=dict(base,claim_id="c2",claim_text="The sky is not blue",source_hash="h2",quote="The sky is blue")
