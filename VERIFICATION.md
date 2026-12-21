@@ -1612,3 +1612,24 @@ closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
 lane; pushed at Patrick's confirmed word despite
 execution-risk notice.
+
+Dec 20, 2026 Qwen 3462c38d thereunder joint (exact Qwen
+open list on disk, 143 walks + 6 false-rejects): thereunder/
+therewith/thereon/hereafter/hereupon/whereof/thereto/
+therefrom join the connector class and though/although/
+unless/until/since/because/wherefore/inasmuch/insofar/
+however join the coordinator class bounding suppose/let/
+construe clauses; suspend quantifier phrases gain a
+soupçon of/no earthly/any earthly/not one/not any before
+disbelief/doubt; cessation trailing adverbs gain abruptly/
+imperceptibly/noticeably/markedly/visibly/perceptibly;
+punctuated In truthfulness,/To be precise,/Put simply,
+present and assert; swig/swallow/gulp join meal other-topic
+tails. Guard stratum qwen-3462-thereunder flag154 accepted 0
+genuine13 rejected 0 (exact 143+6 plus shape variants);
+prior strata held incl. qwen-3aec-thereby-whereby flag135/0
+genuine16/0; exact Qwen list house score 143/143 capped,
+6/6 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
+closed verb/frame/meal lists; support/ranking refused as
+truth; sealed canary withheld; CI unconfirmed through this
+lane; pushed at Patrick's free-push word.

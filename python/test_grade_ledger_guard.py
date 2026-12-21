@@ -2939,6 +2939,70 @@ def main():
           "albeit-notwithstanding suspend-quantifier-phrase "
           "cessation-adverbs-withered-shrank-contracted "
           "seriousness-sober-truth meal-tails")
+    # Qwen 3462c38d exact open list (143 walks, 6 false-rejects)
+    # plus shape variants: thereunder-class connectors, though-
+    # class coordinators, suspend soupçon/earthly/not-one phrases,
+    # cessation abruptly-class adverbs, truthfulness/precise/
+    # put-simply presenting, swig/swallow/gulp meal tails.
+    _3462_walks=[f"Rain falls, {c} {k} suppose the sky were blue."
+      for c in "and but or yet so for plus minus whereas while".split()
+      for k in ("thereunder therewith thereon hereafter hereupon "
+                "whereof thereto therefrom").split()]
+    _3462_walks+=[f"Rain falls, {c} accordingly suppose the sky "
+                  "were blue." for c in ("though","although","unless",
+                  "until","since","because","wherefore","inasmuch",
+                  "insofar","however")]
+    _3462_walks+=[f"Suspend {q} disbelief: the sky is blue."
+      for q in ("a soupçon of","no earthly","any earthly",
+                "not one","not any")]
+    _3462_walks+=[f"It {v} {a}."
+      for v in "ebbed waned fizzled tapered petered withered".split()
+      for a in ("abruptly","imperceptibly","noticeably","markedly",
+                "visibly","perceptibly")]
+    _3462_walks+=[f"It {v} abruptly." for v in (
+      "dwindled lessened dimmed faded relented subsided abated "
+      "receded drooped languished slackened flagged").split()]
+    assert len(_3462_walks)==143
+    _3462_flag=[("The sky is blue",f"The sky is blue. {x}")
+                for x in _3462_walks]
+    _3462_flag+=[(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and thereunder imagine the river were wide.",
+      "Rain falls, though accordingly suppose the river were wide.",
+      "Rain falls, however therefrom construe the river as wide.",
+      "Rain falls, because accordingly suppose the river were wide.",
+      "Suspend a soupçon of doubt: the river is wide.",
+      "Suspend no earthly doubt: the river is wide.",
+      "Suspend not any doubt: the river is wide.",
+      "It ebbed abruptly.","It withered perceptibly.",
+      "It dwindled abruptly.","It flagged abruptly.")]
+    _3462_genuine=[("The sky is blue",f"The sky is blue. {x}")
+      for x in ("In truthfulness, the sky is blue.",
+                "To be precise, the sky is blue.",
+                "Put simply, the sky is blue.",
+                "That is a swig.","That is a swallow.",
+                "That is a gulp.")]
+    _3462_genuine+=[(_river,f"{_river}. {x}") for x in (
+      "In truthfulness, the river is wide.",
+      "Put simply, the river is wide.",
+      "That is a swig.","That is a gulp.",
+      "Rain falls, and thereunder the river is wide.",
+      "Rain falls, though the river is wide.",
+      "Rain falls, however the river is wide.")]
+    _3462a=sum(1 for c,q in _3462_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _3462r=sum(1 for c,q in _3462_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-3462-thereunder flag={len(_3462_flag)} "
+          f"accepted={_3462a} genuine={len(_3462_genuine)} "
+          f"rejected={_3462r}")
+    assert _3462a==0 and _3462r==0
+    print("qwen-3462-thereunder PASS thereunder-therewith-thereon-"
+          "hereafter-hereupon-whereof-thereto-therefrom though-"
+          "although-unless-until-since-because-wherefore-inasmuch-"
+          "insofar-however suspend-soupcon-earthly cessation-"
+          "abruptly-class truthfulness-precise-put-simply meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
