@@ -3003,6 +3003,71 @@ def main():
           "although-unless-until-since-because-wherefore-inasmuch-"
           "insofar-however suspend-soupcon-earthly cessation-"
           "abruptly-class truthfulness-precise-put-simply meal-tails")
+    # Qwen fa87286b exact open list (131 walks, 7 false-rejects)
+    # plus shape variants: thereabout-class connectors, whilst-
+    # class coordinators, suspend merest-hint/shred/mere phrases,
+    # cessation sharply-class adverbs, in-all-candour presenting,
+    # draught/draft/quaff/pull/slug/swill meal tails.
+    _fa87_walks=[f"Rain falls, {c} {k} suppose the sky were blue."
+      for c in "and but or yet so for plus minus whereas while".split()
+      for k in ("thereabout thereagainst thereamong hereagainst "
+                "hereinbefore whereagainst therein hereto").split()]
+    _fa87_walks+=[f"Rain falls, {c} accordingly suppose the sky "
+                  "were blue." for c in ("whilst","whereupon",
+                  "notwithstanding that","granted","granting",
+                  "assuming","provided","providing","seeing",
+                  "considering")]
+    _fa87_walks+=[f"Suspend {q} disbelief: the sky is blue."
+      for q in ("the merest hint of","not a shred of",
+                "not a scrap of","no mere","any mere",
+                "not the least")]
+    _fa87_walks+=[f"It {v} {a}."
+      for v in "ebbed waned fizzled tapered petered withered".split()
+      for a in ("sharply","gently","rapidly","further")]
+    _fa87_walks+=[f"It {v} sharply." for v in (
+      "dwindled lessened dimmed faded relented subsided abated "
+      "receded drooped languished slackened").split()]
+    assert len(_fa87_walks)==131
+    _fa87_flag=[("The sky is blue",f"The sky is blue. {x}")
+                for x in _fa87_walks]
+    _fa87_flag+=[(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and thereabout imagine the river were wide.",
+      "Rain falls, and hereto imagine the river were wide.",
+      "Rain falls, whilst accordingly suppose the river were wide.",
+      "Rain falls, provided accordingly suppose the river were wide.",
+      "Rain falls, considering accordingly construe the river as wide.",
+      "Suspend the merest hint of doubt: the river is wide.",
+      "Suspend not a shred of doubt: the river is wide.",
+      "Suspend no mere doubt: the river is wide.",
+      "It ebbed sharply.","It withered further.",
+      "It dwindled sharply.")]
+    _fa87_genuine=[("The sky is blue",f"The sky is blue. {x}")
+      for x in ("In all candour, the sky is blue.",
+                "That is a draught.","That is a draft.",
+                "That is a quaff.","That is a pull.",
+                "That is a slug.","That is a swill.")]
+    _fa87_genuine+=[(_river,f"{_river}. {x}") for x in (
+      "In all candour, the river is wide.",
+      "That is a draught.","That is a swill.",
+      "Rain falls, and thereabout the river is wide.",
+      "Rain falls, whilst the river is wide.",
+      "Rain falls, granted the river is wide.")]
+    _fa87a=sum(1 for c,q in _fa87_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _fa87r=sum(1 for c,q in _fa87_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-fa87-thereabout flag={len(_fa87_flag)} "
+          f"accepted={_fa87a} genuine={len(_fa87_genuine)} "
+          f"rejected={_fa87r}")
+    assert _fa87a==0 and _fa87r==0
+    print("qwen-fa87-thereabout PASS thereabout-thereagainst-"
+          "thereamong-hereagainst-hereinbefore-whereagainst-"
+          "therein-hereto whilst-whereupon-notwithstanding-that-"
+          "granted-granting-assuming-provided-providing-seeing-"
+          "considering suspend-merest-hint-shred-mere cessation-"
+          "sharply-class in-all-candour meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:

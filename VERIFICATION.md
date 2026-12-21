@@ -1633,3 +1633,25 @@ genuine16/0; exact Qwen list house score 143/143 capped,
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
 lane; pushed at Patrick's free-push word.
+
+Dec 20, 2026 Qwen fa87286b thereabout joint (exact Qwen
+open list on disk, 131 walks + 7 false-rejects): thereabout/
+thereagainst/thereamong/hereagainst/hereinbefore/
+whereagainst/therein/hereto join the connector class and
+whilst/whereupon/notwithstanding-that/granted/granting/
+assuming/provided/providing/seeing/considering join the
+coordinator class bounding suppose/let/construe clauses;
+suspend quantifier phrases gain the merest hint of/not a
+shred/scrap of/no/any mere/not the least before
+disbelief/doubt; cessation trailing adverbs gain sharply/
+gently/rapidly/further; punctuated In all candour, presents
+and asserts; draught/draft/quaff/pull/slug/swill join meal
+other-topic tails. Guard stratum qwen-fa87-thereabout
+flag142 accepted 0 genuine13 rejected 0 (exact 131+7 plus
+shape variants); prior strata held incl.
+qwen-3462-thereunder flag154/0 genuine13/0; exact Qwen list
+house score 131/131 capped, 7/7 asserted. Nursery 192,
+Dot 48 unchanged. Boundaries: closed verb/frame/meal lists;
+support/ranking refused as truth; sealed canary withheld;
+CI unconfirmed through this lane; pushed at Patrick's
+free-push word.
