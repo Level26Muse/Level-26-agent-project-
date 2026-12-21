@@ -1710,3 +1710,24 @@ held (qwen-6b6c-thereinafter flag121/0 genuine4/0), records
 test PASS, Nursery 192, Dot 48 unchanged. Boundaries:
 support/ranking/search refused as truth; sealed canary
 withheld; pushed at Patrick's free-push word.
+
+Dec 21, 2026 provenance-gate joint (live packet checker becomes a
+public Castle joint): python/provenance_gate.py + test (26 checks,
+ALL PASS house and public). The Dec 20 House Wire/board packet
+checker now wraps this module, one mechanism not two copies. One
+ladder applied to the gate itself: two independent corroborating
+roots + Nursery working earn working-but-certified, never proven;
+claiming proven blocks. Echo one root/quarantined, open
+contradiction disputed/blocked, resolved contradiction clears,
+hypothetical capped+eyeball, no sources refused, duplicate ids /
+unknown drawer / empty quote / non-bool flags / empty packet block
+with named shape errors, correction scan requires terms + the word
+correction, CLI exits 0/1. Live proof: house checker 12/12,
+correction-debt packet still CLEAR TO POST (receipt hash moved,
+shape_errors now carried), House Wire No. 30 correction scan still
+BLOCKED (prisoner/BepiColombo correction owed next edition).
+README refreshed Dec 17 -> Dec 21 state/layout. Boundaries: roots
+declared not proven, guard lexical, support refused as truth,
+sealed canary withheld; CI for parent a91470f1 unconfirmed through
+this lane (commit page fetched Dec 21 carried no check status),
+not credited. Pushed at Patrick's free-push word.

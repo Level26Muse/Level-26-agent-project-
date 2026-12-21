@@ -64,6 +64,13 @@ mechanism, never a stronger claim than the mechanism earns.
 - **Support** — a coverage/assertion score below 1.0. Support is
   refused as a truth measure; a quote proves what was said, not
   what is so.
+- **Provenance gate** — the packet checker joint
+  (`python/provenance_gate.py`, Dec 21, 2026): split claims, guard
+  grades each quote, witnesses enter the Nursery quarantined, echo
+  is one witness, open contradiction disputes, malformed shape
+  blocks. One ladder: two roots cap at working-but-certified;
+  proven is not mintable by the gate. Roots are declared by the
+  packet author, not proven.
 - **Manifest** — `MANIFEST.sha256`, the hash of every file in the
   public edition. Custody is proven by hash-matched bytes, never
   by a success report.
