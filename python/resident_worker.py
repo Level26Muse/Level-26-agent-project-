@@ -51,9 +51,10 @@ def _bee(name, payload):
             "root": a.get("root", "root"),
             "source_uri": f"packet://{a.get('root','root')}/{a['ci']}/{a['si']}",
             "source_hash": _sha(quote.encode())[:16],
-            # Packet root declaration is an origin claim ([]);
-            # explicit null stays undeclared; named parents stay named.
-            "parents": a.get("parents", []),
+            # Only explicit [] declares an origin. Absent parents
+            # stay undeclared (None) and are held, never minted
+            # into an origin by a default; named parents stay named.
+            "parents": a.get("parents"),
             "estimate": a.get("estimate"),
             "fidelity": measured["fidelity"] if measured["n"] else 0.5,
             "fidelity_basis": measured["basis"] if measured["n"] else "declared",

@@ -162,7 +162,12 @@ def many_wrongs_measured(rows, *, ballast=0, bound=MAX_ESTIMATE, scale=1.0):
         prepared.append((value,m["fidelity"],root))
         detail.setdefault(rid,[]).append(m)
     out=many_wrongs_rooted(prepared,ballast=ballast,bound=bound)
-    out["fidelity_basis"]="measured-history"
+    bases=sorted({m["basis"] for rows_ in detail.values() for m in rows_})
+    # A blend is labelled a blend: one empty history among measured
+    # routes makes the aggregate mixed, never plain measured.
+    out["fidelity_basis"]=bases[0] if len(bases)==1 else "mixed:"+"+".join(bases)
+    out["fidelity_basis_detail"]=bases
+    out["fidelity_n"]=sum(m["n"] for rows_ in detail.values() for m in rows_)
     out["fidelity_detail"]={r:detail[r] for r in sorted(detail)}
     return out
 

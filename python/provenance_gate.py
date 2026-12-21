@@ -33,6 +33,10 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
 - The receipt carries packet_sha256, the SHA-256 of the canonical
   packet JSON, inside the receipt hash: relabelling a root or quote
   moves both hashes.
+- Lineage must be declared: a source with parents absent or null
+  is held undeclared and mints no root; only explicit parents=[]
+  declares an origin, named parents declare a copy (fresh root
+  only with independent=True).
 - Packet shape is validated strictly: duplicate claim ids, empty
   claims/quotes/roots, unknown drawers, non-bool independent flags,
   and malformed contradictions block with named reasons instead of
@@ -200,10 +204,14 @@ def check_claim(nursery, claim, anchored_roots=None):
                             "why": "declared independent=False: "
                                    "not an independent root"})
             continue
-        if "parents" in src and src["parents"] is None:
+        if src.get("parents") is None:
+            # Absent key == explicit null == undeclared. Only an
+            # explicit parents=[] declares an origin witness; a
+            # packet that simply omits the field mints no root.
             deduped.append({"root": src["root"],
-                            "why": "lineage undeclared (parents null): "
-                                   "omission mints no root"})
+                            "why": "lineage undeclared (parents absent "
+                                   "or null): omission mints no root; "
+                                   "declare parents=[] for an origin"})
             continue
         if src.get("parents") and src.get("independent") is not True:
             deduped.append({"root": src["root"],

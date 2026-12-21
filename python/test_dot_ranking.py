@@ -367,7 +367,11 @@ def main():
         d.propose(Finding("m3","bee-3","sky","The sky is blue","Clear blue sky at noon today","plant://m3","hash-m3","balloon","bal-a",parents=(),vector=(1.0,0.0),cues=("sky",),estimate=0.0,fidelity_history=good_hist))
         d.select("meas",{"m1":["gather","sift"],"m2":["gather","check"],"m3":["sift","check"]})
         row=d.rank(("sky",),now=2.0)[0]
-        check("rank fidelity measured labelled", row["many_wrongs"]["fidelity_basis"]==["measured-history"] and row["many_wrongs"]["fidelity_n"]==60 and row["many_wrongs"]["estimate"]<50)
+        check("rank fidelity measured labelled", row["many_wrongs"]["fidelity_basis"]=="measured-history" and row["many_wrongs"]["fidelity_basis_detail"]==["measured-history"] and row["many_wrongs"]["fidelity_n"]==60 and row["many_wrongs"]["estimate"]<50)
+        d.propose(Finding("m4","bee-1","sky","The sky is blue","Sky is blue over the harbour today","plant://m4","hash-m4","harbour","harbour-a",parents=(),vector=(1.0,0.0),cues=("sky",),estimate=0.0))
+        d.select("mixed",{"m4":["gather","sift"]})
+        row=d.rank(("sky",),now=3.0)[0]
+        check("rank fidelity mixed labelled", row["many_wrongs"]["fidelity_basis"]=="mixed:declared+measured-history" and row["many_wrongs"]["fidelity_basis_detail"]==["declared","measured-history"])
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

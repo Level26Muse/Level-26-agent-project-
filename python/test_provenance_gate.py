@@ -31,6 +31,14 @@ def eq(name, got, want):
 
 
 def packet(claims, name="t"):
+    # Fixtures declare origin (parents=[]) unless a test sets parents
+    # itself; the absent-parents case below builds its packet raw.
+    import copy
+    claims = copy.deepcopy(claims)
+    for c in claims:
+        for s in c.get("sources", []):
+            if isinstance(s, dict):
+                s.setdefault("parents", [])
     return {"packet": name, "claims": claims}
 
 
@@ -296,6 +304,16 @@ eq("named parents copy no root",r["claims"][0]["root_count"],1)
 r=check_packet(packet([{"id":"pi","claim":SKY,"drawer":"working-but-certified","sources":[{"root":"a","quote":SKY},{"root":"b","quote":"The sky is blue today.","parents":["a"],"independent":True}]}]),anchored_roots={"a","b"})
 eq("named parents independent root",r["claims"][0]["root_count"],2)
 eq("named parents independent clear",r["verdict"],"CLEAR TO POST")
+# Absent parents key is held like null: omission mints no root, even
+# with both roots anchored. Only explicit [] declares an origin.
+raw={"packet":"raw","claims":[{"id":"pa","claim":SKY,"drawer":"working-but-certified","sources":[{"root":"a","quote":SKY},{"root":"b","quote":"The sky is blue today."}]}]}
+r=check_packet(raw,anchored_roots={"a","b"})
+eq("parents absent no roots",r["claims"][0]["root_count"],0)
+eq("parents absent blocked ceiling",r["verdict"],"BLOCKED")
+eq("parents absent held named",any("parents absent" in d["why"] for d in r["claims"][0]["deduped_sources"]),True)
+raw["claims"][0]["sources"][0]["parents"]=[]
+r=check_packet(raw,anchored_roots={"a","b"})
+eq("one declared origin one absent one root",r["claims"][0]["root_count"],1)
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

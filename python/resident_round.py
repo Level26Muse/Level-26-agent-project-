@@ -141,8 +141,9 @@ def run_round(packet, *, batch_id="resident-1", ledger_path=None,
                     "estimate": src.get("estimate"),
                     "fidelity_history": src.get("fidelity_history") or [],
                     "fidelity_scale": src.get("fidelity_scale", 1.0)}
-                if "parents" in src:
-                    assignment["parents"] = src["parents"]
+                # Absent parents travel as explicit None (undeclared,
+                # held); only a declared [] is an origin claim.
+                assignment["parents"] = src.get("parents")
                 assignments[bee].append(assignment)
                 expected[fid] = bee
 
@@ -165,7 +166,7 @@ def run_round(packet, *, batch_id="resident-1", ledger_path=None,
         dot = DotRanker(ledger_path, birds=BIRDS, quorum=2)
         proposed, refused = [], []
         for p in proposals:
-            parents = p.get("parents", [])
+            parents = p.get("parents")  # absent = undeclared, held
             try:
                 dot.propose(Finding(
                     p["finding_id"], p["bee_id"], p["claim_id"],

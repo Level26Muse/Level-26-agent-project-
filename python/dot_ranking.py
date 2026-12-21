@@ -256,6 +256,17 @@ class Finding:
                        fidelity_scale=self.fidelity_scale)
 
 
+def _fidelity_label(counted):
+    """One honest label for an aggregate: a single basis keeps its
+    name; a blend of declared and measured-history witnesses is
+    labelled mixed, never dressed as plain measured."""
+    bases = sorted({r.get("fidelity_basis", "declared") for r in counted
+                    if r.get("estimate") is not None})
+    if not bases:
+        return "declared"
+    return bases[0] if len(bases) == 1 else "mixed:" + "+".join(bases)
+
+
 class DotRanker:
     """The selection choke: bees propose, birds quorum-select, Dot ranks.
 
@@ -652,9 +663,11 @@ class DotRanker:
                     [(r["estimate"], r.get("fidelity", 0.5))
                      for r in counted if r.get("estimate") is not None],
                     ballast=ballast),
-                    fidelity_basis=sorted({r.get("fidelity_basis", "declared")
-                                           for r in counted
-                                           if r.get("estimate") is not None}),
+                    fidelity_basis=_fidelity_label(counted),
+                    fidelity_basis_detail=sorted(
+                        {r.get("fidelity_basis", "declared")
+                         for r in counted
+                         if r.get("estimate") is not None}),
                     fidelity_n=sum(r.get("fidelity_n", 0) for r in counted
                                    if r.get("estimate") is not None)),
                 "corroboration_families": families, "roots": roots,

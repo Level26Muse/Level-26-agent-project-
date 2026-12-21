@@ -49,4 +49,8 @@ check("empty history prior-only labelled", measured_fidelity([])["basis"]=="prio
 check("bad history refused", raises(lambda: measured_fidelity([(1,float('nan'))])))
 _rm=many_wrongs_measured([(100,_bad,"copy"),(100,_bad,"copy"),(0,_good,"x"),(0,_good,"y")])
 check("measured many-wrongs copies collapse", _rm["root_count"]==3 and _rm["estimate"]<5 and _rm["fidelity_basis"]=="measured-history")
+_rx=many_wrongs_measured([(0,_good,"x"),(0,[],"y")])
+check("mixed fidelity labelled mixed", _rx["fidelity_basis"]=="mixed:measured-history+prior-only" and _rx["fidelity_basis_detail"]==["measured-history","prior-only"] and _rx["fidelity_n"]==20)
+_rp=many_wrongs_measured([(0,[],"x"),(1,[],"y")])
+check("all empty history prior-only not measured", _rp["fidelity_basis"]=="prior-only" and _rp["fidelity_n"]==0)
 print(f"measured fidelity checks PASS ({C} total)")

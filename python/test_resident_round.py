@@ -11,6 +11,8 @@ def check(name,cond):
     global C; assert cond,name; C+=1; print(f"  ok {name}")
 SKY="The sky is blue."
 def pkt(sources,drawer="working-but-certified"):
+    # Fixtures declare origin (parents=[]) unless set; absent case raw.
+    sources=[{**s,"parents":s.get("parents",[])} if "parents" not in s else s for s in sources]
     return {"claims":[{"id":"sky","claim":SKY,"drawer":drawer,"sources":sources}]}
 
 with tempfile.TemporaryDirectory() as td:
@@ -58,5 +60,17 @@ r=run_round(pkt([
  {"root":"c","quote":"Blue sky over the field today.","estimate":0,"fidelity_history":good}]),
  anchored_roots={"a","b","c"})
 row=r["rank"][0]
-check("resident fidelity measured",row["many_wrongs"]["fidelity_basis"]==["measured-history"] and row["many_wrongs"]["fidelity_n"]==60 and row["many_wrongs"]["estimate"]<50)
+check("resident fidelity measured",row["many_wrongs"]["fidelity_basis"]=="measured-history" and row["many_wrongs"]["fidelity_basis_detail"]==["measured-history"] and row["many_wrongs"]["fidelity_n"]==60 and row["many_wrongs"]["estimate"]<50)
+# absent parents key: held pending through gate+bee+bird, no origin minted
+raw={"claims":[{"id":"sky","claim":SKY,"drawer":"developing","sources":[{"root":"a","quote":SKY},{"root":"b","quote":"The sky is blue today.","parents":[]},{"root":"c","quote":"Blue sky over the field today.","parents":[]}]}]}
+r=run_round(raw,anchored_roots={"a","b","c"})
+check("parents absent held pending", "f0-0" in r["pending"] and "f0-0" not in r["votes"] and r["gate"]["claims"][0]["root_count"]==2)
+# mixed fidelity: one measured route + declared routes labelled mixed
+r=run_round(pkt([
+ {"root":"a","quote":SKY,"estimate":100,"fidelity_history":hist},
+ {"root":"b","quote":"The sky is blue today.","estimate":0},
+ {"root":"c","quote":"Blue sky over the field today.","estimate":0}]),
+ anchored_roots={"a","b","c"})
+row=r["rank"][0]
+check("resident fidelity mixed labelled",row["many_wrongs"]["fidelity_basis"]=="mixed:declared+measured-history" and row["many_wrongs"]["fidelity_basis_detail"]==["declared","measured-history"])
 print(f"test_resident_round ALL PASS ({C} checks)")
