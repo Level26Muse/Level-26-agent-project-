@@ -355,6 +355,19 @@ def main():
                      quote="Satellite pass: the sky is blue over the field"))
         r_u2 = d2.select("u2b", {"u2": ["gather", "check"]})["rows"][0]
         check("root fold adds no witness", not r_u2["corroborates"] and d2.corroboration("sky") == 1)
+    # measured fidelity beats declared
+    with tempfile.TemporaryDirectory() as td5:
+        d = DotRanker(str(Path(td5) / "g.db"))
+        bad_hist=tuple((10.0,20.0) for _ in range(20))
+        good_hist=tuple((0.0,0.1) for _ in range(20))
+        f_bad=F("m1","bee-1",estimate=100.0,fidelity=1.0) if False else Finding("m1","bee-1","sky","The sky is blue","The sky is blue today","plant://m1","hash-m1","wire","wire-a",parents=(),vector=(1.0,0.0),cues=("sky",),estimate=100.0,fidelity=1.0,fidelity_history=bad_hist)
+        check("declared 1.0 ignored with bad history", f_bad.fidelity<0.1 and f_bad.fidelity_basis=="measured-history" and f_bad.fidelity_n==20)
+        d.propose(f_bad)
+        d.propose(Finding("m2","bee-2","sky","The sky is blue","Blue sky over the field today","plant://m2","hash-m2","sat","sat-a",parents=(),vector=(1.0,0.0),cues=("sky",),estimate=0.0,fidelity=0.01,fidelity_history=good_hist))
+        d.propose(Finding("m3","bee-3","sky","The sky is blue","Clear blue sky at noon today","plant://m3","hash-m3","balloon","bal-a",parents=(),vector=(1.0,0.0),cues=("sky",),estimate=0.0,fidelity_history=good_hist))
+        d.select("meas",{"m1":["gather","sift"],"m2":["gather","check"],"m3":["sift","check"]})
+        row=d.rank(("sky",),now=2.0)[0]
+        check("rank fidelity measured labelled", row["many_wrongs"]["fidelity_basis"]==["measured-history"] and row["many_wrongs"]["fidelity_n"]==60 and row["many_wrongs"]["estimate"]<50)
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

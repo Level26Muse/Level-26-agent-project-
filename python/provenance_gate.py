@@ -153,6 +153,11 @@ def _validate_claim(claim, seen_ids):
                           "or over 10000 chars")
         if "independent" in src and not isinstance(src["independent"], bool):
             errors.append(f"{cid}: source {i} independent is not a bool")
+        if "parents" in src and src["parents"] is not None and (
+                not isinstance(src["parents"], list) or
+                any(not _is_text(p) for p in src["parents"])):
+            errors.append(f"{cid}: source {i} parents must be null "
+                          "(undeclared) or a list of labels")
     contradictions = claim.get("contradictions", [])
     if not isinstance(contradictions, list):
         errors.append(f"{cid}: contradictions is not a list")
@@ -195,6 +200,16 @@ def check_claim(nursery, claim, anchored_roots=None):
                             "why": "declared independent=False: "
                                    "not an independent root"})
             continue
+        if "parents" in src and src["parents"] is None:
+            deduped.append({"root": src["root"],
+                            "why": "lineage undeclared (parents null): "
+                                   "omission mints no root"})
+            continue
+        if src.get("parents") and src.get("independent") is not True:
+            deduped.append({"root": src["root"],
+                            "why": "named parents without independent=True: "
+                                   "derived copy, not a new root"})
+            continue
         root_id, quote_id = _identity(src["root"]), _norm_quote(src["quote"])
         if root_id in seen_roots or quote_id in seen_quotes:
             # Dot's echo rule: same root identity OR same normalised
@@ -212,7 +227,7 @@ def check_claim(nursery, claim, anchored_roots=None):
     # Nursery: one observation per effective witness only.
     for i, src in enumerate(effective):
         nursery.observe(f"{cid}-obs{i}", cid, src["quote"], src["root"],
-                        independent=True)
+                        parents=())  # declared origin witness
     open_contra = [c for c in claim["contradictions"]
                    if not c.get("resolved")]
     roots, status, reasons = [], "quarantine", []

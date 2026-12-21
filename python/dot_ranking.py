@@ -81,7 +81,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from grade_ledger import (CORROBORATING, GradeLedgerWriter,
                           support_assessment)
 from nursery import Nursery
-from swarm_math import quorum_sensing, many_wrongs, MAX_ESTIMATE
+from swarm_math import quorum_sensing, many_wrongs, measured_fidelity, MAX_ESTIMATE
 
 BIRD_ROLES = ("gather", "sift", "check")  # three larger birds
 RELATIONS = ("supports", "contradicts", "investigates")
@@ -134,7 +134,9 @@ class Finding:
     __slots__ = ("finding_id", "bee_id", "claim_key", "claim_text",
                  "quote", "source_uri", "source_hash", "evidence_family",
                  "source_id", "parents", "relation", "verdict",
-                 "observed_at", "vector", "cues", "estimate", "fidelity", "_frozen")
+                 "observed_at", "vector", "cues", "estimate", "fidelity",
+                 "fidelity_basis", "fidelity_n", "fidelity_history",
+                 "fidelity_scale", "_frozen")
 
     def __setattr__(self, name, value):
         if getattr(self, "_frozen", False):
@@ -145,7 +147,8 @@ class Finding:
                  source_uri, source_hash, evidence_family, source_id, *,
                  parents=None, relation="supports",
                  verdict="working-but-certified", observed_at=0.0,
-                 vector=(), cues=(), estimate=None, fidelity=0.5):
+                 vector=(), cues=(), estimate=None, fidelity=0.5,
+                 fidelity_history=(), fidelity_scale=1.0):
         self.finding_id = _label(finding_id, "finding_id")
         self.bee_id = _label(bee_id, "bee_id")
         self.claim_key = _label(claim_key, "claim_key")
@@ -203,7 +206,23 @@ class Finding:
         if isinstance(fidelity, bool) or not isinstance(fidelity, (int, float)) \
                 or not 0 < float(fidelity) <= 1:
             raise ValueError("fidelity must be in (0, 1]")
-        self.fidelity = float(fidelity)
+        # Measured beats declared: with estimate/outcome history the
+        # declared number is ignored, however flattering. Empty
+        # history keeps the declared value and labels it declared.
+        measured = measured_fidelity(fidelity_history, scale=fidelity_scale)
+        self.fidelity_history = tuple(
+            (float(e), float(o)) for e, o in
+            ((r["estimate"], r.get("observed", r.get("outcome")))
+             if isinstance(r, dict) else r for r in fidelity_history))
+        self.fidelity_scale = float(fidelity_scale)
+        if measured["n"]:
+            self.fidelity = measured["fidelity"]
+            self.fidelity_basis = "measured-history"
+            self.fidelity_n = measured["n"]
+        else:
+            self.fidelity = float(fidelity)
+            self.fidelity_basis = "declared"
+            self.fidelity_n = 0
         self._frozen = True
 
     def echo_keys(self):
@@ -232,7 +251,9 @@ class Finding:
                        relation=self.relation, verdict=self.verdict,
                        observed_at=self.observed_at, vector=self.vector,
                        cues=self.cues, estimate=self.estimate,
-                       fidelity=self.fidelity)
+                       fidelity=self.fidelity,
+                       fidelity_history=self.fidelity_history,
+                       fidelity_scale=self.fidelity_scale)
 
 
 class DotRanker:
@@ -498,7 +519,9 @@ class DotRanker:
                 "source_hash": finding.source_hash,
                 "source_uri": finding.source_uri,
                 "relation": finding.relation, "estimate": finding.estimate,
-                "fidelity": finding.fidelity})
+                "fidelity": finding.fidelity,
+                "fidelity_basis": finding.fidelity_basis,
+                "fidelity_n": finding.fidelity_n})
             decisions.append(("admit", finding, voters, corroborates))
         rows = []
         for kind, finding, voters, info in decisions:
@@ -576,6 +599,8 @@ class DotRanker:
                "source_hash": finding.source_hash,
                "source_uri": finding.source_uri, "relation": finding.relation,
                "estimate": finding.estimate, "fidelity": finding.fidelity,
+               "fidelity_basis": finding.fidelity_basis,
+               "fidelity_n": finding.fidelity_n,
                "nursery_status": self.nursery.status(finding.claim_key),
                "roots": sorted(self.nursery.roots_for(finding.claim_key))}
         self._admitted[finding.finding_id] = row
@@ -623,10 +648,15 @@ class DotRanker:
                                 state="held-by-stop")
                            if nrow["status"] == "disputed"
                            else quorum_sensing(len(counted), stops)),
-                "many_wrongs": many_wrongs(
+                "many_wrongs": dict(many_wrongs(
                     [(r["estimate"], r.get("fidelity", 0.5))
                      for r in counted if r.get("estimate") is not None],
                     ballast=ballast),
+                    fidelity_basis=sorted({r.get("fidelity_basis", "declared")
+                                           for r in counted
+                                           if r.get("estimate") is not None}),
+                    fidelity_n=sum(r.get("fidelity_n", 0) for r in counted
+                                   if r.get("estimate") is not None)),
                 "corroboration_families": families, "roots": roots,
                 "actr": nrow["actr"], "diffusion": nrow["diffusion"],
                 "score": families + roots + salience,

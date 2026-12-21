@@ -6,7 +6,9 @@ joint beside the grade ledger: an association is born quarantined and
 graduates only on provenance, never on activation.
 
 Design, in one paragraph. Every observation carries provenance: a
-source and, optionally, parent observations it was derived from. Its
+source and an explicit lineage state -- parents=None (omitted) is
+undeclared and mints no root, parents=() declares an origin, named
+parents declare derivation from those observations. Its
 *lineage roots* are the origin sources reached by walking parents to
 the leaves, so ten copies of one report are one root, not ten
 witnesses. Promotion from ``quarantine`` to ``working`` requires at
@@ -17,9 +19,11 @@ first honest claim is not trapped and no dummy rival is rewarded.
 Parents must belong to the same claim, so lineage cannot be laundered
 across claims or out of a tombstone. A verifier who read a parent
 but measured independently declares ``independent=True`` and then
-contributes its own root beside the parents' roots; undeclared, a
-child is a copy and adds none (the declaration is a custody claim,
-like lineage itself). Supersession carries authority: only a root
+contributes its own root beside the parents' roots; a named-parent
+child without that declaration is a copy and adds none. Omitted
+parents are neither origin nor copy: lineage undeclared, roots
+empty, promotion cannot use it. Declarations are custody claims,
+like lineage itself. Supersession carries authority: only a root
 of the old claim, or the keeper, may retire it, with a stated
 reason -- a rival cannot be censored into junk to clear a margin.
 Contradictions carry their contradictor; a false-alarm resolution
@@ -75,8 +79,9 @@ constants of nature. Support/activation scores are refused as truth
 measures throughout. Retrievals counts completed retrieve() calls,
 abstentions included, raising calls excluded; each completed call
 logs a bare retrieve marker and rollback refuses a counter that
-does not match its markers (snapshot v5; v4 refused, no migration
--- synthesising markers would launder a forged count). Padding
+does not match its markers (snapshot v6; v5 refused, no migration
+-- v5 cannot distinguish omitted parents from declared origin, and
+synthesising that distinction would launder lineage). Padding
 markers and counter together is a self-consistent fabrication:
 the hash is a checksum, not authentication.
 """
@@ -89,7 +94,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded")
-SNAPSHOT_VERSION = 5
+SNAPSHOT_VERSION = 6
 KEEPER = "keeper"
 
 
@@ -175,7 +180,7 @@ class Observation:
     claim_key: str
     content: str
     source_id: str
-    parents: tuple = ()
+    parents: object = None  # None=undeclared, ()=origin, tuple=derived
     observed_at: float = 0.0
     vector: tuple = ()
     cues: tuple = ()
@@ -231,9 +236,15 @@ class Nursery:
 
     # -- provenance ----------------------------------------------------
     def observe(self, obs_id, claim_key, content, source_id, *,
-                parents=(), observed_at=0.0, vector=(), cues=(),
+                parents=None, observed_at=0.0, vector=(), cues=(),
                 independent=False):
-        """Record one observation. Born quarantined, always."""
+        """Record one observation. Born quarantined, always.
+
+        parents=None (omitted): lineage undeclared, roots empty --
+        omission mints no root. parents=(): declared origin, own
+        source is the root. Named parents: derived copy, roots are
+        the parents' roots unless independent=True declares a fresh
+        measurement beside them."""
         obs_id = _label(obs_id, "obs_id")
         claim_key = _label(claim_key, "claim_key")
         source_id = _label(source_id, "source_id")
@@ -249,12 +260,13 @@ class Nursery:
             raise ValueError(
                 f"{claim_key!r} is superseded: observe the canonical "
                 f"head {self.canonical_head(claim_key)!r}")
-        parents = _labels(parents, "parent")
-        if len(set(parents)) != len(parents):
-            raise ValueError("duplicate parents")
-        parents = tuple(sorted(parents))
+        if parents is not None:
+            parents = _labels(parents, "parent")
+            if len(set(parents)) != len(parents):
+                raise ValueError("duplicate parents")
+            parents = tuple(sorted(parents))
         roots = set()
-        for parent in parents:
+        for parent in parents or ():
             if parent not in self.observations:
                 raise ValueError(f"unknown parent observation {parent!r}")
             if self.observations[parent].claim_key != claim_key:
@@ -267,9 +279,12 @@ class Nursery:
             roots |= self.observations[parent].roots
         if not isinstance(independent, bool):
             raise ValueError("independent must be a bool")
-        if not parents:
+        if independent and not parents:
+            raise ValueError("independent=True needs named parents: "
+                             "origin is parents=(), undeclared is None")
+        if parents == ():
             roots = {source_id}
-        elif independent:
+        elif parents and independent:
             # Declared independent verification: read the parent,
             # measured itself, so its own source is a root beside
             # the parents'. Undeclared children are copies (echo).
@@ -924,7 +939,8 @@ class Nursery:
             "observations": {
                 obs_id: {
                     "claim_key": o.claim_key, "content": o.content,
-                    "source_id": o.source_id, "parents": list(o.parents),
+                    "source_id": o.source_id,
+                    "parents": None if o.parents is None else list(o.parents),
                     "observed_at": o.observed_at,
                     "vector": list(o.vector), "cues": list(o.cues),
                     "roots": sorted(o.roots),
@@ -1033,7 +1049,7 @@ class Nursery:
                 _, oid, claim, _source = e
                 if oid in seen_obs:
                     bad("observe event replayed twice")
-                if any(p not in seen_obs for p in obs[oid]["parents"]):
+                if any(p not in seen_obs for p in obs[oid]["parents"] or []):
                     bad("observation before its parents in history")
                 a = assoc(claim)
                 if a["status"] == "superseded":
@@ -1308,12 +1324,13 @@ class Nursery:
             if type(o["observed_at"]) is not float:
                 bad("observed_at must be canonical float")
             _bounded(o["observed_at"], 0.0, 1e12, "observed_at")
-            if not isinstance(o["parents"], list) or \
-                    len(o["parents"]) > 128 or \
-                    len(set(o["parents"])) != len(o["parents"]) or \
-                    o["parents"] != sorted(o["parents"]):
-                bad("parents must be sorted unique list")
-            for parent in o["parents"]:
+            if o["parents"] is not None and (
+                    not isinstance(o["parents"], list) or
+                    len(o["parents"]) > 128 or
+                    len(set(o["parents"])) != len(o["parents"]) or
+                    o["parents"] != sorted(o["parents"])):
+                bad("parents must be null (undeclared) or sorted unique list")
+            for parent in o["parents"] or []:
                 if parent not in obs:
                     bad("parent unknown")
                 if obs[parent]["claim_key"] != o["claim_key"]:
@@ -1333,9 +1350,11 @@ class Nursery:
                     any(_label(c, "cue") != c for c in o["cues"]):
                 bad("cues must be sorted unique labels")
             if not isinstance(o["roots"], list) or \
-                    o["roots"] != sorted(set(o["roots"])) or not o["roots"] or \
+                    o["roots"] != sorted(set(o["roots"])) or \
+                    (o["parents"] is not None and not o["roots"]) or \
+                    (o["parents"] is None and o["roots"]) or \
                     any(_label(r, "root") != r for r in o["roots"]):
-                bad("roots must be sorted non-empty canonical list")
+                bad("roots must be sorted canonical list, empty iff parents null")
             if type(o["independent"]) is not bool:
                 bad("independent must be bool")
         dims = {len(o["vector"]) for o in obs.values() if o["vector"]}
@@ -1357,14 +1376,20 @@ class Nursery:
                         bad("parent cycle")
                     visiting.add(oid)
                     stack.append((oid, True))
-                    for parent in obs[oid]["parents"]:
+                    for parent in obs[oid]["parents"] or []:
                         if parent not in memo:
                             stack.append((parent, False))
                     continue
                 visiting.discard(oid)
                 o = obs[oid]
-                roots = (set().union(*(memo[p] for p in o["parents"]))
-                         if o["parents"] else {o["source_id"]})
+                if o["parents"] is None:
+                    roots = set()
+                elif o["parents"]:
+                    roots = set().union(*(memo[p] for p in o["parents"]))
+                else:
+                    roots = {o["source_id"]}
+                if o["independent"] and not o["parents"]:
+                    bad("independent needs named parents")
                 if o["parents"] and o["independent"]:
                     roots = roots | {o["source_id"]}
                 if roots != set(o["roots"]):
@@ -1635,7 +1660,8 @@ class Nursery:
         self.observations = {
             oid: Observation(
                 obs_id=oid, claim_key=o["claim_key"], content=o["content"],
-                source_id=o["source_id"], parents=tuple(o["parents"]),
+                source_id=o["source_id"],
+                parents=None if o["parents"] is None else tuple(o["parents"]),
                 observed_at=float(o["observed_at"]),
                 vector=tuple(float(v) for v in o["vector"]),
                 cues=tuple(o["cues"]), roots=frozenset(o["roots"]),
@@ -1664,16 +1690,16 @@ class Nursery:
 def _self_test():
     nursery = Nursery()
     nursery.observe("o1", "sky-blue", "sky is blue", "bird-a",
-                    observed_at=0.0, vector=(1.0, 0.0), cues=("sky",))
+                    parents=(), observed_at=0.0, vector=(1.0, 0.0), cues=("sky",))
     nursery.observe("o2", "sky-blue", "sky is blue (copy)", "bird-b",
                     parents=("o1",), observed_at=1.0,
                     vector=(1.0, 0.0), cues=("sky",))
     nursery.observe("o3", "grass-green", "grass is green", "bird-c",
-                    observed_at=1.0, vector=(0.0, 1.0), cues=("grass",))
+                    parents=(), observed_at=1.0, vector=(0.0, 1.0), cues=("grass",))
     check = nursery.promote("sky-blue")
     assert not check["eligible"], "one root must not graduate"
     nursery.observe("o4", "sky-blue", "sky is blue", "bird-d",
-                    observed_at=2.0, vector=(0.99, 0.01), cues=("sky",))
+                    parents=(), observed_at=2.0, vector=(0.99, 0.01), cues=("sky",))
     check = nursery.promote("sky-blue")
     assert check["eligible"] and nursery.status("sky-blue") == "working"
     snap = nursery.snapshot()

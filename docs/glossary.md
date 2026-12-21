@@ -88,3 +88,7 @@ mechanism, never a stronger claim than the mechanism earns.
 
 - **Anchored root** — a lineage root in the keeper registry; declared roots alone cap at developing (registry absent included); >=2 anchored roots can earn the ceiling. Root identity folds ø/æ/œ/ß/đ/ł/þ/ð.
 - **Lineage undeclared** — Dot Finding with parents omitted (None): held pending, mints no root; explicit parents=() declares an origin root, named parents declare a copy. Stop signals need bird quorum like admission; disputed rank quorum is held-by-stop. Many-wrongs estimates beyond 1e6 are refused unless a larger bound is declared.
+
+- **Process-split resident** — gate/bee/bird subprocess with own input/output files and a validated receipt (role/name/pid/input hash); coordinator mints no votes. Separation of state/authority, not authentication (same host/user/code).
+- **Measured fidelity** — route fidelity from estimate/outcome history, error capped at scale and shrunk by sample count; overrides any declared fidelity. Empty history is prior-only/declared, never measured. History provenance is still declared.
+- **Nursery parents** — omitted/None undeclared (roots empty), () declared origin, named parents derived copy, named+independent=True fresh measurement root. Snapshot v6 carries parents null; v5 refused.

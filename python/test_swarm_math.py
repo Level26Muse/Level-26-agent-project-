@@ -39,3 +39,14 @@ check("declared bound allows extreme capped", many_wrongs([(1e9,1.0),(0,1.0)],bo
 check("root fold copies one bee", quorum_by_root(["smør","smor"],["b"])["supporters"]==1)
 check("root fold many-wrongs collapse", many_wrongs_rooted([(100,.5,"smør"),(100,.5,"smor"),(0,1,"x")])["root_count"]==2)
 print(f"rooted swarm checks PASS ({C} total)")
+
+from swarm_math import measured_fidelity, many_wrongs_measured
+_good=[(10,10.1)]*20; _bad=[(10,20)]*20
+check("measured fidelity good route high", measured_fidelity(_good)["fidelity"]>0.85)
+check("measured fidelity bad route low", measured_fidelity(_bad)["fidelity"]<0.1)
+check("one lucky hit shrunk", measured_fidelity([(1,1)])["fidelity"]<0.7)
+check("empty history prior-only labelled", measured_fidelity([])["basis"]=="prior-only")
+check("bad history refused", raises(lambda: measured_fidelity([(1,float('nan'))])))
+_rm=many_wrongs_measured([(100,_bad,"copy"),(100,_bad,"copy"),(0,_good,"x"),(0,_good,"y")])
+check("measured many-wrongs copies collapse", _rm["root_count"]==3 and _rm["estimate"]<5 and _rm["fidelity_basis"]=="measured-history")
+print(f"measured fidelity checks PASS ({C} total)")

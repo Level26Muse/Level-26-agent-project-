@@ -16,7 +16,9 @@ cited findings). Three joints, each falsifiable:
   single estimate may hold majority weight when others exist, and
   uninformed ballast is counted and reported, never silently dropped.
 
-Boundaries: fidelity is declared/caller-measured, not proven here;
+Boundaries: fidelity may be declared, but measured_fidelity derives it
+from estimate/outcome history with shrinkage; history itself is still
+caller-supplied custody, not proven here;
 aggregation is salience/heading, refused as truth; sigma/sqrt(N)
 cancellation assumes scattered independent errors -- shared-source
 error fakes it, which is why echo/root separation runs first.
@@ -97,6 +99,72 @@ def many_wrongs(estimates, *, ballast=0, bound=MAX_ESTIMATE):
             "weights": [w / total for w in weights],
             "plain_average": sum(v for v, _ in rows) / len(rows),
             "bound": bound, "truth": "refused: aggregation is heading, not truth"}
+
+def _history_rows(history):
+    if isinstance(history, (str, bytes, dict)) or history is None:
+        raise ValueError("fidelity history must be estimate/outcome pairs")
+    rows=[]
+    try: items=list(history)
+    except TypeError: raise ValueError("fidelity history must be estimate/outcome pairs") from None
+    if len(items)>10000: raise ValueError("fidelity history <= 10000 records")
+    for item in items:
+        if isinstance(item, dict):
+            if set(item) not in ({"estimate","observed"},{"estimate","outcome"}):
+                raise ValueError("history dict needs estimate + observed/outcome")
+            est=item["estimate"]; obs=item.get("observed",item.get("outcome"))
+        else:
+            try: est,obs=item
+            except Exception: raise ValueError("history records must be (estimate, observed) pairs") from None
+        for v in (est,obs):
+            if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(float(v)):
+                raise ValueError("history estimate/observed must be finite numbers")
+        rows.append((float(est),float(obs)))
+    return rows
+
+def measured_fidelity(history, *, scale=1.0, prior_strength=2.0, prior_fidelity=0.5):
+    """Measure route fidelity from past estimate/outcome pairs.
+
+    Error is capped at scale (one catastrophe cannot make fidelity
+    negative or dominate forever), score is 1-mean(capped error/scale),
+    then shrunk toward a prior by sample count: one lucky hit is not
+    a proven route. Empty history is prior-only and says so; it is
+    never dressed as measured. History provenance remains declared.
+    """
+    if isinstance(scale,bool) or not isinstance(scale,(int,float)) or not math.isfinite(float(scale)) or float(scale)<=0:
+        raise ValueError("scale must be a positive finite number")
+    if isinstance(prior_strength,bool) or not isinstance(prior_strength,(int,float)) or not math.isfinite(float(prior_strength)) or float(prior_strength)<0:
+        raise ValueError("prior_strength must be finite and >= 0")
+    if isinstance(prior_fidelity,bool) or not isinstance(prior_fidelity,(int,float)) or not 0<float(prior_fidelity)<=1:
+        raise ValueError("prior_fidelity must be in (0, 1]")
+    rows=_history_rows(history); scale=float(scale)
+    if not rows:
+        return {"fidelity":float(prior_fidelity),"basis":"prior-only","n":0,
+                "mae":None,"score":None,"scale":scale,
+                "truth":"refused: no history, no measured fidelity"}
+    errors=[abs(e-o) for e,o in rows]
+    score=1.0-sum(min(err,scale) for err in errors)/(len(rows)*scale)
+    fidelity=(len(rows)*score+float(prior_strength)*float(prior_fidelity))/(len(rows)+float(prior_strength))
+    fidelity=min(1.0,max(0.01,fidelity))
+    return {"fidelity":fidelity,"basis":"measured-history","n":len(rows),
+            "mae":sum(errors)/len(errors),"score":score,"scale":scale,
+            "truth":"refused: measured route record, not truth"}
+
+def many_wrongs_measured(rows, *, ballast=0, bound=MAX_ESTIMATE, scale=1.0):
+    """many_wrongs where each row is (value, history, root): fidelity
+    is measured from history, never taken from a declared number.
+    Same-root copies collapse first, as many_wrongs_rooted."""
+    prepared=[]; detail={}
+    for item in rows:
+        try: value,history,root=item
+        except Exception: raise ValueError("measured rows must be (value, history, root) triples") from None
+        m=measured_fidelity(history,scale=scale)
+        rid=_root_id(root)
+        prepared.append((value,m["fidelity"],root))
+        detail.setdefault(rid,[]).append(m)
+    out=many_wrongs_rooted(prepared,ballast=ballast,bound=bound)
+    out["fidelity_basis"]="measured-history"
+    out["fidelity_detail"]={r:detail[r] for r in sorted(detail)}
+    return out
 
 def self_test():
     assert quorum_sensing(1)["state"] == "gathering"

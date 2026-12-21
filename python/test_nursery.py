@@ -33,9 +33,9 @@ def check(name, condition):
 def seeded():
     n = Nursery()
     n.observe("a1", "alpha", "alpha", "root-a", observed_at=0.0,
-              vector=(1.0, 0.0), cues=("shared", "alpha-cue"))
+              vector=(1.0, 0.0), cues=("shared", "alpha-cue"), parents=())
     n.observe("b1", "beta", "beta", "root-b", observed_at=0.0,
-              vector=(0.0, 1.0), cues=("shared",))
+              vector=(0.0, 1.0), cues=("shared",), parents=())
     return n
 
 
@@ -51,7 +51,7 @@ check("still quarantine", n.status("alpha") == "quarantine")
 
 # 2. Independent roots + separation graduate.
 n.observe("a12", "alpha", "alpha", "root-z", observed_at=12.0,
-          vector=(0.99, 0.01), cues=("alpha-cue",))
+          vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
 check("two roots eligible", n.promote("alpha")["eligible"])
 check("graduated working", n.status("alpha") == "working")
 
@@ -69,9 +69,9 @@ check("actr probability in (0,1)", 0.0 < actr["probability"] < 1.0)
 
 # 4. Fan penalty: a cue pointing at everything points weakly.
 n3 = Nursery()
-n3.observe("x1", "x", "x", "r1", observed_at=0.0, cues=("rare", "common"))
-n3.observe("y1", "y", "y", "r2", observed_at=0.0, cues=("common",))
-n3.observe("z1", "z", "z", "r3", observed_at=0.0, cues=("common",))
+n3.observe("x1", "x", "x", "r1", observed_at=0.0, cues=("rare", "common"), parents=())
+n3.observe("y1", "y", "y", "r2", observed_at=0.0, cues=("common",), parents=())
+n3.observe("z1", "z", "z", "r3", observed_at=0.0, cues=("common",), parents=())
 rare = n3.actr_activation("x", ["rare"], now=10.0)["association"]
 common = n3.actr_activation("x", ["common"], now=10.0)["association"]
 check("fan penalises common cue", rare > common)
@@ -79,8 +79,8 @@ check("fan arithmetic", abs((rare - common) - math.log(3)) < 1e-12)
 
 # 5. Base level: frequency and recency both count, power-law decay.
 n4 = Nursery()
-n4.observe("old", "old-claim", "old", "r1", observed_at=0.0)
-n4.observe("new", "new-claim", "new", "r2", observed_at=99.0)
+n4.observe("old", "old-claim", "old", "r1", observed_at=0.0, parents=())
+n4.observe("new", "new-claim", "new", "r2", observed_at=99.0, parents=())
 old_b = n4.actr_activation("old-claim", [], now=100.0)["base_level"]
 new_b = n4.actr_activation("new-claim", [], now=100.0)["base_level"]
 check("recent outranks old at equal count", new_b > old_b)
@@ -88,16 +88,16 @@ check("recent outranks old at equal count", new_b > old_b)
 # 6. Diffusion: restart keeps mass near seeds, sums to one.
 n5 = seeded()
 n5.observe("g1", "gamma", "gamma", "root-g", observed_at=0.0,
-           vector=(-1.0, 0.0), cues=("gamma-cue",))
+           vector=(-1.0, 0.0), cues=("gamma-cue",), parents=())
 diff = n5.diffusion(["alpha"])
 check("diffusion sums to one", abs(sum(diff.values()) - 1.0) < 1e-9)
 check("seed keeps most mass", diff["alpha"] > diff["beta"] > diff["gamma"])
 
 # 7. Hopfield margin: separated graduates, blended abstains.
 n6 = Nursery(margin_threshold=0.05)
-n6.observe("p1", "p", "p", "r1", vector=(1.0, 0.0))
-n6.observe("p2", "p", "p", "r2", vector=(1.0, 0.0))
-n6.observe("q1", "q", "q", "r3", vector=(0.999, 0.01))
+n6.observe("p1", "p", "p", "r1", vector=(1.0, 0.0), parents=())
+n6.observe("p2", "p", "p", "r2", vector=(1.0, 0.0), parents=())
+n6.observe("q1", "q", "q", "r3", vector=(0.999, 0.01), parents=())
 check("near-duplicate rival blocks graduation",
       not n6.promote("p")["eligible"])
 blend = n6.retrieve((1.0, 0.005))
@@ -111,7 +111,7 @@ check("self mass dominates", hit["ranked"][0]["mass"] > 0.99)
 # 8. Contradiction demotes; disputed stays investigable; re-graduates.
 n8 = seeded()
 n8.observe("a2", "alpha", "alpha", "root-z", observed_at=1.0,
-           vector=(0.99, 0.01), cues=("alpha-cue",))
+           vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
 n8.promote("alpha")
 check("working before contradiction", n8.status("alpha") == "working")
 n8.contradict("alpha", "c1", "rival report", source_id="keeper")
@@ -125,7 +125,7 @@ check("sustained returns to quarantine", n8.status("alpha") == "quarantine")
 check("consuming gate: spent roots cannot re-graduate",
       not n8.promote("alpha")["eligible"])
 n8.observe("a3", "alpha", "alpha", "root-fresh", observed_at=2.0,
-           vector=(0.99, 0.01), cues=("alpha-cue",))
+           vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
 n8.promote("alpha")
 check("re-graduates on a fresh root", n8.status("alpha") == "working")
 
@@ -163,13 +163,13 @@ check("consolidation logged with provenance",
 # 11. Provenance refusals.
 for name, fn in [
         ("anonymous observation refused",
-         lambda: seeded().observe("z", "z", "z", "")),
+         lambda: seeded().observe("z", "z", "z", "", parents=())),
         ("unknown parent refused",
          lambda: seeded().observe("z", "z", "z", "r", parents=("nope",))),
         ("duplicate id refused",
-         lambda: seeded().observe("a1", "z", "z", "r")),
+         lambda: seeded().observe("a1", "z", "z", "r", parents=())),
         ("zero vector refused",
-         lambda: seeded().observe("z", "z", "z", "r", vector=(0.0, 0.0)))]:
+         lambda: seeded().observe("z", "z", "z", "r", vector=(0.0, 0.0), parents=()))]:
     try:
         fn()
         check(name, False)
@@ -187,15 +187,15 @@ def build(order):
     for i in order:
         oid, key, root, vec = rows[i]
         n.observe(oid, key, key, root, observed_at=float(i),
-                  vector=vec, cues=("c",))
+                  vector=vec, cues=("c",), parents=())
     return n
 check("canonical hash order-independent",
       build([0, 1, 2]).canonical_hash() == build([2, 1, 0]).canonical_hash())
 # (2) Supersession: tombstone retained, head canonical, no promotion.
 ns = seeded()
-ns.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01))
+ns.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01), parents=())
 ns.promote("alpha")
-ns.observe("a9", "alpha-v2", "alpha revised", "root-a", vector=(1.0, 0.0))
+ns.observe("a9", "alpha-v2", "alpha revised", "root-a", vector=(1.0, 0.0), parents=())
 ns.supersede("alpha", "alpha-v2", source_id="keeper", reason="revised")
 check("superseded tombstone retained",
       ns.status("alpha") == "superseded" and "a1" in ns.observations)
@@ -206,7 +206,7 @@ check("tombstone excluded from rank",
       all(r["claim_key"] != "alpha" for r in ns.rank([], now=1.0)))
 for name, fn in [
         ("observe into tombstone refused",
-         lambda: ns.observe("ax", "alpha", "x", "r")),
+         lambda: ns.observe("ax", "alpha", "x", "r", parents=())),
         ("double supersession refused",
          lambda: ns.supersede("alpha", "beta", source_id="keeper", reason="revised")),
         ("supersede into tombstone refused",
@@ -219,7 +219,7 @@ for name, fn in [
         check(name, True)
 # (3) Consuming: check consumes nothing; promote consumes; idempotent.
 nc = seeded()
-nc.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01))
+nc.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01), parents=())
 for _ in range(5):
     nc.promotion_check("alpha")
 check("check consumes nothing", nc.promote("alpha")["eligible"])
@@ -241,7 +241,7 @@ for name, fn in [
         ("margin bound", lambda: Nursery(margin_threshold=3)),
         ("eta bound", lambda: Nursery(oja_eta=2)),
         ("observed_at bound",
-         lambda: seeded().observe("z", "z", "z", "r", observed_at=-1)),
+         lambda: seeded().observe("z", "z", "z", "r", observed_at=-1, parents=())),
         ("strength bound",
          lambda: seeded().consolidate("alpha", "beta", source_id="keeper",
                                       strength=2)),
@@ -252,7 +252,7 @@ for name, fn in [
     except ValueError:
         check(name, True)
 _extreme = Nursery(tau=20, noise=0.01)
-_extreme.observe("o", "c", "c", "r", observed_at=0.0)
+_extreme.observe("o", "c", "c", "r", observed_at=0.0, parents=())
 check("probability bounded at extremes",
       0.0 <= _extreme.actr_activation("c", [], now=1e6)["probability"]
       <= 1.0)
@@ -310,8 +310,8 @@ check("full decay prunes edges", nd.decay_edges(1.0, source_id="keeper") == {})
 # tombstone / honest use.
 # Honest: single corroborated claim, no rival, graduates + retrieves.
 nh = Nursery()
-nh.observe("h1", "only", "only", "r1", vector=(1.0, 0.0))
-nh.observe("h2", "only", "only", "r2", vector=(1.0, 0.0))
+nh.observe("h1", "only", "only", "r1", vector=(1.0, 0.0), parents=())
+nh.observe("h2", "only", "only", "r2", vector=(1.0, 0.0), parents=())
 check("honest single claim graduates", nh.promote("only")["eligible"]
       and nh.status("only") == "working")
 check("honest single retrieve not blend",
@@ -327,7 +327,7 @@ nh.resolve("only", "f2", source_id="keeper", disposition="sustained")
 check("sustained needs fresh root",
       nh.status("only") == "quarantine"
       and not nh.promote("only")["eligible"])
-nh.observe("h3", "only", "only", "r3", vector=(1.0, 0.0))
+nh.observe("h3", "only", "only", "r3", vector=(1.0, 0.0), parents=())
 check("fresh root re-graduates", nh.promote("only")["eligible"])
 for name, fn in [
         ("unknown resolve refused",
@@ -348,32 +348,32 @@ for name, fn in [
         ("string parents refused",
          lambda: nl.observe("x2", "alpha", "alpha", "c", parents="a1")),
         ("string cues refused",
-         lambda: nl.observe("x3", "alpha", "alpha", "c", cues="shared"))]:
+         lambda: nl.observe("x3", "alpha", "alpha", "c", cues="shared", parents=()))]:
     try:
         fn(); check(name, False)
     except ValueError:
         check(name, True)
-nl.observe("w1", "alpha", "alpha", " root-a ", vector=(1.0, 0.0))
+nl.observe("w1", "alpha", "alpha", " root-a ", vector=(1.0, 0.0), parents=())
 check("whitespace source is same root",
       nl.roots_for("alpha") == frozenset({"root-a"}))
 # Degenerate centroid + cross-claim dimension mismatch.
 ndg = Nursery()
-ndg.observe("d1", "deg", "deg", "r1", vector=(1.0, 0.0))
-ndg.observe("d2", "deg", "deg", "r2", vector=(-1.0, 0.0))
+ndg.observe("d1", "deg", "deg", "r1", vector=(1.0, 0.0), parents=())
+ndg.observe("d2", "deg", "deg", "r2", vector=(-1.0, 0.0), parents=())
 check("degenerate centroid blocks, no raise",
       not ndg.promote("deg")["eligible"]
       and ndg.hopfield_margin("deg")["margin_status"]
       == "degenerate_centroid")
 ndm = seeded()
 try:
-    ndm.observe("m1", "gamma", "g", "r3", vector=(1.0, 0.0, 0.0))
+    ndm.observe("m1", "gamma", "g", "r3", vector=(1.0, 0.0, 0.0), parents=())
     check("dimension mismatch refused", False)
 except ValueError:
     check("dimension mismatch refused", True)
 # Diffusion: negative edge does not diffuse positive; bounds/seeds.
 nn = Nursery()
-nn.observe("n1", "alpha", "a", "r1")
-nn.observe("n2", "beta", "b", "r2")
+nn.observe("n1", "alpha", "a", "r1", parents=())
+nn.observe("n2", "beta", "b", "r2", parents=())
 for _ in range(50):
     nn.consolidate("alpha", "beta", source_id="keeper", strength=-1.0)
 diff_neg = nn.diffusion(["alpha"])
@@ -390,7 +390,7 @@ for name, fn in [
         ("bool min_roots refused", lambda: Nursery(min_roots=True)),
         ("bool beta refused", lambda: Nursery(beta=True)),
         ("bool vector refused",
-         lambda: Nursery().observe("z", "z", "z", "r", vector=(True, 0))),
+         lambda: Nursery().observe("z", "z", "z", "r", vector=(True, 0), parents=())),
         ("NaN strength refused",
          lambda: nn.consolidate("alpha", "beta", source_id="keeper",
                                 strength=float("nan")))]:
@@ -455,27 +455,27 @@ for name, fn in [
 
 # Supersession laundering: spent roots + contradictions travel.
 nsup = Nursery()
-nsup.observe("s1", "old", "x", "src-a", vector=(1.0, 0.0))
-nsup.observe("s2", "old", "x", "src-b", vector=(1.0, 0.0))
+nsup.observe("s1", "old", "x", "src-a", vector=(1.0, 0.0), parents=())
+nsup.observe("s2", "old", "x", "src-b", vector=(1.0, 0.0), parents=())
 nsup.promote("old")
 nsup.contradict("old", "c1", "doubt", source_id="keeper")
-nsup.observe("t1", "new", "x", "src-a", vector=(1.0, 0.0))
-nsup.observe("t2", "new", "x", "src-b", vector=(1.0, 0.0))
+nsup.observe("t1", "new", "x", "src-a", vector=(1.0, 0.0), parents=())
+nsup.observe("t2", "new", "x", "src-b", vector=(1.0, 0.0), parents=())
 nsup.supersede("old", "new", source_id="keeper", reason="revised")
 check("supersession carries dispute", nsup.status("new") == "disputed")
 nsup.resolve("new", "c1", source_id="keeper", disposition="sustained")
 check("supersession cannot re-spend roots",
       not nsup.promote("new")["eligible"])
-nsup.observe("t3", "new", "x", "src-c", vector=(1.0, 0.0))
+nsup.observe("t3", "new", "x", "src-c", vector=(1.0, 0.0), parents=())
 check("successor fresh root graduates",
       nsup.promote("new")["eligible"] and nsup.status("new") == "working")
 check("carried-consumed snapshot rollbacks exact",
       nsup.rollback(nsup.snapshot()) == nsup.snapshot()["sha256"])
 # Tombstone ghost does not vote in ACT-R fan.
 ng = Nursery()
-ng.observe("g1", "live", "x", "r1", cues=("shared",))
-ng.observe("g2", "dead", "x", "r2", cues=("shared",))
-ng.observe("g3", "head", "x", "r3")
+ng.observe("g1", "live", "x", "r1", cues=("shared",), parents=())
+ng.observe("g2", "dead", "x", "r2", cues=("shared",), parents=())
+ng.observe("g3", "head", "x", "r3", parents=())
 before_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
 ng.supersede("dead", "head", source_id="keeper", reason="revised")
 after_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
@@ -484,34 +484,34 @@ check("tombstone excluded from fan", after_fan > before_fan)
 # 14. Probe joint II: canonical labels, chain re-spend, rollback
 # history/margin/types, vector scaling, rank generator, cue cap.
 np2 = seeded()
-np2.observe("c1", "alpha", "alpha", "Root-A", vector=(1.0, 0.0))
-np2.observe("c2", "alpha", "alpha", "root-a\u200b", vector=(1.0, 0.0))
+np2.observe("c1", "alpha", "alpha", "Root-A", vector=(1.0, 0.0), parents=())
+np2.observe("c2", "alpha", "alpha", "root-a\u200b", vector=(1.0, 0.0), parents=())
 check("case/zero-width source is same root",
       np2.roots_for("alpha") == frozenset({"root-a"})
       and not np2.promote("alpha")["eligible"])
 for name, fn in [
         ("empty content refused",
-         lambda: seeded().observe("z", "z", "", "r")),
+         lambda: seeded().observe("z", "z", "", "r", parents=())),
         ("zero-width claim refused",
-         lambda: Nursery().observe("z", "\u200b", "x", "r")),
+         lambda: Nursery().observe("z", "\u200b", "x", "r", parents=())),
         ("falsy vector refused",
-         lambda: Nursery().observe("z", "z", "x", "r", vector=0)),
+         lambda: Nursery().observe("z", "z", "x", "r", vector=0, parents=())),
         ("dict vector refused",
          lambda: Nursery().observe("z", "z", "x", "r",
-                                   vector={1: 9, 0: 9})),
+                                   vector={1: 9, 0: 9}, parents=())),
         ("huge int beta refused as ValueError",
          lambda: Nursery(beta=10 ** 400)),
         ("cue count bound",
          lambda: Nursery().observe(
              "z", "z", "x", "r",
-             cues=tuple(f"cue-{i}" for i in range(129))))]:
+             cues=tuple(f"cue-{i}" for i in range(129)), parents=()))]:
     try:
         fn(); check(name, False)
     except ValueError:
         check(name, True)
 def _child_before_parent():
     n = Nursery()
-    n.observe("p", "a", "x", "r1", observed_at=100.0)
+    n.observe("p", "a", "x", "r1", observed_at=100.0, parents=())
     return n.observe("c", "a", "x", "r2", parents=("p",),
                      observed_at=0.0)
 try:
@@ -520,8 +520,8 @@ except ValueError:
     check("child predates parent refused", True)
 # Vector scaling: huge and tiny both normalise, never zero-store.
 nv = Nursery()
-nv.observe("v1", "big", "x", "r1", vector=(1e308, 1e308))
-nv.observe("v2", "tiny", "x", "r2", vector=(1e-320, 0.0))
+nv.observe("v1", "big", "x", "r1", vector=(1e308, 1e308), parents=())
+nv.observe("v2", "tiny", "x", "r2", vector=(1e-320, 0.0), parents=())
 check("huge vector normalised not zero",
       abs(nv.observations["v1"].vector[0] - 2 ** -0.5) < 1e-12)
 check("tiny vector normalised",
@@ -529,24 +529,24 @@ check("tiny vector normalised",
 # Consuming gate across a supersession chain cannot re-spend.
 nchain = Nursery()
 for oid, claim, root in [("a1", "a", "s1"), ("a2", "a", "s2")]:
-    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
+    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0), parents=())
 nchain.promote("a")
 for oid, claim, root in [("b1", "b", "s3"), ("b2", "b", "s4")]:
-    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
+    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0), parents=())
 nchain.supersede("a", "b", source_id="keeper", reason="revised")
 nchain.promote("b")
 check("chain consumed union kept",
       nchain.associations["b"].consumed_roots
       == frozenset({"s1", "s2", "s3", "s4"}))
 for oid, claim, root in [("c1", "c", "s1"), ("c2", "c", "s2")]:
-    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0))
+    nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0), parents=())
 nchain.supersede("b", "c", source_id="keeper", reason="revised")
 check("chain cannot re-spend ancestor roots",
       not nchain.promote("c")["eligible"])
 # Carried contradiction collision never overwrites successor's own.
 ncoll = Nursery()
-ncoll.observe("o1", "old", "x", "r1")
-ncoll.observe("n1", "new", "x", "r2")
+ncoll.observe("o1", "old", "x", "r1", parents=())
+ncoll.observe("n1", "new", "x", "r2", parents=())
 ncoll.contradict("old", "c1", "old doubt", source_id="keeper")
 ncoll.contradict("new", "c1", "new doubt", source_id="keeper")
 ncoll.contradict("new", "old:c1", "new prefixed doubt", source_id="keeper")
@@ -572,23 +572,23 @@ except ValueError:
 # Shared cues: one link however many; negative edge vetoes cue link.
 ncue = Nursery()
 ncue.observe("a", "a", "x", "r1",
-             cues=tuple(f"shared-{i}" for i in range(10)))
+             cues=tuple(f"shared-{i}" for i in range(10)), parents=())
 ncue.observe("b", "b", "x", "r2",
-             cues=tuple(f"shared-{i}" for i in range(10)))
-ncue.observe("c", "c", "x", "r3", cues=("shared-0",))
+             cues=tuple(f"shared-{i}" for i in range(10)), parents=())
+ncue.observe("c", "c", "x", "r3", cues=("shared-0",), parents=())
 diff_cue = ncue.diffusion(["a"], steps=1)
 check("shared cue count capped at one link",
       abs(diff_cue["b"] - diff_cue["c"]) < 1e-12)
 nveto = Nursery()
-nveto.observe("a", "a", "x", "r1", cues=("x",))
-nveto.observe("b", "b", "x", "r2", cues=("x",))
+nveto.observe("a", "a", "x", "r1", cues=("x",), parents=())
+nveto.observe("b", "b", "x", "r2", cues=("x",), parents=())
 for _ in range(50):
     nveto.consolidate("a", "b", source_id="keeper", strength=-1.0)
 check("negative edge vetoes shared-cue diffusion",
       nveto.diffusion(["a"], steps=1)["b"] == 0.0)
 # ACT-R: future excluded, probability open interval at saturation.
 nfut = Nursery(decay=2.0, tau=-20.0, noise=1e-9)
-nfut.observe("f1", "f", "x", "r1", observed_at=1000.0)
+nfut.observe("f1", "f", "x", "r1", observed_at=1000.0, parents=())
 try:
     nfut.actr_activation("f", [], now=0.0)
     check("future-only activation refused", False)
@@ -598,9 +598,9 @@ p_sat = nfut.actr_activation("f", [], now=1000.0)["probability"]
 check("probability strictly inside (0,1)", 0.0 < p_sat < 1.0)
 # Retrieve: degenerate named + abstains; failed retrieve not counted.
 ndeg2 = Nursery()
-ndeg2.observe("d1", "deg", "x", "r1", vector=(1.0, 0.0))
-ndeg2.observe("d2", "deg", "x", "r2", vector=(-1.0, 0.0))
-ndeg2.observe("e1", "ok", "x", "r3", vector=(0.0, 1.0))
+ndeg2.observe("d1", "deg", "x", "r1", vector=(1.0, 0.0), parents=())
+ndeg2.observe("d2", "deg", "x", "r2", vector=(-1.0, 0.0), parents=())
+ndeg2.observe("e1", "ok", "x", "r3", vector=(0.0, 1.0), parents=())
 ret = ndeg2.retrieve((0.0, 1.0))
 check("retrieve abstains on degenerate present",
       ret["abstain"] and "deg" in ret["reason"])
@@ -618,9 +618,9 @@ def rehashed2(state):
         state, sort_keys=True, allow_nan=False).encode()).hexdigest(),
         "state": state}
 nr2 = Nursery()
-nr2.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0))
-nr2.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0))
-nr2.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0))
+nr2.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0), parents=())
+nr2.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0), parents=())
+nr2.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0), parents=())
 nr2.promote("alpha")
 snap2 = nr2.snapshot()
 def mutated2(fn):
@@ -671,7 +671,7 @@ check("rollback honest still exact after breaks",
       and nr2.status("alpha") == "working")
 # Tombstone edge: live supersede migrates edges to head.
 nedge = seeded()
-nedge.observe("g1", "gamma", "x", "root-g", vector=(-1.0, 0.0))
+nedge.observe("g1", "gamma", "x", "root-g", vector=(-1.0, 0.0), parents=())
 nedge.consolidate("alpha", "gamma", source_id="keeper")
 nedge.supersede("alpha", "beta", source_id="keeper", reason="revised")
 check("edges migrate off tombstone",
@@ -681,7 +681,7 @@ check("migrated-edge snapshot rollbacks exact",
       nedge.rollback(nedge.snapshot()) == nedge.snapshot()["sha256"])
 # Deep lineage rolls back iteratively.
 ndeep = Nursery()
-ndeep.observe("d0", "deep", "x", "r1")
+ndeep.observe("d0", "deep", "x", "r1", parents=())
 for i in range(1, 3000):
     ndeep.observe(f"d{i}", "deep", "x", "copier",
                   parents=(f"d{i-1}",), observed_at=float(i))
@@ -694,7 +694,7 @@ check("deep chain rollback exact",
 # P1 genuine arm: declared independent verifier contributes root;
 # undeclared child remains a copy.
 np1 = Nursery()
-np1.observe("a1", "claim", "x", "s1", vector=(1.0, 0.0))
+np1.observe("a1", "claim", "x", "s1", vector=(1.0, 0.0), parents=())
 np1.observe("a2", "claim", "verified x", "s2", parents=("a1",),
             independent=True, vector=(1.0, 0.0))
 check("independent verifier is a root",
@@ -703,7 +703,7 @@ check("independent verifier is a root",
 check("independent snapshot rollbacks exact",
       np1.rollback(np1.snapshot()) == np1.snapshot()["sha256"])
 np1b = Nursery()
-np1b.observe("a1", "claim", "x", "s1")
+np1b.observe("a1", "claim", "x", "s1", parents=())
 np1b.observe("a2", "claim", "copy x", "s2", parents=("a1",))
 check("undeclared child still a copy",
       np1b.roots_for("claim") == {"s1"}
@@ -712,12 +712,12 @@ check("undeclared child still a copy",
 # blocker stands. Root of old claim and keeper may supersede,
 # with a stated reason. Honest successor still promotes.
 np4 = Nursery()
-np4.observe("r1", "rival", "x", "root-r1", vector=(1.0, 0.1))
-np4.observe("r2", "rival", "x", "root-r2", vector=(1.0, 0.1))
+np4.observe("r1", "rival", "x", "root-r1", vector=(1.0, 0.1), parents=())
+np4.observe("r2", "rival", "x", "root-r2", vector=(1.0, 0.1), parents=())
 np4.promote("rival")
-np4.observe("t1", "target", "x", "root-t1", vector=(1.0, 0.0))
-np4.observe("t2", "target", "x", "root-t2", vector=(1.0, 0.0))
-np4.observe("j1", "junk", "junk", "mallory")
+np4.observe("t1", "target", "x", "root-t1", vector=(1.0, 0.0), parents=())
+np4.observe("t2", "target", "x", "root-t2", vector=(1.0, 0.0), parents=())
+np4.observe("j1", "junk", "junk", "mallory", parents=())
 check("near-duplicate target blocked before attack",
       not np4.promotion_check("target")["eligible"])
 for name, fn in [
@@ -747,8 +747,8 @@ check("old-root supersession clears margin, target promotes",
       and np4.status("target") == "working")
 # P8: contradict carries contradictor; resolve authority split.
 np8 = Nursery()
-np8.observe("o1", "claim", "x", "alice", vector=(1.0, 0.0))
-np8.observe("o2", "claim", "x", "bob", vector=(1.0, 0.0))
+np8.observe("o1", "claim", "x", "alice", vector=(1.0, 0.0), parents=())
+np8.observe("o2", "claim", "x", "bob", vector=(1.0, 0.0), parents=())
 np8.promote("claim")
 for name, fn in [
         ("contradict empty reason refused", lambda:
@@ -803,19 +803,19 @@ check("edge-source snapshot rollbacks exact",
 # Margin latch: rival arriving demotes working; separation
 # returning restores; honest snapshot rollbacks throughout.
 nlatch = Nursery()
-nlatch.observe("a1", "alpha", "x", "s1", vector=(1.0, 0.0))
-nlatch.observe("a2", "alpha", "x", "s2", vector=(1.0, 0.0))
+nlatch.observe("a1", "alpha", "x", "s1", vector=(1.0, 0.0), parents=())
+nlatch.observe("a2", "alpha", "x", "s2", vector=(1.0, 0.0), parents=())
 nlatch.promote("alpha")
-nlatch.observe("b1", "beta", "near x", "s3", vector=(1.0, 0.01))
+nlatch.observe("b1", "beta", "near x", "s3", vector=(1.0, 0.01), parents=())
 check("rival arrival demotes working (not latched)",
       nlatch.status("alpha") == "quarantine"
       and nlatch.associations["alpha"].margin_demoted)
 check("latched-state snapshot rollbacks exact",
       nlatch.rollback(nlatch.snapshot()) == nlatch.snapshot()["sha256"])
 nlatch.observe("b2", "beta", "far x", "s4", vector=(0.0, 1.0),
-               observed_at=1.0)
+               observed_at=1.0, parents=())
 nlatch.observe("b3", "beta", "far x", "s5", vector=(0.0, 1.0),
-               observed_at=2.0)
+               observed_at=2.0, parents=())
 check("separation returning restores working",
       nlatch.status("alpha") == "working")
 # Validator fuzz (Hermes bar): 1000 random public-API sequences,
@@ -841,7 +841,7 @@ for _seq in range(1000):
                            _rng.choice(["s1", "s2", "s3", "keeper"]),
                            observed_at=float(_step),
                            vector=(_math.cos(_ang), _math.sin(_ang)),
-                           cues=("cue",))
+                           cues=("cue",), parents=())
             elif _op == 3:
                 _n.promote(_claim)
             elif _op == 4:
@@ -897,8 +897,8 @@ check("fuzz no working without passing gate",
 # are not applicable, never a trap for the first claim; paired
 # controls: identical rival and degenerate centroid refuse.
 _ng = Nursery()
-_ng.observe("g1", "solo", "solo", "root-a", observed_at=0.0)
-_ng.observe("g2", "solo", "solo", "root-z", observed_at=1.0)
+_ng.observe("g1", "solo", "solo", "root-a", observed_at=0.0, parents=())
+_ng.observe("g2", "solo", "solo", "root-z", observed_at=1.0, parents=())
 check("no-geometry margin_status",
       _ng.hopfield_margin("solo")["margin_status"] == "no_geometry")
 check("no-geometry two roots graduate",
@@ -906,25 +906,25 @@ check("no-geometry two roots graduate",
       and _ng.status("solo") == "working")
 _nr = Nursery()
 _nr.observe("r1", "lone", "lone", "root-a", observed_at=0.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 _nr.observe("r2", "lone", "lone", "root-z", observed_at=1.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 check("no-rival margin_status",
       _nr.hopfield_margin("lone")["margin_status"] == "no_rival")
 check("no-rival two roots graduate",
       _nr.promote("lone")["eligible"]
       and _nr.status("lone") == "working")
 _nr.observe("r3", "twin", "twin", "root-a", observed_at=2.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 _nr.observe("r4", "twin", "twin", "root-z", observed_at=3.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 check("identical rival margin refuses",
       not _nr.promote("twin")["eligible"])
 _dg = Nursery()
 _dg.observe("d1", "cancel", "cancel", "root-a", observed_at=0.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 _dg.observe("d2", "cancel", "cancel", "root-z", observed_at=1.0,
-            vector=(-1.0, 0.0))
+            vector=(-1.0, 0.0), parents=())
 check("degenerate centroid margin_status",
       _dg.hopfield_margin("cancel")["margin_status"]
       == "degenerate_centroid")
@@ -933,12 +933,12 @@ check("degenerate centroid refuses",
 # Retrievals validated (Qwen e143): abstention is a completed
 # retrieval (counted, marker logged); a refused/raising retrieve
 # is not. Rollback refuses a counter that does not match its
-# retrieve markers, even rehashed; snapshot v5, v4 refused.
+# retrieve markers, even rehashed; snapshot v6, v5 refused.
 _ab = Nursery()
 _ab.observe("a1", "x", "x", "root-a", observed_at=0.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 _ab.observe("a2", "y", "y", "root-a", observed_at=0.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 _before = _ab.retrievals
 _res = _ab.retrieve((1.0, 0.0))
 check("abstention counted as retrieval",
@@ -968,10 +968,10 @@ def _refused(snap):
 _rt = Nursery()
 _rt.retrieve((1.0, 0.0))  # empty nursery: completed, counted
 _rt.observe("r1", "x", "x", "root-a", observed_at=0.0,
-            vector=(1.0, 0.0))
+            vector=(1.0, 0.0), parents=())
 _rt.retrieve((1.0, 0.0))
 _snap_rt = _rt.snapshot()
-check("retrievals snapshot v5", _snap_rt["state"]["version"] == 5
+check("retrievals snapshot v6", _snap_rt["state"]["version"] == 6
       and _snap_rt["state"]["retrievals"] == 2)
 check("retrievals honest rollback exact",
       Nursery().rollback(_copy.deepcopy(_snap_rt))
@@ -1009,4 +1009,23 @@ except ValueError:
 check("raising retrieve logs no marker",
       len(_rt.events) == _before_events and _rt.retrievals == 2)
 
+# Parents distinction: omitted != origin != derived.
+_np=Nursery()
+_np.observe("u1","claim","x","root-u")  # omitted: undeclared
+_np.observe("u2","claim","x","root-v")  # omitted again
+check("parents omitted mints no root", _np.roots_for("claim")==frozenset())
+check("parents omitted cannot promote", not _np.promote("claim")["eligible"])
+_np.observe("o1","claim","x","root-a",parents=())
+check("parents=() declares one origin root", _np.roots_for("claim")==frozenset({"root-a"}))
+_np.observe("c1","claim","x copy","copier",parents=("o1",))
+check("named parents copy adds no root", _np.roots_for("claim")==frozenset({"root-a"}))
+_np.observe("v1","claim","x verified","root-b",parents=("o1",),independent=True)
+check("named parents independent adds root", _np.roots_for("claim")==frozenset({"root-a","root-b"}))
+try:
+    Nursery().observe("z","c","x","r",independent=True); _ind=False
+except ValueError:
+    _ind=True
+check("independent without named parents refused", _ind)
+_snap=_np.snapshot(); _np2=Nursery(); _np2.rollback(_snap)
+check("parents null survives snapshot", _np2.observations["u1"].parents is None and _np2.observations["o1"].parents==())
 print(f"nursery suite ALL PASS ({PASS} checks)")
