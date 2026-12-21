@@ -45,7 +45,7 @@ ENTRIES = [
     ("nursery.py", ["nursery.py"], 0,
      "memory quarantine self-test; lineage gates promotion", {}),
     ("test_nursery.py", ["test_nursery.py"], 0,
-     "199 falsifiable checks; parents None/()/named, Grok eight invariants, activation ranks", {}),
+     "205 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused", {}),
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,

@@ -370,14 +370,14 @@ try:
     check("dimension mismatch refused", False)
 except ValueError:
     check("dimension mismatch refused", True)
-# Diffusion: negative edge does not diffuse positive; bounds/seeds.
+# Diffusion: negative strength decays to zero, never negative; bounds/seeds.
 nn = Nursery()
 nn.observe("n1", "alpha", "a", "r1", parents=())
 nn.observe("n2", "beta", "b", "r2", parents=())
 for _ in range(50):
     nn.consolidate("alpha", "beta", source_id="keeper", strength=-1.0)
 diff_neg = nn.diffusion(["alpha"])
-check("negative edge does not diffuse",
+check("negative strength from zero stays zero, does not diffuse",
       diff_neg["beta"] == 0.0 and abs(sum(diff_neg.values()) - 1) < 1e-9)
 for name, fn in [
         ("diffusion steps bound", lambda: nn.diffusion(["alpha"], steps=0)),
@@ -569,7 +569,7 @@ try:
     check("empty rank validates inputs", False)
 except ValueError:
     check("empty rank validates inputs", True)
-# Shared cues: one link however many; negative edge vetoes cue link.
+# Shared cues: one link however many; decay does not veto cue link.
 ncue = Nursery()
 ncue.observe("a", "a", "x", "r1",
              cues=tuple(f"shared-{i}" for i in range(10)), parents=())
@@ -584,8 +584,9 @@ nveto.observe("a", "a", "x", "r1", cues=("x",), parents=())
 nveto.observe("b", "b", "x", "r2", cues=("x",), parents=())
 for _ in range(50):
     nveto.consolidate("a", "b", source_id="keeper", strength=-1.0)
-check("negative edge vetoes shared-cue diffusion",
-      nveto.diffusion(["a"], steps=1)["b"] == 0.0)
+check("negative strength decays edge, shared-cue link remains",
+      nveto.edges[("a", "b")] == 0.0
+      and nveto.diffusion(["a"], steps=1)["b"] > 0.0)
 # ACT-R: future excluded, probability open interval at saturation.
 nfut = Nursery(decay=2.0, tau=-20.0, noise=1e-9)
 nfut.observe("f1", "f", "x", "r1", observed_at=1000.0, parents=())
@@ -1028,4 +1029,35 @@ except ValueError:
 check("independent without named parents refused", _ind)
 _snap=_np.snapshot(); _np2=Nursery(); _np2.rollback(_snap)
 check("parents null survives snapshot", _np2.observations["u1"].parents is None and _np2.observations["o1"].parents==())
+# Gemini decay joint (Dec 21 2026): negative strength is true
+# nonnegative decay in consolidate; snapshot refuses negative edges.
+_gd = Nursery()
+for _k in ("a", "b", "c"):
+    _gd.observe(_k + "1", _k, _k, "root-" + _k, parents=())
+_gd.consolidate("a", "b", source_id="keeper", strength=-1.0)
+_gd.consolidate("a", "c", source_id="keeper", strength=0.8)
+_gdiff = _gd.diffusion(["a"])
+check("gemini attack edges nonnegative",
+      _gd.edges[("a", "b")] == 0.0
+      and abs(_gd.edges[("a", "c")] - 0.08) < 1e-12)
+check("gemini attack diffusion bounded conserved",
+      all(0.0 <= v <= 1.0 for v in _gdiff.values())
+      and abs(sum(_gdiff.values()) - 1.0) < 1e-9
+      and _gdiff["b"] == 0.0)
+_gw = Nursery()
+_gw.observe("a1", "a", "a", "root-a", parents=())
+_gw.observe("b1", "b", "b", "root-b", parents=())
+_gw.consolidate("a", "b", source_id="keeper", strength=1.0)
+check("positive consolidation grows edge",
+      abs(_gw.edges[("a", "b")] - 0.1) < 1e-12)
+_gw.consolidate("a", "b", source_id="keeper-2", strength=-1.0)
+check("negative strength decays 0.1 to 0.09",
+      abs(_gw.edges[("a", "b")] - 0.09) < 1e-12)
+check("decay snapshot rollback exact (replay decay rule)",
+      Nursery().rollback(_gw.snapshot()) == _gw.snapshot()["sha256"])
+_gforge = _copy.deepcopy(_gw.snapshot())
+_gforge["state"]["edges"][0][2] = -0.1
+check("snapshot negative edge refused even rehashed",
+      _refused(_rehashed(_gforge)))
+
 print(f"nursery suite ALL PASS ({PASS} checks)")

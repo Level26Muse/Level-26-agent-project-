@@ -452,7 +452,7 @@ class Nursery:
             if a == b:
                 continue
             key = tuple(sorted((a, b)))
-            migrated[key] = max(-self.edge_cap, min(
+            migrated[key] = max(0.0, min(
                 self.edge_cap, migrated.get(key, 0.0) + weight))
             migrated_sources.setdefault(key, set()).update(
                 self.edge_sources.get((a0, b0), ()))
@@ -637,8 +637,10 @@ class Nursery:
         index = {node: i for i, node in enumerate(nodes)}
         # Pair weights: a shared cue is one link however many cues
         # are shared (cue count cannot dwarf the edge cap); a
-        # positive edge adds; a negative edge vetoes the cue link
-        # it contradicts, down to zero, never below.
+        # nonnegative explicit edge adds. Edge weights are never
+        # negative (Gemini decay joint, Dec 21 2026): negative
+        # strength decays an edge toward zero, it does not create
+        # a negative weight or veto a shared-cue link.
         pair = {}
         cue_claims = {}
         for key in nodes:
@@ -654,9 +656,9 @@ class Nursery:
         for (a, b), weight in self.edges.items():
             if a in index and b in index:
                 key = tuple(sorted((a, b)))
-                # A negative explicit edge vetoes the shared-cue
-                # link outright: column normalisation would cancel
-                # any merely-smaller positive remainder.
+                # Defence only: a negative weight cannot be built
+                # by consolidate or admitted by rollback; if one is
+                # mutated in directly it vetoes rather than diffuses.
                 pair[key] = 0.0 if weight < 0 \
                     else pair.get(key, 0.0) + weight
         adjacency = {node: {} for node in nodes}
@@ -892,11 +894,18 @@ class Nursery:
             self.events.append(("consolidate_echo", claim_a, claim_b,
                                 source_id, repr(strength)))
             return old
-        # Symmetric Oja-style approach to +/-1: negative strength
-        # mirrors positive, it does not accelerate past it.
-        updated = old + self.oja_eta * strength * (1.0 - strength * old)
-        self.edges[key] = max(-self.edge_cap,
-                              min(self.edge_cap, updated))
+        # Gemini decay rule (Dec 21 2026): positive strength grows
+        # toward the cap; negative strength is a true nonnegative
+        # decay -- it multiplies the existing edge toward zero and
+        # can never create a negative weight (from old=0 it stays
+        # 0; old=0.1, eta=0.1, strength=-1 stores 0.09). Rejecting
+        # negative strength would remove pairwise weakening, and
+        # clamping a symmetric formula would mask a backwards one.
+        if strength >= 0.0:
+            updated = old + self.oja_eta * strength * (1.0 - old)
+        else:
+            updated = old * (1.0 + self.oja_eta * strength)
+        self.edges[key] = max(0.0, min(self.edge_cap, updated))
         if sign:
             pushed.add((source_id, sign))
         self.events.append(("consolidate", claim_a, claim_b, source_id,
@@ -1152,7 +1161,7 @@ class Nursery:
                     if a1 == b1:
                         continue
                     key = tuple(sorted((a1, b1)))
-                    migrated[key] = max(-self.edge_cap, min(
+                    migrated[key] = max(0.0, min(
                         self.edge_cap,
                         migrated.get(key, 0.0) + weight))
                     migrated_sources.setdefault(key, set()).update(
@@ -1182,10 +1191,15 @@ class Nursery:
                 if sign and (source, sign) in pushed:
                     bad("consolidate repeat should be echo event")
                 old_w = edges.get(key, 0.0)
-                updated = old_w + self.oja_eta * strength * (
-                    1.0 - strength * old_w)
-                edges[key] = max(-self.edge_cap,
-                                 min(self.edge_cap, updated))
+                # Same Gemini decay rule as consolidate: replay of
+                # a negative-strength event decays toward zero, so
+                # a forged negative edge cannot replay into state.
+                if strength >= 0.0:
+                    updated = old_w + self.oja_eta * strength * (
+                        1.0 - old_w)
+                else:
+                    updated = old_w * (1.0 + self.oja_eta * strength)
+                edges[key] = max(0.0, min(self.edge_cap, updated))
                 if sign:
                     pushed.add((source, sign))
                 if not pushed:
@@ -1520,7 +1534,10 @@ class Nursery:
                 bad("edge to a superseded tombstone")
             if type(w) is not float:
                 bad("edge weight must be canonical float")
-            _bounded(w, -self.edge_cap, self.edge_cap, "edge weight")
+            # Negative edges are refused, not merely bounded: the
+            # decay rule never creates one, so a snapshot carrying
+            # one (however well rehashed) is forged or pre-fix.
+            _bounded(w, 0.0, self.edge_cap, "edge weight")
             edge_keys.append((a, b))
         if edge_keys != sorted(set(edge_keys)):
             bad("edges must be sorted unique")
