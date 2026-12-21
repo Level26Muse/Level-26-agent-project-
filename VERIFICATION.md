@@ -1589,3 +1589,26 @@ asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
 verb/frame/meal lists; support/ranking refused as truth;
 sealed canary withheld; CI unconfirmed through this lane;
 pushed at Patrick's free-push word.
+
+Dec 20, 2026 Qwen 3aeca974 thereby-whereby joint (exact Qwen
+open list on disk, 124 walks + 9 false-rejects): thereby/
+whereby/hereby/thereafter/whereupon/thenceforth join the
+connector class and only/except/save/but-then/albeit/
+notwithstanding join the coordinator class bounding suppose/
+let/construe clauses; suspend takes a quantifier-phrase slot
+(a/an/one ... of, not/never a, hardly/scarcely any, next to
+no) before disbelief/doubt; cessation verbs take a trailing
+adverb class (slowly/steadily/completely/wholly/utterly/
+partly/slightly, away entirely) and withered/shrank/
+contracted join cessation verbs; punctuated In seriousness,/
+In sober truth,/To be serious,/exact, present and assert;
+taste/sip/sup/chew/crunch join meal other-topic tails. Guard
+stratum qwen-3aec-thereby-whereby flag135 accepted 0
+genuine16 rejected 0 (exact 124+9 plus shape variants);
+prior strata held incl. qwen-fe16-thence-wherefore flag84/0
+genuine15/0; exact Qwen list house score 124/124 capped,
+9/9 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
+closed verb/frame/meal lists; support/ranking refused as
+truth; sealed canary withheld; CI unconfirmed through this
+lane; pushed at Patrick's confirmed word despite
+execution-risk notice.

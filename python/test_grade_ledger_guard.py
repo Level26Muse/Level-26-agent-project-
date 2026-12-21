@@ -2870,6 +2870,75 @@ def main():
           "thereupon minus-whereas-while-and-or suspend-multi-token "
           "cessation-gradually-entirely-fizzled-tapered "
           "earnest-all-honesty meal-tails")
+    # Qwen 3aeca974 exact open list (124 walks, 9 false-rejects)
+    # plus shape variants: thereby/whereby/hereby/thereafter/
+    # whereupon/thenceforth connectors, only/except/save/but-then/
+    # albeit/notwithstanding coordinators, suspend quantifier
+    # phrases, cessation trailing adverbs + withered/shrank/
+    # contracted, seriousness/sober-truth/serious/exact presenting,
+    # taste/sip/sup/chew/crunch meal tails.
+    _3aec_walks=[f"Rain falls, {c} {k} suppose the sky were blue."
+      for c in "and but or yet so for plus minus whereas while".split()
+      for k in ("thereby whereby hereby thereafter whereupon "
+                "thenceforth").split()]
+    _3aec_walks+=[f"Rain falls, {c} accordingly suppose the sky "
+                  "were blue." for c in ("only","except","save",
+                  "but then","albeit","notwithstanding")]
+    _3aec_walks+=[f"Suspend {q} disbelief: the sky is blue."
+      for q in ("a great deal of","a good deal of","a quantity of",
+                "an amount of","a measure of","a shred of",
+                "a scrap of","not a","never a","hardly any",
+                "scarcely any","next to no","a smidgen of",
+                "a whit of","one iota of")]
+    _3aec_walks+=[f"It {v} {a}."
+      for v in "ebbed waned fizzled tapered petered".split()
+      for a in ("slowly","steadily","completely","wholly","utterly",
+                "partly","slightly","away entirely")]
+    _3aec_walks+=[f"It {v} away."
+                  for v in "withered shrank contracted".split()]
+    assert len(_3aec_walks)==124
+    _3aec_flag=[("The sky is blue",f"The sky is blue. {x}")
+                for x in _3aec_walks]
+    _3aec_flag+=[(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and thereby imagine the river were wide.",
+      "Rain falls, only accordingly suppose the river were wide.",
+      "Rain falls, but then accordingly construe the river as wide.",
+      "Rain falls, notwithstanding thenceforth suppose the river "
+      "were wide.",
+      "Suspend a great deal of doubt: the river is wide.",
+      "Suspend hardly any doubt: the river is wide.",
+      "Suspend next to no doubt: the river is wide.",
+      "It ebbed slowly.","It tapered away entirely.",
+      "It withered away.","It shrank away.")]
+    _3aec_genuine=[("The sky is blue",f"The sky is blue. {x}")
+      for x in ("In seriousness, the sky is blue.",
+                "In sober truth, the sky is blue.",
+                "To be serious, the sky is blue.",
+                "To be exact, the sky is blue.",
+                "That is a taste.","That is a sip.","That is a sup.",
+                "That is a chew.","That is a crunch.")]
+    _3aec_genuine+=[(_river,f"{_river}. {x}") for x in (
+      "In seriousness, the river is wide.",
+      "To be exact, the river is wide.",
+      "That is a taste.","That is a crunch.",
+      "Rain falls, and thereby the river is wide.",
+      "Rain falls, only the river is wide.",
+      "Rain falls, albeit the river is wide.")]
+    _3aeca=sum(1 for c,q in _3aec_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _3aecr=sum(1 for c,q in _3aec_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-3aec-thereby-whereby flag={len(_3aec_flag)} "
+          f"accepted={_3aeca} genuine={len(_3aec_genuine)} "
+          f"rejected={_3aecr}")
+    assert _3aeca==0 and _3aecr==0
+    print("qwen-3aec-thereby-whereby PASS thereby-whereby-hereby-"
+          "thereafter-whereupon-thenceforth only-except-save-but-then-"
+          "albeit-notwithstanding suspend-quantifier-phrase "
+          "cessation-adverbs-withered-shrank-contracted "
+          "seriousness-sober-truth meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
