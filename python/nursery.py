@@ -1417,6 +1417,35 @@ class Nursery:
                 if roots != set(o["roots"]):
                     bad(f"roots of {oid!r} do not recompute from lineage")
                 memo[oid] = roots
+        # Invariant 7e geometry (Gemini): snapshot centroids are
+        # computed once, from the snapshot's own state, before the
+        # per-association loop -- the same centroid/margin
+        # definition as hopfield_margin() and as the final margin
+        # check below (which stays in place as a second layer).
+        # Tombstones are excluded: a superseded rival is not a
+        # rival, so a working claim close only to a tombstone is
+        # honest (the close-rival caveat cuts both ways -- margin
+        # is measured against active claims, at the snapshot's own
+        # threshold; margin 0.0 at threshold 0.0 is not below it).
+        # Defensive shape guards only: malformed shapes are the
+        # loop's own bad() calls to name, never a crash here.
+        snap_centroids, snap_degenerate = {}, set()
+        for _key, _a in assocs.items():
+            if not isinstance(_a, dict) \
+                    or _a.get("status") == "superseded" \
+                    or not isinstance(_a.get("observation_ids"), list):
+                continue
+            vectors = [obs[i]["vector"] for i in _a["observation_ids"]
+                       if i in obs and isinstance(obs[i], dict)
+                       and obs[i].get("vector")]
+            if not vectors:
+                continue
+            mean = [sum(v[d] for v in vectors) / len(vectors)
+                    for d in range(len(vectors[0]))]
+            if math.sqrt(sum(v * v for v in mean)) < 1e-12:
+                snap_degenerate.add(_key)
+            else:
+                snap_centroids[_key] = _finite_vector(mean)
         # Associations: partition, status terms, supersession inverse.
         seen_obs = []
         for key, a in assocs.items():
@@ -1510,6 +1539,44 @@ class Nursery:
                     len(roots) < self.min_roots or a["promotions"] < 1
                     or len(consumed) < self.min_roots):
                 bad("working status does not satisfy provenance terms")
+            # Invariant 7e (Gemini): the working gate, stated in
+            # one place. A working claim's promotions must be
+            # exactly an int >= 1 -- a bool/float/str that merely
+            # compares equal to 1 is not a promotion count (the
+            # generic field check above and the promote-event count
+            # below each catch some of these; this gate states the
+            # rule at the status it protects, so no single loosened
+            # check elsewhere can admit a working claim on a
+            # non-int count) -- and the claim must not be a
+            # degenerate centroid and must stand outside the
+            # Hopfield margin of every active rival, measured on
+            # the snapshot's own geometry (snap_centroids, above).
+            # The final margin check below recomputes this as a
+            # second layer; replay's promote gate is a third, at
+            # promotion time. Close-rival caveat: this gate applies
+            # to working claims only -- an honest snapshot of a
+            # claim a close rival arrived against is quarantine /
+            # margin_demoted, never working, and is not refused
+            # for its low margin.
+            if a["status"] == "working":
+                if type(a["promotions"]) is not int \
+                        or a["promotions"] < 1:
+                    bad("working claim promotions not an int >= 1 "
+                        "(Invariant 7e)")
+                if key in snap_degenerate:
+                    bad("working with degenerate centroid "
+                        "(Invariant 7e)")
+                if key in snap_centroids \
+                        and len(snap_centroids) > 1:
+                    cue = snap_centroids[key]
+                    self_score = sum(x * x for x in cue)
+                    rival = max(
+                        sum(x * y for x, y in zip(cue, c))
+                        for k, c in snap_centroids.items()
+                        if k != key)
+                    if self_score - rival < self.margin_threshold:
+                        bad("working inside Hopfield margin of a "
+                            "rival (Invariant 7e)")
             # Restoration path is provenance-checked too: a fabricated
             # disputed_from="working" must not resolve into working
             # on one root. Promotions and consumed roots stay coupled
