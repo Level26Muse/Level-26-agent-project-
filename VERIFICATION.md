@@ -1674,3 +1674,24 @@ genuine13/0; exact Qwen list house score 105/105 capped,
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
 lane; pushed at Patrick's free-push word.
+
+Dec 21, 2026 Qwen 6b6c34b6 thereinafter joint (exact Qwen
+final open list captured Dec 21, 111 walks + 0 false-rejects;
+list file SHA-256 68f9b99e…6bf53): thereinafter/therebefore/
+hereinabove/herebelow/whereinabove/whenceforth/thenceforward
+join the connector class and supposing/presuming/given/
+admitting/granting-that/on-condition/so-long-as/as-long-as/
+in-case/lest join the coordinator class bounding suppose/let/
+construe clauses; suspend quantifier slot broadens by shape
+(not-a-<noun>-of, not-the-<superlative>, no/any-<noun>[-of],
+merest-<noun>-of, not-a-<adj>) before disbelief/doubt;
+cessation trailing adverbs gain swiftly/speedily. Baseline
+111/111 asserted; after fix exact list house score 111/111
+capped. Guard stratum qwen-6b6c-thereinafter flag121
+accepted 0 genuine4 rejected 0 (exact 111 plus shape
+variants); prior strata held incl. qwen-7afe-thereat
+flag114/0 genuine6/0 and qwen-fa87-thereabout flag142/0
+genuine13/0. Nursery 192, Dot 48 unchanged. Boundaries:
+closed verb/frame/meal lists; support/ranking refused as
+truth; sealed canary withheld; pushed at Patrick's free-push
+word.

@@ -3119,6 +3119,63 @@ def main():
           "herefrom-hereamong-whereat-whereto-wherefrom whether-if-"
           "once-when-whenever-where-wherever-even-if suspend-hint-"
           "shred cessation-quickly in-all-fairness-sincerity")
+    # Qwen 6b6c34b6 exact final open list (111 walks, 0 false)
+    # plus shape variants: thereinafter-class connectors,
+    # supposing-class coordinators, suspend quantifier slot,
+    # cessation swiftly/speedily.
+    _6b6c_walks=[f"Suspend {q} disbelief: the sky is blue."
+      for q in ("not a whit of","not the merest","no slightest",
+                "any slightest","not a single","not one iota of",
+                "not the faintest","no earthly hint of")]
+    _6b6c_walks+=[f"Rain falls, {c} {k} suppose the sky were blue."
+      for c in "and but or yet so for plus minus whereas while".split()
+      for k in ("thereinafter therebefore hereinabove herebelow "
+                "whereinabove whenceforth thenceforward").split()]
+    _6b6c_walks+=[f"Rain falls, {c} accordingly suppose the sky "
+                  "were blue." for c in ("supposing","presuming",
+                  "given","admitting","granting that","on condition",
+                  "so long as","as long as","in case","lest")]
+    _6b6c_walks+=[f"Suspend {q} disbelief: the sky is blue."
+      for q in ("not a jot of","not a tittle of","not a shadow of",
+                "not a smidgen of","not a scintilla of",
+                "not a modicum of","no hint of","any hint of",
+                "merest hint of","no trace of","any trace of")]
+    _6b6c_walks+=[f"It {v} {a}."
+      for v in "ebbed waned fizzled tapered petered withered".split()
+      for a in ("swiftly","speedily")]
+    assert len(_6b6c_walks)==111
+    _6b6c_flag=[("The sky is blue",f"The sky is blue. {x}")
+                for x in _6b6c_walks]
+    _6b6c_flag+=[(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and thereinafter imagine the river were wide.",
+      "Rain falls, and thenceforward imagine the river were wide.",
+      "Rain falls, supposing accordingly suppose the river were wide.",
+      "Rain falls, so long as accordingly suppose the river were wide.",
+      "Rain falls, lest accordingly suppose the river were wide.",
+      "Suspend not a whit of doubt: the river is wide.",
+      "Suspend not a scintilla of doubt: the river is wide.",
+      "Suspend merest hint of doubt: the river is wide.",
+      "It ebbed swiftly.","It withered speedily.")]
+    _6b6c_genuine=[(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and thereinafter the river is wide.",
+      "Rain falls, supposing the river is wide.",
+      "Rain falls, lest the river is wide.",
+      "The sky is blue.")]
+    _6b6ca=sum(1 for c,q in _6b6c_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _6b6cr=sum(1 for c,q in _6b6c_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-6b6c-thereinafter flag={len(_6b6c_flag)} "
+          f"accepted={_6b6ca} genuine={len(_6b6c_genuine)} "
+          f"rejected={_6b6cr}")
+    assert _6b6ca==0 and _6b6cr==0
+    print("qwen-6b6c-thereinafter PASS thereinafter-therebefore-"
+          "hereinabove-herebelow-whereinabove-whenceforth-"
+          "thenceforward supposing-presuming-given-admitting-"
+          "granting-that-on-condition-so-long-as-as-long-as-in-case-"
+          "lest suspend-quantifier-slot cessation-swiftly-speedily")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
