@@ -91,6 +91,7 @@ still decide; the flag/veto is kept, the gap labelled.
 """
 import hashlib
 import hmac
+import math
 import json
 import os
 import unicodedata
@@ -231,8 +232,16 @@ class NoHardDrive:
             raise ValueError(
                 f"min_support {min_support} outside "
                 f"[{DECIDE_MIN_SUPPORT}, 0.95]")
-        if max_age_days is not None and max_age_days < 0:
-            raise ValueError("max_age_days must be >= 0 or None")
+        if max_age_days is not None and (
+                isinstance(max_age_days, bool)
+                or not isinstance(max_age_days, (int, float))
+                or not math.isfinite(max_age_days)
+                or max_age_days < 0):
+            raise ValueError(
+                "max_age_days must be a finite number >= 0 or None: "
+                "NaN would make every staleness comparison False "
+                "and silently disable the gate, inf would never "
+                "trip it, and a bool is not a day count")
         object.__setattr__(self, "_searcher", searcher)
         object.__setattr__(self, "_min_families", min_families)
         object.__setattr__(self, "_min_support", min_support)

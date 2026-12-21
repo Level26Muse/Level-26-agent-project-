@@ -604,10 +604,16 @@ class Nursery:
         if cues:
             weight = 1.0 / len(cues)
             for cue in cues:
-                fan = sum(1 for a in self.associations.values()
-                          if a.status != "superseded" and
-                          any(cue in self.observations[i].cues
-                              for i in a.observation_ids))
+                # Invariant 2b: the fan counts ACTIVE claims only,
+                # through the same _active() every other ranking
+                # path uses -- a superseded tombstone's cue links
+                # are retired with it and dilute nobody's fan; a
+                # successor counts once, and only for cues its own
+                # observations carry.
+                fan = sum(1 for k in self._active()
+                          if any(cue in self.observations[i].cues
+                              for i in self.associations[k]
+                              .observation_ids))
                 linked = any(cue in self.observations[i].cues
                              for i in assoc.observation_ids)
                 if linked and fan:
@@ -1373,10 +1379,18 @@ class Nursery:
                 bad("cues must be sorted unique labels")
             if not isinstance(o["roots"], list) or \
                     o["roots"] != sorted(set(o["roots"])) or \
-                    (o["parents"] is not None and not o["roots"]) or \
                     (o["parents"] is None and o["roots"]) or \
                     any(_label(r, "root") != r for r in o["roots"]):
-                bad("roots must be sorted canonical list, empty iff parents null")
+                # Sorted canonical form, and undeclared lineage
+                # (parents null) mints no root. Named parents do
+                # NOT guarantee non-empty roots: a child of
+                # rootless ancestors honestly inherits an empty
+                # root set, and the lineage recompute below pins
+                # the exact roots either way -- an earlier shape
+                # rule demanding roots non-empty whenever parents
+                # were named refused that honest snapshot.
+                bad("roots must be sorted canonical list; "
+                    "undeclared lineage mints no root")
             if type(o["independent"]) is not bool:
                 bad("independent must be bool")
         dims = {len(o["vector"]) for o in obs.values() if o["vector"]}
@@ -1417,35 +1431,17 @@ class Nursery:
                 if roots != set(o["roots"]):
                     bad(f"roots of {oid!r} do not recompute from lineage")
                 memo[oid] = roots
-        # Invariant 7e geometry (Gemini): snapshot centroids are
-        # computed once, from the snapshot's own state, before the
-        # per-association loop -- the same centroid/margin
-        # definition as hopfield_margin() and as the final margin
-        # check below (which stays in place as a second layer).
-        # Tombstones are excluded: a superseded rival is not a
-        # rival, so a working claim close only to a tombstone is
-        # honest (the close-rival caveat cuts both ways -- margin
-        # is measured against active claims, at the snapshot's own
-        # threshold; margin 0.0 at threshold 0.0 is not below it).
-        # Defensive shape guards only: malformed shapes are the
-        # loop's own bad() calls to name, never a crash here.
-        snap_centroids, snap_degenerate = {}, set()
-        for _key, _a in assocs.items():
-            if not isinstance(_a, dict) \
-                    or _a.get("status") == "superseded" \
-                    or not isinstance(_a.get("observation_ids"), list):
-                continue
-            vectors = [obs[i]["vector"] for i in _a["observation_ids"]
-                       if i in obs and isinstance(obs[i], dict)
-                       and obs[i].get("vector")]
-            if not vectors:
-                continue
-            mean = [sum(v[d] for v in vectors) / len(vectors)
-                    for d in range(len(vectors[0]))]
-            if math.sqrt(sum(v * v for v in mean)) < 1e-12:
-                snap_degenerate.add(_key)
-            else:
-                snap_centroids[_key] = _finite_vector(mean)
+        # Invariant 7e margin geometry is NOT recomputed here.
+        # An earlier version of this gate carried its own
+        # snapshot-centroid copy of the Hopfield margin, and a
+        # second hand-rolled copy sat in the final check below:
+        # three implementations of one rule is how a gate drifts
+        # from the live semantics it guards. The margin arm now
+        # runs once, after replay, on the loaded state, through
+        # the live _margin_veto itself -- the exact function
+        # observe/supersede consult when they demote -- so the
+        # gate cannot refuse a state live code would keep, nor
+        # keep a state live code would demote.
         # Associations: partition, status terms, supersession inverse.
         seen_obs = []
         for key, a in assocs.items():
@@ -1539,23 +1535,22 @@ class Nursery:
                     len(roots) < self.min_roots or a["promotions"] < 1
                     or len(consumed) < self.min_roots):
                 bad("working status does not satisfy provenance terms")
-            # Invariant 7e (Gemini): the working gate, stated in
-            # one place. A working claim's promotions must be
-            # exactly an int >= 1 -- a bool/float/str that merely
-            # compares equal to 1 is not a promotion count (the
-            # generic field check above and the promote-event count
-            # below each catch some of these; this gate states the
-            # rule at the status it protects, so no single loosened
-            # check elsewhere can admit a working claim on a
-            # non-int count) -- and the claim must not be a
-            # degenerate centroid and must stand outside the
-            # Hopfield margin of every active rival, measured on
-            # the snapshot's own geometry (snap_centroids, above).
-            # The final margin check below recomputes this as a
-            # second layer; replay's promote gate is a third, at
-            # promotion time. Close-rival caveat: this gate applies
-            # to working claims only -- an honest snapshot of a
-            # claim a close rival arrived against is quarantine /
+            # Invariant 7e (Gemini): the working gate's structural
+            # arm, stated at the status it protects. A working
+            # claim's promotions must be exactly an int >= 1 -- a
+            # bool/float/str that merely compares equal to 1 is
+            # not a promotion count (the generic field check above
+            # and the promote-event count below each catch some of
+            # these; this gate states the rule here so no single
+            # loosened check elsewhere can admit a working claim
+            # on a non-int count). The gate's margin arm -- no
+            # degenerate centroid, no working claim inside an
+            # active rival's Hopfield margin -- runs after replay
+            # on the loaded state through the live _margin_veto,
+            # one implementation for live and rollback alike.
+            # Close-rival caveat: the margin arm applies to
+            # working claims only -- an honest snapshot of a claim
+            # a close rival arrived against is quarantine /
             # margin_demoted, never working, and is not refused
             # for its low margin.
             if a["status"] == "working":
@@ -1563,20 +1558,6 @@ class Nursery:
                         or a["promotions"] < 1:
                     bad("working claim promotions not an int >= 1 "
                         "(Invariant 7e)")
-                if key in snap_degenerate:
-                    bad("working with degenerate centroid "
-                        "(Invariant 7e)")
-                if key in snap_centroids \
-                        and len(snap_centroids) > 1:
-                    cue = snap_centroids[key]
-                    self_score = sum(x * x for x in cue)
-                    rival = max(
-                        sum(x * y for x, y in zip(cue, c))
-                        for k, c in snap_centroids.items()
-                        if k != key)
-                    if self_score - rival < self.margin_threshold:
-                        bad("working inside Hopfield margin of a "
-                            "rival (Invariant 7e)")
             # Restoration path is provenance-checked too: a fabricated
             # disputed_from="working" must not resolve into working
             # on one root. Promotions and consumed roots stay coupled
@@ -1736,67 +1717,62 @@ class Nursery:
                 direct = supersede_events.get(key, [])
                 if len(direct) != 1 or direct[0] != a["superseded_by"]:
                     bad("supersede event missing or mismatched")
-        # Working status is margin-checked too: identical-to-rival
-        # or self-cancelling geometry cannot roll back as working
-        # while promotion_check itself would refuse it.
-        centroids, degenerate = {}, set()
-        for key, a in assocs.items():
-            if a["status"] == "superseded":
-                continue
-            vectors = [obs[i]["vector"] for i in a["observation_ids"]
-                       if obs[i]["vector"]]
-            if not vectors:
-                continue
-            mean = [sum(v[d] for v in vectors) / len(vectors)
-                    for d in range(len(vectors[0]))]
-            if math.sqrt(sum(v * v for v in mean)) < 1e-12:
-                degenerate.add(key)
-            else:
-                centroids[key] = _finite_vector(mean)
-        for key, a in assocs.items():
-            if a["status"] != "working":
-                continue
-            if key in degenerate:
-                bad("working with degenerate centroid")
-            if key in centroids and len(centroids) > 1:
-                cue = centroids[key]
-                # Same margin definition as hopfield_margin
-                # (self-score minus rival-score), so float edges
-                # at threshold 0 cannot refuse an honest state
-                # the gate itself admitted.
-                self_score = sum(x * x for x in cue)
-                rival = max(sum(x * y for x, y in zip(cue, c))
-                            for k, c in centroids.items() if k != key)
-                if self_score - rival < self.margin_threshold:
-                    bad("working inside Hopfield margin of a rival")
         self._replay_events(state, obs, assocs, bad)
-        self.observations = {
-            oid: Observation(
-                obs_id=oid, claim_key=o["claim_key"], content=o["content"],
-                source_id=o["source_id"],
-                parents=None if o["parents"] is None else tuple(o["parents"]),
-                observed_at=float(o["observed_at"]),
-                vector=tuple(float(v) for v in o["vector"]),
-                cues=tuple(o["cues"]), roots=frozenset(o["roots"]),
-                independent=o["independent"])
-            for oid, o in obs.items()}
-        self.associations = {
-            key: Association(
-                claim_key=key, status=a["status"],
-                observation_ids=list(a["observation_ids"]),
-                contradictions=dict(a["contradictions"]),
-                promotions=a["promotions"], demotions=a["demotions"],
-                superseded_by=a["superseded_by"],
-                supersedes=list(a["supersedes"]),
-                consumed_roots=frozenset(a["consumed_roots"]),
-                disputed_from=a["disputed_from"],
-                margin_demoted=a["margin_demoted"])
-            for key, a in assocs.items()}
-        self.edges = {(a, b): float(w) for a, b, w in state["edges"]}
-        self.edge_sources = {(a, b): {(s, sign) for s, sign in srcs}
-                             for a, b, srcs in state["edge_sources"]}
-        self.events = [tuple(e) for e in state["events"]]
-        self.retrievals = state["retrievals"]
+
+        def _load(target):
+            target.observations = {
+                oid: Observation(
+                    obs_id=oid, claim_key=o["claim_key"],
+                    content=o["content"], source_id=o["source_id"],
+                    parents=None if o["parents"] is None
+                    else tuple(o["parents"]),
+                    observed_at=float(o["observed_at"]),
+                    vector=tuple(float(v) for v in o["vector"]),
+                    cues=tuple(o["cues"]), roots=frozenset(o["roots"]),
+                    independent=o["independent"])
+                for oid, o in obs.items()}
+            target.associations = {
+                key: Association(
+                    claim_key=key, status=a["status"],
+                    observation_ids=list(a["observation_ids"]),
+                    contradictions=dict(a["contradictions"]),
+                    promotions=a["promotions"],
+                    demotions=a["demotions"],
+                    superseded_by=a["superseded_by"],
+                    supersedes=list(a["supersedes"]),
+                    consumed_roots=frozenset(a["consumed_roots"]),
+                    disputed_from=a["disputed_from"],
+                    margin_demoted=a["margin_demoted"])
+                for key, a in assocs.items()}
+            target.edges = {(a, b): float(w)
+                            for a, b, w in state["edges"]}
+            target.edge_sources = {
+                (a, b): {(s, sign) for s, sign in srcs}
+                for a, b, srcs in state["edge_sources"]}
+            target.events = [tuple(e) for e in state["events"]]
+            target.retrievals = state["retrievals"]
+
+        # Invariant 7e margin arm, on live semantics: the loaded
+        # state is built in a scratch Nursery with this instance's
+        # (config-verified) parameters, and every working claim is
+        # asked the live question -- _margin_veto, the function
+        # observe/supersede consult when they demote a working
+        # claim a close rival arrives against. Identical-to-rival
+        # or self-cancelling geometry cannot roll back as working
+        # while promotion_check itself would refuse it; and no
+        # honest state live code keeps -- a claim demoted by a
+        # post-promotion close rival is quarantine in the snapshot,
+        # a claim working outside every rival's margin is working
+        # in both -- can be refused by a divergent recomputation,
+        # because there is no second computation left to diverge.
+        scratch = Nursery(**self._config())
+        _load(scratch)
+        for key, a in assocs.items():
+            if a["status"] == "working" \
+                    and scratch._margin_veto(key) is not None:
+                bad("working inside Hopfield margin of a rival "
+                    "or degenerate (Invariant 7e, live veto)")
+        _load(self)
         return self.snapshot()["sha256"]
 
 
