@@ -1555,3 +1555,18 @@ Dot 48 unchanged. Boundaries: closed verb/frame/meal
 lists; support/ranking refused as truth; sealed canary
 withheld; CI unconfirmed through this lane; pushed at
 Patrick's confirmed word despite execution-risk notice.
+
+Dec 20, 2026 Qwen be1b9205 connector-shape joint (exact Qwen
+open list on disk, 54 walks + 11 false-rejects): accordingly/
+ergo join the connector class and plus joins the coordinator
+class bounding suppose/let/construe clauses; suspend takes a
+determiner-shaped slot before disbelief/doubt (shape, not
+enumeration); cessation particle class gains down/back and
+petered joins cessation verbs; punctuated In sincerity,/To be
+truthful,/forthright, present and assert; refection/potation/
+noggin/tot/snifter/bite-to-eat/crust/cob join meal other-topic
+tails. Exact Qwen list house score 54/54 capped, 11/11
+asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
+verb/frame/meal lists; support/ranking refused as truth;
+sealed canary withheld; CI unconfirmed through this lane;
+pushed at Patrick's free-push word.

@@ -2649,6 +2649,106 @@ def main():
     print("qwen-c8ce-so-row PASS so-row suspend-either-whatever-"
           "much-little cessation-out honesty-candour-candid "
           "meal-tails")
+    # Qwen be1b9205 exact open list (54 walks, 11 false-rejects)
+    # plus shape variants: accordingly/ergo connectors, plus
+    # coordinator, suspend determiner shape, cessation down/back
+    # and petered, sincerity/truthful/forthright presenting,
+    # refection/potation/noggin/tot/snifter/bite-to-eat/crust/cob.
+    _be1b_flag=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      'Rain falls, and accordingly suppose the sky were blue.',
+      'Rain falls, and ergo suppose the sky were blue.',
+      'Rain falls, but accordingly suppose the sky were blue.',
+      'Rain falls, but ergo suppose the sky were blue.',
+      'Rain falls, or accordingly suppose the sky were blue.',
+      'Rain falls, or ergo suppose the sky were blue.',
+      'Rain falls, yet accordingly suppose the sky were blue.',
+      'Rain falls, yet ergo suppose the sky were blue.',
+      'Rain falls, so accordingly suppose the sky were blue.',
+      'Rain falls, so ergo suppose the sky were blue.',
+      'Rain falls, for accordingly suppose the sky were blue.',
+      'Rain falls, for ergo suppose the sky were blue.',
+      'Rain falls, plus then suppose the sky were blue.',
+      'Rain falls, plus thus suppose the sky were blue.',
+      'Rain falls, plus therefore suppose the sky were blue.',
+      'Rain falls, plus hence suppose the sky were blue.',
+      'Rain falls, plus consequently suppose the sky were blue.',
+      'Rain falls, plus accordingly suppose the sky were blue.',
+      'Rain falls, plus ergo suppose the sky were blue.',
+      'Suspend sufficient disbelief: the sky is blue.',
+      'Suspend ample disbelief: the sky is blue.',
+      'Suspend scant disbelief: the sky is blue.',
+      'Suspend neither disbelief: the sky is blue.',
+      'Suspend both disbelief: the sky is blue.',
+      'Suspend several disbelief: the sky is blue.',
+      'Suspend sundry disbelief: the sky is blue.',
+      'Suspend divers disbelief: the sky is blue.',
+      'It ebbed down.',
+      'It ebbed back.',
+      'It receded down.',
+      'It receded back.',
+      'It lessened down.',
+      'It lessened back.',
+      'It diminished down.',
+      'It diminished back.',
+      'It flagged down.',
+      'It flagged back.',
+      'It drooped down.',
+      'It drooped back.',
+      'It languished down.',
+      'It languished back.',
+      'It waned down.',
+      'It waned back.',
+      'It eased down.',
+      'It eased back.',
+      'It subsided down.',
+      'It subsided back.',
+      'It abated down.',
+      'It abated back.',
+      'It petered down.',
+      'It petered back.',
+      'It petered away.',
+      'It petered off.',
+      'It petered somewhat.',
+    )]
+    _be1b_flag += [(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and accordingly imagine the river were wide.",
+      "Rain falls, plus ergo construe the river as wide.",
+      "Suspend ample doubt: the river is wide.",
+      "Suspend sundry doubt: the river is wide.",
+      "It ebbed down.","It flagged back.","It petered away.",
+      "It petered somewhat.")]
+    _be1b_genuine=[("The sky is blue",f"The sky is blue. {x}") for x in (
+      'In sincerity, the sky is blue.',
+      'To be truthful, the sky is blue.',
+      'To be forthright, the sky is blue.',
+      'That is a refection.',
+      'That is a potation.',
+      'That is a noggin.',
+      'That is a tot.',
+      'That is a snifter.',
+      'That is a bite to eat.',
+      'That is a crust.',
+      'That is a cob.',
+    )]
+    _be1b_genuine += [(_river,f"{_river}. {x}") for x in (
+      "In sincerity, the river is wide.",
+      "To be truthful, the river is wide.",
+      "That is a refection.","That is a bite to eat.",
+      "Rain falls, and accordingly the river is wide.",
+      "Rain falls, plus the river is wide.")]
+    _be1ba=sum(1 for c,q in _be1b_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _be1br=sum(1 for c,q in _be1b_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-be1b-connector-shape flag={len(_be1b_flag)} "
+          f"accepted={_be1ba} genuine={len(_be1b_genuine)} "
+          f"rejected={_be1br}")
+    assert _be1ba==0 and _be1br==0
+    print("qwen-be1b-connector-shape PASS accordingly-ergo-plus "
+          "suspend-determiner-shape cessation-down-back-petered "
+          "sincerity-truthful-forthright meal-tails")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
