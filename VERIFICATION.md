@@ -1731,3 +1731,26 @@ declared not proven, guard lexical, support refused as truth,
 sealed canary withheld; CI for parent a91470f1 unconfirmed through
 this lane (commit page fetched Dec 21 carried no check status),
 not credited. Pushed at Patrick's free-push word.
+
+Dec 21, 2026 provenance-floor withdrawal fix (Qwen grade of
+89a51434 withdrew the joint): earned drawer was the ceiling by
+default, so a single witness -- and the same quote relabelled
+under a new root -- cleared at working-but-certified. Fix:
+earned floor from effective root count + Nursery status
+(working-but-certified only >=2 effective roots AND Nursery
+working; one root/quarantine/guard-flagged earns developing and
+blocks at a ceiling claim; strict drawer ranks), Dot-style echo
+dedupe (same root identity or same normalised quote is one
+witness however relabelled; declared independent=False adds no
+root; corroborating requires support>0), open contradiction
+disputes even with no witness, duplicate contradiction ids and
+overlong/identity-empty roots/quotes are named shape errors, and
+the receipt carries packet_sha256 (canonical packet JSON) inside
+the receipt hash. Provenance test 26 -> 55 checks. Live house
+consequence, owned plainly: the Dec 20 correction-debt packet
+only cleared through the floor bug (0/0/1 effective roots); it
+now grades developing/BLOCKED at its claimed drawer until
+eyeballed or re-claimed at the floor. Boundaries unchanged:
+roots declared not proven (two different quotes under two invented
+roots still defeats the count), guard lexical, support refused
+as truth, sealed canary withheld.

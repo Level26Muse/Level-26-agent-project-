@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Provenance gate checks: one ladder, echo, contradiction, shape.
+"""Provenance gate checks: one ladder, floor, echo, shape, hashes.
 
-Withdrawal: any packet earning proven, echo earning two roots, an
-open contradiction clearing, or malformed shape passing withdraws
-the joint. Run: python3 python/test_provenance_gate.py
+Withdrawal (Qwen, Dec 21, 2026): a single effective witness -- or
+the same quote relabelled under a new root -- earning or clearing
+at working-but-certified withdraws the joint, as does any packet
+earning proven, echo earning two roots, an open contradiction
+clearing, or malformed shape passing.
+Run: python3 python/test_provenance_gate.py
 """
 import json
 import subprocess
@@ -13,7 +16,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from provenance_gate import check_packet, correction_scan  # noqa: E402
+from provenance_gate import (check_packet, correction_scan,  # noqa: E402
+                             packet_sha256)
 
 fails = []
 checks = 0
@@ -44,6 +48,9 @@ eq("two roots nursery working", r["claims"][0]["nursery_status"],
    "working")
 eq("two roots clear at ceiling", r["verdict"], "CLEAR TO POST")
 eq("receipt hash len", len(r["receipt_sha256"]), 64)
+eq("packet hash len", len(r["packet_sha256"]), 64)
+eq("two roots root_count", r["claims"][0]["root_count"], 2)
+eq("two roots witnesses", r["claims"][0]["witness_count"], 2)
 
 # One ladder: claiming proven blocks however many roots.
 r = check_packet(packet([{"id": "w", "claim": SKY, "drawer": "proven",
@@ -60,7 +67,11 @@ r = check_packet(packet([{"id": "x", "claim": SKY,
                                        "quote": "The sky is blue."},
                                       echo]}]))
 eq("echo one root", r["claims"][0]["roots"], ["one"])
+eq("echo root_count", r["claims"][0]["root_count"], 1)
 eq("echo quarantined", r["claims"][0]["nursery_status"], "quarantine")
+eq("echo earns floor not ceiling", r["claims"][0]["earned_drawer"],
+   "developing")
+eq("echo blocked at ceiling claim", r["verdict"], "BLOCKED")
 
 # Open contradiction disputes and blocks even with two roots.
 r = check_packet(packet([{"id": "y", "claim": SKY, "drawer": "reported",
@@ -85,8 +96,8 @@ r = check_packet(packet([{"id": "z", "claim": SKY, "drawer": "reported",
                           "sources": [{"root": "a", "quote":
                                        "Suppose the sky were blue, "
                                        "rain falls."}]}]))
-eq("hypothetical capped", r["claims"][0]["earned_drawer"],
-   "working-but-certified")
+eq("hypothetical floor", r["claims"][0]["earned_drawer"],
+   "developing")
 eq("hypothetical blocked at reported", r["verdict"], "BLOCKED")
 
 # No sources: refused, blocked.
@@ -122,6 +133,101 @@ r = check_packet({"packet": "empty", "claims": []})
 eq("empty packet blocked", r["verdict"], "BLOCKED")
 r = check_packet({"packet": "junk", "claims": "nope"})
 eq("junk claims blocked", r["verdict"], "BLOCKED")
+
+
+# --- Qwen withdrawal: earned ceiling was a floor bug ---
+# Single witness: developing floor; claiming the ceiling blocks,
+# claiming the floor clears honestly.
+r = check_packet(packet([{"id": "s", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [A]}]))
+eq("single witness floor", r["claims"][0]["earned_drawer"],
+   "developing")
+eq("single witness root_count", r["claims"][0]["root_count"], 1)
+eq("single witness quarantine", r["claims"][0]["nursery_status"],
+   "quarantine")
+eq("single witness blocked at ceiling", r["verdict"], "BLOCKED")
+r = check_packet(packet([{"id": "s", "claim": SKY,
+                          "drawer": "developing", "sources": [A]}]))
+eq("single witness clears at floor", r["verdict"], "CLEAR TO POST")
+
+# Relabel laundering: same quote, new root label = one witness.
+r = check_packet(packet([{"id": "r", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [
+                              {"root": "wire-a",
+                               "quote": "The sky is blue."},
+                              {"root": "wire-b",
+                               "quote": "the SKY is blue!"}]}]))
+eq("relabel same quote one root", r["claims"][0]["root_count"], 1)
+eq("relabel same quote witnesses", r["claims"][0]["witness_count"], 1)
+eq("relabel deduped named", len(r["claims"][0]["deduped_sources"]), 1)
+eq("relabel floor", r["claims"][0]["earned_drawer"], "developing")
+eq("relabel blocked at ceiling", r["verdict"], "BLOCKED")
+
+# Root identity relabel: case / space / zero-width variants, one root
+# even with different quotes.
+r = check_packet(packet([{"id": "r", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [
+                              {"root": "Root-A",
+                               "quote": "The sky is blue."},
+                              {"root": " root-a\u200b",
+                               "quote": "The sky is blue today."}]}]))
+eq("root relabel one root", r["claims"][0]["root_count"], 1)
+eq("root relabel blocked", r["verdict"], "BLOCKED")
+
+# Declared non-independent second source adds no root.
+r = check_packet(packet([{"id": "i", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [A, {"root": "b",
+                                          "quote": "The sky is blue "
+                                                   "today.",
+                                          "independent": False}]}]))
+eq("non-independent no root", r["claims"][0]["root_count"], 1)
+eq("non-independent blocked", r["verdict"], "BLOCKED")
+
+# Every quote guard-flagged: floor, never ceiling, eyeball owed.
+r = check_packet(packet([{"id": "g", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [{"root": "a", "quote":
+                                       "Suppose the sky were blue, "
+                                       "rain falls."},
+                                      {"root": "b", "quote":
+                                       "Suppose the sky were blue, "
+                                       "snow falls."}]}]))
+eq("all flagged floor", r["claims"][0]["earned_drawer"], "developing")
+eq("all flagged zero roots", r["claims"][0]["root_count"], 0)
+eq("all flagged blocked at ceiling", r["verdict"], "BLOCKED")
+
+# Open contradiction disputes even with no corroborating witness.
+r = check_packet(packet([{"id": "c", "claim": SKY,
+                          "drawer": "developing",
+                          "sources": [{"root": "a", "quote":
+                                       "Suppose the sky were blue, "
+                                       "rain falls."}],
+                          "contradictions": [
+                              {"id": "c1", "reason": "grey",
+                               "source": "checker"}]}]))
+eq("contradiction no witness disputed",
+   r["claims"][0]["earned_drawer"], "disputed")
+eq("contradiction no witness blocked", r["verdict"], "BLOCKED")
+
+# Packet hash binds the exact packet: stable, and a root relabel
+# moves packet + receipt hashes even when the grade is unchanged.
+p1 = packet([{"id": "s", "claim": SKY, "drawer": "developing",
+              "sources": [A]}], name="hash")
+p2 = packet([{"id": "s", "claim": SKY, "drawer": "developing",
+              "sources": [{"root": "a2",
+                           "quote": "The sky is blue."}]}], name="hash")
+eq("packet hash stable", packet_sha256(p1), packet_sha256(p1))
+eq("packet hash in receipt", check_packet(p1)["packet_sha256"],
+   packet_sha256(p1))
+eq("relabel moves packet hash",
+   packet_sha256(p1) != packet_sha256(p2), True)
+eq("relabel moves receipt hash",
+   check_packet(p1)["receipt_sha256"]
+   != check_packet(p2)["receipt_sha256"], True)
 
 # Correction scan: terms + the word correction both required.
 with tempfile.TemporaryDirectory() as td:

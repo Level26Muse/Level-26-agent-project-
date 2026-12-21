@@ -13,13 +13,25 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
 - The guard (grade_ledger.support_assessment) grades every source
   quote against its split claim; only corroborating kinds witness.
   Guard is lexical triage, not truth: a packet whose quotes are all
-  guard-flagged caps at working-but-certified and demands a keeper
-  eyeball; it is never auto-refused and never auto-proved.
+  guard-flagged earns only the developing floor and demands a
+  keeper eyeball; it is never auto-refused and never auto-proved.
 - Witnesses enter the Nursery quarantined. Copies sharing a lineage
-  root are one witness (echo never corroborates); promotion needs
-  >=2 independent roots and no unresolved contradiction.
-- An open contradiction earns disputed and blocks. No sources earns
-  refused and blocks. Claiming above the earned drawer blocks.
+  root OR the same normalised quote are one witness, however the
+  root is relabelled (echo never corroborates, as in Dot); a source
+  declared independent=False is not an independent root. Promotion
+  needs >=2 effective independent roots and no unresolved
+  contradiction.
+- The earned drawer is a floor measured from the evidence, never
+  the ceiling by default (Qwen withdrawal, Dec 21, 2026): working-
+  but-certified only when >=2 effective roots AND Nursery status is
+  working; one effective root, quarantine, or every quote guard-
+  flagged earns developing (keeper eyeball), so a single witness
+  claiming working-but-certified blocks. An open contradiction earns
+  disputed and blocks. No sources earns refused and blocks. Claiming
+  above the earned drawer blocks.
+- The receipt carries packet_sha256, the SHA-256 of the canonical
+  packet JSON, inside the receipt hash: relabelling a root or quote
+  moves both hashes.
 - Packet shape is validated strictly: duplicate claim ids, empty
   claims/quotes/roots, unknown drawers, non-bool independent flags,
   and malformed contradictions block with named reasons instead of
@@ -29,9 +41,10 @@ Boundaries, named plainly: lineage roots and independence are
 declared by the packet author, not proven by this gate; a liar can
 declare two roots for one source. The guard is lexical with closed
 lists. Support/ranking are refused as truth. The gate gates; the
-keeper decides. Withdrawal: any packet earning proven, echo earning
-two roots, an open contradiction clearing, or malformed shape
-passing withdraws this joint.
+keeper decides. Withdrawal: any packet earning proven, a single
+effective witness (or relabelled same quote) earning/clearing at
+working-but-certified, echo earning two roots, an open contradiction
+clearing, or malformed shape passing withdraws this joint.
 
 Usage:
   provenance_gate.py PACKET.json [--receipt OUT.md]
@@ -42,22 +55,58 @@ import argparse
 import hashlib
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from grade_ledger import support_assessment, CORROBORATING  # noqa: E402
 from nursery import Nursery  # noqa: E402
 
-# One ladder: proven (4) is claimable in a packet only to be refused
+# One ladder: proven is claimable in a packet only to be refused
 # by the ceiling below; nothing this gate earns reaches it.
+# Ranks are strict: developing (one witness / quarantine / guard-
+# flagged) sits BELOW working-but-certified, so claiming the ceiling
+# on floor evidence blocks. reported/proven sit above the ceiling:
+# this gate never earns them.
 DRAWER_RANK = {"refused": 0, "disputed": 1, "rumour": 1,
-               "developing": 2, "working-but-certified": 2,
-               "reported": 3, "proven": 4}
+               "developing": 2, "working-but-certified": 3,
+               "reported": 4, "proven": 5}
 EARNED_CEILING = "working-but-certified"
+EARNED_FLOOR = "developing"
 
 
 def _is_text(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def _identity(value):
+    """Root identity as Nursery canonicalises labels: NFKC, format
+    characters removed, whitespace collapsed, case folded. 'Root-A',
+    'root-a ' and 'root-a<ZWSP>' are one root, not three."""
+    cleaned = "".join(
+        ch for ch in unicodedata.normalize("NFKC", value)
+        if unicodedata.category(ch) != "Cf")
+    return " ".join(cleaned.split()).casefold()
+
+
+def _norm_quote(value):
+    """Quote identity as Dot normalises echo quotes, Unicode-wide:
+    NFKC, format characters removed, case folded, every non-
+    alphanumeric run collapsed to one space. The same quote wearing
+    new punctuation, case, or a new root label is one witness."""
+    cleaned = "".join(
+        ch for ch in unicodedata.normalize("NFKC", value)
+        if unicodedata.category(ch) != "Cf").casefold()
+    return " ".join(
+        "".join(ch if ch.isalnum() else " " for ch in cleaned).split())
+
+
+def packet_sha256(packet):
+    """SHA-256 of the canonical packet JSON (sorted keys, compact):
+    binds the receipt to the exact packet graded, relabels included."""
+    canon = json.dumps(packet, sort_keys=True, ensure_ascii=False,
+                       separators=(",", ":"), default=str)
+    return hashlib.sha256(canon.encode()).hexdigest()
 
 
 def _validate_claim(claim, seen_ids):
@@ -66,8 +115,8 @@ def _validate_claim(claim, seen_ids):
     if not isinstance(claim, dict):
         return ["claim is not an object"], None
     cid = claim.get("id")
-    if not _is_text(cid):
-        errors.append("claim id missing or empty")
+    if not _is_text(cid) or not _identity(cid) or len(cid) > 128:
+        errors.append("claim id missing, empty, or over 128 chars")
         cid = "<unnamed>"
     elif cid in seen_ids:
         errors.append(f"duplicate claim id {cid!r}")
@@ -85,16 +134,21 @@ def _validate_claim(claim, seen_ids):
         if not isinstance(src, dict):
             errors.append(f"{cid}: source {i} is not an object")
             continue
-        if not _is_text(src.get("root")):
-            errors.append(f"{cid}: source {i} root missing or empty")
-        if not _is_text(src.get("quote")):
-            errors.append(f"{cid}: source {i} quote missing or empty")
+        if not _is_text(src.get("root")) or not _identity(src["root"]) \
+                or len(src["root"]) > 128:
+            errors.append(f"{cid}: source {i} root missing, empty, "
+                          "or over 128 chars")
+        if not _is_text(src.get("quote")) or not _norm_quote(src["quote"]) \
+                or len(src["quote"]) > 10000:
+            errors.append(f"{cid}: source {i} quote missing, empty, "
+                          "or over 10000 chars")
         if "independent" in src and not isinstance(src["independent"], bool):
             errors.append(f"{cid}: source {i} independent is not a bool")
     contradictions = claim.get("contradictions", [])
     if not isinstance(contradictions, list):
         errors.append(f"{cid}: contradictions is not a list")
         contradictions = []
+    seen_con = set()
     for i, con in enumerate(contradictions):
         if not isinstance(con, dict):
             errors.append(f"{cid}: contradiction {i} is not an object")
@@ -103,6 +157,11 @@ def _validate_claim(claim, seen_ids):
             if not _is_text(con.get(field)):
                 errors.append(
                     f"{cid}: contradiction {i} {field} missing or empty")
+        if _is_text(con.get("id")):
+            if con["id"] in seen_con:
+                errors.append(f"{cid}: duplicate contradiction id "
+                              f"{con['id']!r}")
+            seen_con.add(con["id"])
         if "resolved" in con and not isinstance(con["resolved"], bool):
             errors.append(f"{cid}: contradiction {i} resolved is not a bool")
     if errors:
@@ -113,59 +172,94 @@ def _validate_claim(claim, seen_ids):
 
 def check_claim(nursery, claim):
     cid, text = claim["id"], claim["claim"]
-    witnesses, guard_rows = [], []
+    guard_rows, effective, deduped = [], [], []
+    seen_roots, seen_quotes = set(), set()
     for src in claim["sources"]:
         score, kind = support_assessment(text, src["quote"])
-        guard_rows.append({"root": src["root"], "score": score,
-                           "kind": kind})
-        if kind in CORROBORATING:
-            witnesses.append(src)
-    # Nursery: one observation per witness root; echo is one witness.
-    seen_roots = set()
-    for i, src in enumerate(witnesses):
-        if src["root"] in seen_roots:
+        row = {"root": src["root"], "score": score, "kind": kind,
+               "counted": False}
+        guard_rows.append(row)
+        if kind not in CORROBORATING or score <= 0:
+            continue  # guard-flagged: triage, never a witness
+        if src.get("independent", True) is not True:
+            deduped.append({"root": src["root"],
+                            "why": "declared independent=False: "
+                                   "not an independent root"})
             continue
-        seen_roots.add(src["root"])
+        root_id, quote_id = _identity(src["root"]), _norm_quote(src["quote"])
+        if root_id in seen_roots or quote_id in seen_quotes:
+            # Dot's echo rule: same root identity OR same normalised
+            # quote is one witness, however relabelled. A new root
+            # label on the same quote launders nothing.
+            deduped.append({"root": src["root"],
+                            "why": "echo: same root identity or same "
+                                   "normalised quote as a counted "
+                                   "witness (relabel adds no root)"})
+            continue
+        seen_roots.add(root_id)
+        seen_quotes.add(quote_id)
+        row["counted"] = True
+        effective.append(src)
+    # Nursery: one observation per effective witness only.
+    for i, src in enumerate(effective):
         nursery.observe(f"{cid}-obs{i}", cid, src["quote"], src["root"],
-                        independent=bool(src.get("independent", True)))
+                        independent=True)
     open_contra = [c for c in claim["contradictions"]
                    if not c.get("resolved")]
-    if witnesses:
+    roots, status, reasons = [], "quarantine", []
+    if effective:
         for con in open_contra:
             nursery.contradict(cid, con["id"], con["reason"],
                                source_id=con["source"])
-    roots, status, reasons = [], "quarantine", []
-    if witnesses:
         promo = nursery.promote(cid)
-        roots, reasons = promo["roots"], list(promo["reasons"])
+        roots = sorted(promo["roots"])
+        reasons = list(promo["reasons"])
         status = nursery.status(cid)
+    root_count = len(roots)
+    # Earned drawer: floor from evidence, ceiling only on proof of
+    # the gate's own terms (>=2 effective roots + Nursery working).
     if not claim["sources"]:
         earned = "refused"
         reasons = ["no sources declared: nothing to check"]
-    elif not witnesses:
-        earned = EARNED_CEILING
-        reasons = ["guard flagged every quote non-corroborating "
-                   "(lexical boundary): drawer capped, keeper must "
-                   "eyeball quote vs claim"]
     elif open_contra:
         earned = "disputed"
         reasons = reasons + ["open contradiction: disputed until "
                              "resolved on the record"]
-    else:
-        # One ladder: >=2 roots + Nursery working still caps here.
+    elif status == "working" and root_count >= 2:
         earned = EARNED_CEILING
-        if status == "working" and len(roots) >= 2:
-            reasons = reasons + [
-                "two independent roots, Nursery working: capped at "
-                "working-but-certified, proven is not mintable here"]
-        if len(witnesses) < len(claim["sources"]):
-            reasons = reasons + ["some quotes guard-flagged: capped "
-                                 "until eyeballed"]
+        reasons = reasons + [
+            f"{root_count} effective independent roots, Nursery "
+            "working: capped at working-but-certified, proven is "
+            "not mintable here"]
+    elif not effective:
+        earned = EARNED_FLOOR
+        reasons = ["no corroborating witness (every quote guard-"
+                   "flagged, echo, or declared non-independent): "
+                   "developing floor, keeper must eyeball quote "
+                   "vs claim"]
+    else:
+        earned = EARNED_FLOOR
+        reasons = reasons + [
+            f"effective roots {root_count} / Nursery {status}: "
+            "below the two-root working gate, developing floor "
+            "only -- a single witness never earns the ceiling"]
+    if deduped:
+        reasons = reasons + [
+            f"{len(deduped)} source(s) deduped as echo/non-"
+            "independent: relabelling adds no root"]
+    if effective and len(effective) < len(claim["sources"]) \
+            and earned == EARNED_CEILING:
+        reasons = reasons + ["some quotes guard-flagged or deduped: "
+                             "not counted toward the ceiling"]
     claimed = claim["drawer"]
     blocked = (DRAWER_RANK[claimed] > DRAWER_RANK[earned]
                or earned in ("refused", "disputed"))
     return {"id": cid, "claim": text, "claimed_drawer": claimed,
             "earned_drawer": earned, "roots": roots,
+            "root_count": root_count,
+            "witness_count": len(effective),
+            "source_count": len(claim["sources"]),
+            "deduped_sources": deduped,
             "nursery_status": status, "guard": guard_rows,
             "open_contradictions": [c["id"] for c in open_contra],
             "reasons": reasons, "blocked": blocked}
@@ -190,6 +284,7 @@ def check_packet(packet):
         rows.append(check_claim(nursery, normalized))
     blocked = bool(shape_errors) or any(r["blocked"] for r in rows)
     receipt = {"packet": packet.get("packet", "unnamed"),
+               "packet_sha256": packet_sha256(packet),
                "verdict": "BLOCKED" if blocked else "CLEAR TO POST",
                "shape_errors": shape_errors, "claims": rows}
     canon = json.dumps(receipt, sort_keys=True, ensure_ascii=False)
@@ -200,6 +295,7 @@ def check_packet(packet):
 def render(receipt):
     lines = [f"# Packet check — {receipt['packet']}",
              f"Verdict: **{receipt['verdict']}**",
+             f"Packet SHA-256: `{receipt['packet_sha256']}`",
              f"Receipt SHA-256: `{receipt['receipt_sha256']}`", ""]
     for err in receipt.get("shape_errors", []):
         lines.append(f"- shape: {err}")
@@ -210,10 +306,15 @@ def render(receipt):
                   f"earned {row['earned_drawer']}"
                   f"{' — BLOCKED' if row['blocked'] else ''}",
                   f"Claim: {row['claim']}",
-                  f"Roots: {', '.join(row['roots']) or 'none'}; "
+                  f"Roots: {', '.join(row['roots']) or 'none'} "
+                  f"(root_count={row['root_count']}, witnesses="
+                  f"{row['witness_count']}/{row['source_count']}); "
                   f"Nursery: {row['nursery_status']}"]
         lines += [f"- guard {g['root']}: {g['kind']} {g['score']}"
+                  f"{' counted' if g['counted'] else ''}"
                   for g in row["guard"]]
+        lines += [f"- deduped {d['root']}: {d['why']}"
+                  for d in row["deduped_sources"]]
         lines += [f"- {why}" for why in row["reasons"]]
         lines.append("")
     return "\n".join(lines)

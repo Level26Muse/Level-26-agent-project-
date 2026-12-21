@@ -67,10 +67,14 @@ mechanism, never a stronger claim than the mechanism earns.
 - **Provenance gate** — the packet checker joint
   (`python/provenance_gate.py`, Dec 21, 2026): split claims, guard
   grades each quote, witnesses enter the Nursery quarantined, echo
+  (same root identity or same normalised quote, however relabelled)
   is one witness, open contradiction disputes, malformed shape
-  blocks. One ladder: two roots cap at working-but-certified;
-  proven is not mintable by the gate. Roots are declared by the
-  packet author, not proven.
+  blocks. One ladder, earned as a floor: working-but-certified only
+  at >=2 effective roots + Nursery working; one root / quarantine /
+  guard-flagged earns developing, so a single witness claiming the
+  ceiling blocks (Qwen withdrawal fix, Dec 21, 2026). Proven is not
+  mintable by the gate. Receipt carries packet_sha256. Roots are
+  declared by the packet author, not proven.
 - **Manifest** — `MANIFEST.sha256`, the hash of every file in the
   public edition. Custody is proven by hash-matched bytes, never
   by a success report.

@@ -85,7 +85,7 @@ history where this section supersedes it.
 - `python/no_hard_drive.py` — search afresh, receipts only;
   `test_no_hard_drive.py`
 - `python/provenance_gate.py` — packet gate (guard + Nursery, one
-  ladder); `test_provenance_gate.py` 26
+  ladder); `test_provenance_gate.py` 55
 - `python/grok/` — feeding_system.py, v11 (self-test fails as
   written, exit 1), v12 (exit 0, 8/8; limits stand) (Grok)
 - `python/claude/` — feed.py (Claude; holes disclosed on purpose)

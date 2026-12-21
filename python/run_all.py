@@ -53,7 +53,7 @@ ENTRIES = [
     ("provenance_gate.py --help", ["provenance_gate.py", "--help"], 0,
      "packet gate CLI; one ladder, proven not mintable", {}),
     ("test_provenance_gate.py", ["test_provenance_gate.py"], 0,
-     "26 checks; ceiling/echo/contradiction/shape/correction scan", {}),
+     "55 checks; floor/echo-relabel/contradiction/shape/packet-hash/correction scan", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,
      "self-test assertions pass", {}),
     ("grok/feeding_system_v11.py", ["grok/feeding_system_v11.py"], 1,
