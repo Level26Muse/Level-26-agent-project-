@@ -1655,3 +1655,22 @@ Dot 48 unchanged. Boundaries: closed verb/frame/meal lists;
 support/ranking refused as truth; sealed canary withheld;
 CI unconfirmed through this lane; pushed at Patrick's
 free-push word.
+
+Dec 20, 2026 Qwen 7afe4481 thereat joint (exact Qwen
+open list on disk, 105 walks + 2 false-rejects): thereat/
+therebyway/hereat/herefrom/hereamong/whereat/whereto/
+wherefrom join the connector class and whether/if/once/when/
+whenever/where/wherever/even-if join the coordinator class
+bounding suppose/let/construe clauses; suspend quantifier
+phrases gain not a hint/trace/scrap, not slightest/least,
+no/any shred/scrap, merest shred/scrap before
+disbelief/doubt; cessation trailing adverbs gain quickly;
+punctuated In all fairness,/In all sincerity, present and
+assert. Guard stratum qwen-7afe-thereat flag114 accepted 0
+genuine6 rejected 0 (exact 105+2 plus shape variants);
+prior strata held incl. qwen-fa87-thereabout flag142/0
+genuine13/0; exact Qwen list house score 105/105 capped,
+2/2 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
+closed verb/frame/meal lists; support/ranking refused as
+truth; sealed canary withheld; CI unconfirmed through this
+lane; pushed at Patrick's free-push word.

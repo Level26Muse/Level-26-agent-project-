@@ -3068,6 +3068,57 @@ def main():
           "granted-granting-assuming-provided-providing-seeing-"
           "considering suspend-merest-hint-shred-mere cessation-"
           "sharply-class in-all-candour meal-tails")
+    # Qwen 7afe4481 exact open list (105 walks, 2 false-rejects)
+    # plus shape variants: thereat-class connectors, whether-class
+    # coordinators, suspend hint/shred phrases, cessation quickly,
+    # in-all-fairness/sincerity presenting.
+    _7afe_walks=[f"Rain falls, {c} {k} suppose the sky were blue."
+      for c in "and but or yet so for plus minus whereas while".split()
+      for k in ("thereat therebyway hereat herefrom hereamong "
+                "whereat whereto wherefrom").split()]
+    _7afe_walks+=[f"Rain falls, {c} accordingly suppose the sky "
+                  "were blue." for c in ("whether","if","once","when",
+                  "whenever","where","wherever","even if")]
+    _7afe_walks+=[f"Suspend {q} disbelief: the sky is blue."
+      for q in ("not a hint","not a trace","not a scrap",
+                "not slightest","not least","no shred","no scrap",
+                "any shred","any scrap","merest shred","merest scrap")]
+    _7afe_walks+=[f"It {v} quickly."
+      for v in "ebbed waned fizzled tapered petered withered".split()]
+    assert len(_7afe_walks)==105
+    _7afe_flag=[("The sky is blue",f"The sky is blue. {x}")
+                for x in _7afe_walks]
+    _7afe_flag+=[(_river,f"{_river}. {x}") for x in (
+      "Rain falls, and thereat imagine the river were wide.",
+      "Rain falls, and wherefrom imagine the river were wide.",
+      "Rain falls, whether accordingly suppose the river were wide.",
+      "Rain falls, even if accordingly suppose the river were wide.",
+      "Suspend not a hint of doubt: the river is wide.",
+      "Suspend no shred of doubt: the river is wide.",
+      "Suspend the merest scrap of doubt: the river is wide.",
+      "It ebbed quickly.","It withered quickly.")]
+    _7afe_genuine=[("The sky is blue",f"The sky is blue. {x}")
+      for x in ("In all fairness, the sky is blue.",
+                "In all sincerity, the sky is blue.")]
+    _7afe_genuine+=[(_river,f"{_river}. {x}") for x in (
+      "In all fairness, the river is wide.",
+      "In all sincerity, the river is wide.",
+      "Rain falls, and thereat the river is wide.",
+      "Rain falls, whether the river is wide.")]
+    _7afea=sum(1 for c,q in _7afe_flag
+               if support_assessment(c,q)[1]
+               in ("asserted","double-negation"))
+    _7afer=sum(1 for c,q in _7afe_genuine
+               if support_assessment(c,q)[1]
+               not in ("asserted","double-negation"))
+    print(f"qwen-7afe-thereat flag={len(_7afe_flag)} "
+          f"accepted={_7afea} genuine={len(_7afe_genuine)} "
+          f"rejected={_7afer}")
+    assert _7afea==0 and _7afer==0
+    print("qwen-7afe-thereat PASS thereat-therebyway-hereat-"
+          "herefrom-hereamong-whereat-whereto-wherefrom whether-if-"
+          "once-when-whenever-where-wherever-even-if suspend-hint-"
+          "shred cessation-quickly in-all-fairness-sincerity")
     # HMAC external key: correct-hash forgery refused when keyed;
     # unkeyed bound is tamper-evidence only (asserted honestly).
     with tempfile.TemporaryDirectory() as td:
