@@ -95,8 +95,12 @@ def _label(value, name):
 
 
 def _identity(value):
-    """Identity comparison: strip + casefold, so ' Gather ' is 'gather'."""
-    return value.strip().casefold()
+    """One identity everywhere (Nursery/provenance canonicalisation):
+    NFKC, format chars removed, whitespace collapsed, case folded.
+    'wire-a', 'wire-a<ZWSP>', fullwidth and case variants are one."""
+    cleaned = "".join(ch for ch in unicodedata.normalize("NFKC", value)
+                      if unicodedata.category(ch) != "Cf")
+    return " ".join(cleaned.split()).casefold()
 
 
 _FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",

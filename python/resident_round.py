@@ -17,10 +17,13 @@ def run_round(packet, *, batch_id="resident-1", ledger_path=None, anchored_roots
     if ledger_path is None:
         tmp = tempfile.TemporaryDirectory(); ledger_path = str(Path(tmp.name)/"g.db")
     dot = DotRanker(ledger_path, birds=BIRDS, quorum=2)
-    votes, proposed, refused = {}, [], []
+    votes, proposed, refused, skipped = {}, [], [], []
     for ci, claim in enumerate(packet.get("claims", [])):
         for si, src in enumerate(claim.get("sources", [])):
             fid = f"f{ci}-{si}"
+            if src.get("independent", True) is not True:
+                skipped.append({"finding": fid, "reason": "declared independent=False: gate dedupe honoured"})
+                continue
             quote = src.get("quote",""); root = src.get("root","root")
             try:
                 dot.propose(Finding(fid, f"bee-{si%3}", claim.get("id",f"c{ci}"),
@@ -31,9 +34,13 @@ def run_round(packet, *, batch_id="resident-1", ledger_path=None, anchored_roots
                 proposed.append(fid); votes[fid] = [BIRDS[si % 3], BIRDS[(si+1) % 3]]
             except Exception as e:
                 refused.append({"finding": fid, "reason": str(e)})
-    selection = dot.select(batch_id, votes) if votes else {"rows": []}
+    # Gate governs headline: a BLOCKED packet gets no bird selection,
+    # so resident rank can never show committed where gate refused.
+    selection = dot.select(batch_id, votes) if votes and gate["verdict"] != "BLOCKED" else {"rows": []}
     result = {"gate_verdict": gate["verdict"], "gate": gate,
               "proposed": proposed, "refused_echoes": refused,
+              "skipped": skipped, "synthetic_votes": True,
+              "independence_basis": "declared-not-verified",
               "selection_rows": selection.get("rows", []),
               "pending": dot.pending(),
               "rank": dot.rank(tuple(c.get("id","") for c in packet.get("claims",[])), now=1.0) if proposed else []}

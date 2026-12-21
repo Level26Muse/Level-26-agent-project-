@@ -59,7 +59,7 @@ ENTRIES = [
     ("test_provenance_gate.py", ["test_provenance_gate.py"], 0,
      "66 checks; floor/echo-relabel/accent+o-slash fold/anchored roots/contradiction/shape/packet-hash", {}),
     ("test_resident_round.py", ["test_resident_round.py"], 0,
-     "5 checks; bees propose, birds select, gate grades, anchored invented roots blocked", {}),
+     "7 checks; bees propose, birds select, gate governs, anchored/independent/contradiction blocked", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,
      "self-test assertions pass", {}),
     ("grok/feeding_system_v11.py", ["grok/feeding_system_v11.py"], 1,
