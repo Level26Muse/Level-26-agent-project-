@@ -175,6 +175,9 @@ r = check_packet(packet([{"id": "ac", "claim": SKY,
                                "quote": "The sky is blue, a soupçon!"}]}]))
 eq("accent relabel one root", r["claims"][0]["root_count"], 1)
 eq("accent relabel blocked", r["verdict"], "BLOCKED")
+for a,b in [("smorrebrod","smørrebrød"),("oeuvre","œuvre"),("strasse","straße"),("lodz","łódź")]:
+    r = check_packet(packet([{"id":"f","claim":SKY,"drawer":"working-but-certified","sources":[{"root":"a","quote":f"The sky is blue {a}"},{"root":"b","quote":f"The sky is blue {b}"}]}]))
+    eq(f"fold {b} one root", r["claims"][0]["root_count"], 1)
 
 # Root identity relabel: case / space / zero-width variants, one root
 # even with different quotes.

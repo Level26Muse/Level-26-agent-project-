@@ -1775,3 +1775,6 @@ witness. Tests: swarm 13, Dot 48->54, provenance 55->57, Nursery
 Success (Actions pages fetched). Boundaries: fidelity declared,
 sigma/sqrt(N) assumes independent scattered errors, roots declared
 not proven, invented-roots seam stands.
+
+
+Dec 21 resident joint: ø/æ/œ/ß/đ/ł/þ/ð fold in Dot+provenance echo; resident_round bees propose packet sources, birds 2/3 select, gate grades (live Wire30 packet developing CLEAR, correction scan still BLOCKED prisoner/BepiColombo). Dot56 provenance61 resident4 Nursery192. CI #71 fdc404c5 Success.

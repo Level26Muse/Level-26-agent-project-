@@ -85,3 +85,6 @@ mechanism, never a stronger claim than the mechanism earns.
   sensing + stop signals (dissent holds commitment, never deleted)
   and bird many-wrongs (fidelity-weighted aggregation, half-weight
   cap, ballast reported). Heading/salience, refused as truth.
+
+
+Dec 21 resident joint: ø/æ/œ/ß/đ/ł/þ/ð fold in Dot+provenance echo; resident_round bees propose packet sources, birds 2/3 select, gate grades (live Wire30 packet developing CLEAR, correction scan still BLOCKED prisoner/BepiColombo). Dot56 provenance61 resident4 Nursery192. CI #71 fdc404c5 Success.

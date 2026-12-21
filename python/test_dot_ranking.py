@@ -322,6 +322,14 @@ def main():
             F("a2", "bee-2", claim="soup", text="Soup is hot",
               quote="A soupçon of heat today", family="other",
               source="k-b", hash_="hash-other"))))
+        check("o-slash echo one witness", raises(lambda: d2.propose(
+            F("a3", "bee-3", claim="soup", text="Soup is hot",
+              quote="A soupcon of heat today".replace("soupcon","smør"),
+              family="other2", source="k-c", hash_="hash-c"))) is False)
+        d3 = DotRanker(str(Path(td3) / "i.db"))
+        d3.propose(F("o1","bee-1",claim="bread",text="Bread is served",quote="Smorrebrod is served today",family="k",source="o-a"))
+        check("o-slash variant echo refused", raises(lambda: d3.propose(
+            F("o2","bee-2",claim="bread",text="Bread is served",quote="Smørrebrød is served today",family="x",source="o-b",hash_="hash-o"))))
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

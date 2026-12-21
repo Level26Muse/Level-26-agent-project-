@@ -79,6 +79,11 @@ def _is_text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
+         "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+def _fold(value):
+    return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
+
 def _identity(value):
     """Root identity as Nursery canonicalises labels: NFKC, format
     characters removed, whitespace collapsed, case folded. 'Root-A',
@@ -96,9 +101,9 @@ def _norm_quote(value):
     new punctuation, case, or a new root label is one witness."""
     # Accent-folded (Qwen residual): NFKD, combining marks dropped,
     # so soupcon/soupçon variants are one witness, not two roots.
-    cleaned = "".join(
+    cleaned = _fold("".join(
         ch for ch in unicodedata.normalize("NFKD", value)
-        if unicodedata.category(ch) not in ("Cf", "Mn")).casefold()
+        if unicodedata.category(ch) not in ("Cf", "Mn")))
     return " ".join(
         "".join(ch if ch.isalnum() else " " for ch in cleaned).split())
 

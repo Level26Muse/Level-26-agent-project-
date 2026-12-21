@@ -72,3 +72,6 @@ Gemini contributed design in prose (the Verderer), no Python.
 CI (Copilot Contribution 001): GitHub Actions runs the manifest
 check, `tests/test_smoke.py`, and `python/run_all.py` on every push
 to main and pull request — see `.github/workflows/ci.yml`.
+
+
+Dec 21 resident joint: ø/æ/œ/ß/đ/ł/þ/ð fold in Dot+provenance echo; resident_round bees propose packet sources, birds 2/3 select, gate grades (live Wire30 packet developing CLEAR, correction scan still BLOCKED prisoner/BepiColombo). Dot56 provenance61 resident4 Nursery192. CI #71 fdc404c5 Success.

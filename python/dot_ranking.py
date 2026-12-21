@@ -99,12 +99,17 @@ def _identity(value):
     return value.strip().casefold()
 
 
+_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
+         "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+def _fold(value):
+    return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
+
 def _norm_text(value):
     # Accent-folded echo identity (Qwen residual Dec 21): soupcon
     # with/without cedilla is one witness, not two.
-    folded = "".join(ch for ch in unicodedata.normalize("NFKD", value)
-                     if unicodedata.category(ch) != "Mn")
-    return re.sub(r"[^0-9a-z]+", " ", folded.casefold()).strip()
+    folded = _fold("".join(ch for ch in unicodedata.normalize("NFKD", value)
+                     if unicodedata.category(ch) != "Mn"))
+    return re.sub(r"[^0-9a-z]+", " ", folded).strip()
 
 
 def _exact_int(value, name, lo, hi):
