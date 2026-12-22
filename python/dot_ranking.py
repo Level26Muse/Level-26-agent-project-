@@ -31,11 +31,45 @@ same normalised quote, or the same source URI is one witness however
 the family/source labels are relabelled, per-bee and per-lineage-root
 caps stop flooding, and copies inherit their parent's roots. A copy
 or other root-overlapping/quote-repeating finding may be admitted for
-investigation, but it never adds a corroboration family: Dot counts a
-family only from a corroborating finding whose roots are disjoint
-from every previously counted witness for that claim and whose quote,
-hash, and source URI are new. The raw ledger family count is not
-used for ranking, because the ledger cannot see lineage overlap. Dissent is preserved, not
+investigation, but it never adds a corroboration family.
+
+The corroboration count is a fresh reading, not an admission
+artefact (order-free reading joint, Dec 22, 2026). Every time Dot
+counts -- corroboration() and the witness set rank() feeds to its
+quorum and combined estimate -- the counted witnesses are chosen
+fresh from ALL admitted findings for the claim that pass the quote
+guard and support it, by the best pairing: the largest witness set
+sharing no lineage root and no echo mark (quote, source hash or
+source URI), maximising first the distinct evidence families it
+covers, then the number of witnesses, with ties settled by a fixed
+rule on the findings' own content (original spellings and fields,
+never finding ids, never arrival order). The corroborates flag a
+finding was admitted under is NOT used for the reading: that flag
+was decided against whatever happened to be admitted before it, so
+it carries arrival order inside it. The ledger is append-only and
+is never rewritten by the reading, and the raw ledger family count
+is not used for ranking, because the ledger cannot see lineage
+overlap. The pairing is exact up to a measured cap on eligible
+findings per claim (EXACT_WITNESS_CAP); past it the reading falls
+back to a canonical-order greedy pass and says so wherever the
+count is surfaced, because a greedy pass can undercount.
+
+Three stated costs ride with this joint, named rather than hidden.
+(1) Echo refusal is first-come-first-served: when two findings
+share a quote (or a source hash, or a source URI), arrival order
+can decide which of them is refused as the echo. Keeping refused
+echoes on file so a later finding could still use them was
+considered and deferred, because it changes what the flood limits
+protect against. This is a named cost, not a settled design.
+(2) The verdict written to the ledger at admission uses the
+admission-time corroboration flag, so a finding can stand recorded
+as disputed in the ledger while counting as a witness in the fresh
+reading above. The ledger is not rewritten to reconcile the two.
+(3) The per-bee and per-root admission limits also work
+first-come-first-served, and their order effects are untested:
+arrival order may decide which findings reach the ledger at all
+under those limits, and no measurement of that effect is claimed
+here. Dissent is preserved, not
 outvoted: a contradicting finding demotes through the Nursery and
 stays rankable, and ranking always surfaces at least one disputed
 claim when one exists, so a hot consensus cannot bury it. Every
@@ -352,6 +386,152 @@ def _fidelity_label(counted):
     return bases[0] if len(bases) == 1 else "mixed:" + "+".join(bases)
 
 
+def _row_canonical_key(row):
+    """The fixed rule for choosing between equal witness sets: the
+    row's own content, original spellings first -- its lineage root
+    key pairs as stored (computed from the source as typed, or
+    inherited from the parents it names), then its normalised
+    quote, source hash, source URI and evidence family, all as
+    typed. The finding id is NEVER part of the key: ids are
+    assigned by whoever names the finding, and a count that moved
+    when ids were permuted would be arrival order wearing a name
+    tag. Two rows equal on the whole key differ only in id (and
+    fields the reading never shows), so either may be chosen --
+    nothing the reading surfaces can depend on which."""
+    return (tuple(sorted(tuple(p) for p in row["witness_root_keys"])),
+            row["quote_norm"], row["source_hash"], row["source_uri"],
+            row["evidence_family"])
+
+
+# Exact-search cap, in eligible findings entering one claim's
+# pairing. Set from MEASURED worst-case timing of _pairing_search
+# on adversarial generated packets in this environment (Dec 22,
+# 2026; the full table rides in the joint's diff note): sparse
+# multi-root findings (four lineage roots each over a wide pool,
+# every family distinct -- the shape that binds), rows arranged
+# as random-graph edges (a maximum-matching structure), quote-
+# conflicting pairs and triples, chains and crossing blocks,
+# 15-30 instances per size. The worst measured time at 40
+# eligible findings was ~23 ms; the curve turns steep after
+# that (at 64 the sparse multi-root shape's worst was ~1 s), so
+# the cap sits at 40, where even a ten-times-worse unmeasured
+# shape stays inside a fraction of a second. Past it, _fresh()
+# falls back to the canonical greedy and the reading states
+# that it did, rather than risk a stall on a pathological
+# claim. (Not copied from NoHardDrive's cap: a Dot finding can
+# carry several roots and conflicts on quote, hash or URI, so
+# the shape is Dot's own and was measured as such.)
+EXACT_WITNESS_CAP = 40
+
+
+def _pairing_search(axes):
+    """Indices of the counted witnesses, exactly: a set of rows
+    pairwise sharing no root group and no mark group, maximising
+    (distinct families, then set size), canonical by the fixed
+    rule in _row_canonical_key. axes[i] is (root groups, mark
+    groups, family group, canonical key).
+
+    Why this equals the best the old admission-order pass could
+    do: the old counted set was always one such independent set,
+    so its family count never beats the maximum here; and some
+    arrival order (a maximising set admitted first, each member
+    disjoint from the ones before it) made the old pass count
+    exactly a maximising set, so the best order already reached
+    this count. The pairing certifies nothing the best honest
+    ordering did not already yield -- it only stops an unlucky
+    arrival order from spending a shared root or quote on one
+    witness and starving another (keeper's ruling, Dec 22, 2026,
+    on Claude's finding; the same ruling as the gate's and
+    NoHardDrive's best pairing, fitted to Dot's multi-root,
+    three-mark conflict shape).
+
+    The search is a branch-and-bound over the conflict graph.
+    Rows are visited in canonical key order, include-branch
+    before exclude-branch, and the incumbent is replaced only on
+    a strict (families, size) improvement: the first set to reach
+    the optimum in that order is the canonical optimum, and
+    later ties are pruned unseen. The pruning bound is a
+    greedy-colouring bound on the compatibility graph (a witness
+    set is a clique there, and a proper colouring bounds any
+    clique by its colour count): it caps both how many more
+    witnesses the remaining rows could add and, at one new
+    family per added witness, how many more families. The kept
+    set is therefore a function of the admitted findings'
+    content alone, never of their order or ids."""
+    n = len(axes)
+    order = sorted(range(n), key=lambda i: axes[i][3])
+    conflicts = [set() for _ in range(n)]
+    for a in range(n):
+        for b in range(a + 1, n):
+            if axes[a][0] & axes[b][0] or axes[a][1] & axes[b][1]:
+                conflicts[a].add(b)
+                conflicts[b].add(a)
+
+    def colour_bound(avail):
+        colour, placed = {}, []
+        for v in avail:
+            used = {colour[u] for u in placed if v not in conflicts[u]}
+            c = 0
+            while c in used:
+                c += 1
+            colour[v] = c
+            placed.append(v)
+        return len(set(colour.values()))
+
+    best = [(-1, -1)]
+    best_set = [frozenset()]
+
+    def search(avail, chosen, fams):
+        # Two family bounds, the tighter wins: the distinct
+        # families still on the table, and the families already
+        # held plus one per witness the colouring bound says the
+        # remaining rows could still add (each added witness
+        # brings at most one new family). The second is the one
+        # that bites on sparse conflicts -- quote-sharing pairs
+        # with every family distinct leave the first bound at the
+        # full pool while at most half the rows can ever count.
+        cb = colour_bound(avail)
+        fams_bound = min(len(fams | {axes[j][2] for j in avail}),
+                         len(fams) + cb)
+        if fams_bound < best[0][0]:
+            return  # cannot reach the incumbent's families
+        if fams_bound == best[0][0] and len(chosen) + cb <= best[0][1]:
+            return  # can tie families at best, never beat size
+        if not avail:
+            if (len(fams), len(chosen)) > best[0]:
+                best[0] = (len(fams), len(chosen))
+                best_set[0] = frozenset(chosen)
+            return
+        v = avail[0]
+        rest = avail[1:]
+        search([u for u in rest if u not in conflicts[v]],
+               chosen + [v], fams | {axes[v][2]})
+        search(rest, chosen, fams)
+
+    search(order, [], frozenset())
+    return [i for i in order if i in best_set[0]]
+
+
+def _pairing_greedy(axes):
+    """Canonical greedy over the eligible rows, past the exact
+    cap: the rows are walked in canonical key order (listing
+    order and ids discarded first), a row counting when its root
+    groups and mark groups are all unspent. The result is a
+    function of content alone -- but it is a greedy result: it
+    can undercount the families the exact pairing would find.
+    That undercount is the stated cost of the past-cap fallback,
+    and _fresh() reports the fallback wherever it was used."""
+    order = sorted(range(len(axes)), key=lambda i: axes[i][3])
+    chosen, spent_roots, spent_marks = [], set(), set()
+    for i in order:
+        if axes[i][0] & spent_roots or axes[i][1] & spent_marks:
+            continue
+        spent_roots |= axes[i][0]
+        spent_marks |= axes[i][1]
+        chosen.append(i)
+    return chosen
+
+
 class DotRanker:
     """The selection choke: bees propose, birds quorum-select, Dot ranks.
 
@@ -492,14 +672,21 @@ class DotRanker:
             and finding.relation == "supports"
 
     def _witnesses(self, claim_key, extra=()):
-        """Counted corroboration witnesses for a claim, in admission
-        order: a finding counts only if it corroborates, its roots are
+        """ADMISSION-PATH ONLY (used by _corroborates to decide a
+        new finding's admission-time flag): counted corroboration
+        witnesses for a claim, in admission order: a finding counts
+        only if it corroborates, its roots are
         disjoint from every counted witness, and its quote/hash/URI
         are new. Copies and relabels add no family. Root disjointness
         is dual-key (v7): roots are key pairs grouped over the union
         of counted and candidate pairs, so a spelling sharing either
         key with a counted root -- or bridging two of them -- is the
-        same source, never a second witness."""
+        same source, never a second witness. The reading path
+        (corroboration(), rank()) does NOT use this: it recomputes
+        fresh in _fresh(), because this pass's reliance on the
+        stored flag and on admission order is exactly the order
+        dependence the fresh reading removes. Admission behaviour
+        here is unchanged from before the fresh reading existed."""
         # Grouping runs over ALL witness-shaped rows' pairs first
         # (guard-passing supports, counted or not): a bridging row
         # admitted later merges roots counted before it, so the
@@ -529,11 +716,76 @@ class DotRanker:
             marks |= mark
         return counted
 
+    def _fresh(self, claim_key):
+        """The fresh reading: (counted witness rows in canonical
+        order, exact?, distinct family groups among the counted)
+        for a claim, computed from the admitted findings themselves. Eligibility is content alone -- a row
+        counts as witness-shaped iff its stored guard verdict
+        passes (guard_ok is a pure function of the finding's claim
+        text and quote, decided by the guard, not by neighbours);
+        the admission-time corroborates flag is never consulted,
+        because it was decided against whatever was admitted
+        before it and so carries arrival order inside it. Root,
+        mark and family grouping runs over ALL eligible rows,
+        counted or not, exactly as the admission path groups its
+        universe: a bridging row merges groups whether or not it
+        ends up counted, so the partition is a property of the
+        admitted set, not of the order it arrived in. The counted
+        set is the best pairing over that partition (see
+        _pairing_search), exact at or under EXACT_WITNESS_CAP
+        eligible rows and canonical-greedy past it; the second
+        return value says which, so no reader mistakes a greedy
+        count for an exact one. The rows come back in canonical
+        key order, so a reader summing their estimates sums the
+        same values in the same order whatever order they were
+        admitted in -- bit-identical aggregates for identical
+        admitted sets."""
+        rows = [r for r in self._admitted.values()
+                if r["claim_key"] == claim_key and r.get("guard_ok")]
+        if not rows:
+            return [], True, 0
+        universe, all_marks, fam_pairs = set(), set(), set()
+        for row in rows:
+            universe |= {tuple(p) for p in row["witness_root_keys"]}
+            all_marks |= _marks_of(row)
+            fam_pairs.add(_identity_keys(row["evidence_family"]))
+        name_of, _ = _pair_groups(universe)
+        mark_of, _ = _pair_groups(all_marks)
+        fam_of, _ = _pair_groups(fam_pairs)
+        axes = []
+        for row in rows:
+            axes.append((
+                frozenset(name_of[tuple(p)]
+                          for p in row["witness_root_keys"]),
+                frozenset(mark_of[m] for m in _marks_of(row)),
+                fam_of[_identity_keys(row["evidence_family"])],
+                _row_canonical_key(row)))
+        if len(rows) <= EXACT_WITNESS_CAP:
+            chosen, exact = _pairing_search(axes), True
+        else:
+            chosen, exact = _pairing_greedy(axes), False
+        counted = [rows[i] for i in chosen]
+        # Families counted in the same grouping the search used
+        # (over every eligible row): a bridging spelling in an
+        # uncounted row still merges the groups it bridges, here
+        # as in the root partition -- recounting over the counted
+        # rows alone would split them again and disagree with
+        # the pairing that chose the set.
+        families = len({axes[i][2] for i in chosen})
+        return counted, exact, families
+
+    def _fresh_witnesses(self, claim_key):
+        """Counted witness rows under the fresh reading, in
+        canonical order (see _fresh)."""
+        return self._fresh(claim_key)[0]
+
     def corroboration(self, claim_key):
         """Distinct families among counted witnesses (not raw ledger),
-        a family being one under any spelling sharing either key."""
-        return len(_pair_groups({_identity_keys(r["evidence_family"])
-                                 for r in self._witnesses(claim_key)})[1])
+        a family being one under any spelling sharing either key.
+        Counted under the fresh reading (see _fresh): the same
+        admitted findings give the same count in every arrival
+        order, batch split and finding-id naming."""
+        return self._fresh(claim_key)[2]
 
     def _roots_of(self, finding, nursery):
         """The finding's roots as (bare, full) key PAIRS, both keys
@@ -828,7 +1080,14 @@ class DotRanker:
             families = self.corroboration(key)  # Dot-gated, not raw ledger
             roots = len(self.nursery.roots_for(key))
             salience = nrow["score"]
-            counted = self._witnesses(key)
+            # The witness set is the fresh reading (see _fresh),
+            # in canonical order: quorum and the combined estimate
+            # are computed over the same set, summed in the same
+            # order, whatever order the findings arrived in. The
+            # Nursery's status is read, never derived from the
+            # count -- promotion is the provenance gate's alone,
+            # and a hot fresh count raises nothing here.
+            counted, reading_exact, _ = self._fresh(key)
             # Stops counted by distinct root GROUP (dual-key), like
             # supporters are gated by disjoint roots -- copies and
             # respellings cannot flood dissent.
@@ -855,7 +1114,9 @@ class DotRanker:
                          if r.get("estimate") is not None}),
                     fidelity_n=sum(r.get("fidelity_n", 0) for r in counted
                                    if r.get("estimate") is not None)),
-                "corroboration_families": families, "roots": roots,
+                "corroboration_families": families,
+                "corroboration_exact": reading_exact,
+                "roots": roots,
                 "actr": nrow["actr"], "diffusion": nrow["diffusion"],
                 "score": families + roots + salience,
                 "truth": "refused: ranking is salience, not truth",

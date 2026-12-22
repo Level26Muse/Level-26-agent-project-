@@ -537,6 +537,411 @@ def main():
               and _in(_d, _f(2, src="α", par=("g0", "g1")))
               and _in(_d, _f(3, src="α"))
               and not _in(_d, _f(4, src="ᾳ")))
+    # --- Order-free fresh reading (Dec 22, 2026 joint) ---------------
+    # Claude's case 2: findings 1 and 3 share a source; 1 and 2
+    # share a family. Under the admission-time reading the family
+    # count followed arrival order (1 or 2 depending on who came
+    # first); under best pairing the packet's count is 2 families,
+    # always -- in every arrival order, every batch split and
+    # every renaming of the finding ids. (Her first account said
+    # a single batch always counted one; that was an artefact of
+    # the batch processing in finding-id order, and the batch is
+    # not a reference -- best pairing is.)
+    import itertools as _it
+    import random as _random
+    from dot_ranking import (_row_canonical_key as _rck,
+                             _pairing_search as _psearch,
+                             EXACT_WITNESS_CAP as _CAP)
+    from dot_ranking import _identity_keys as _ikeys, \
+        _pair_groups as _pgroups, _marks_of as _marks, \
+        _norm_text as _ntext
+    from grade_ledger import support_assessment as _assess, \
+        CORROBORATING as _CORR
+
+    _C2_QUOTES = ("The sky is blue over the field",
+                  "The sky is blue over the harbour",
+                  "The sky is blue over the hills")
+    _C2 = (("src-a", "fam-x", _C2_QUOTES[0]),
+           ("src-b", "fam-x", _C2_QUOTES[1]),
+           ("src-a", "fam-y", _C2_QUOTES[2]))
+
+    def _c2_run(id_of, order, splits):
+        td = tempfile.mkdtemp()
+        d = DotRanker(str(Path(td) / "c2.db"))
+        for pos, idx in enumerate(order):
+            src, fam, quote = _C2[idx]
+            d.propose(F(id_of[idx], f"bee-{idx}", quote=quote,
+                        family=fam, source=src, at=float(pos + 1)))
+        todo = list(order)
+        for b, size in enumerate(splits):
+            chunk, todo = todo[:size], todo[size:]
+            d.select(f"c2-b{b}", {id_of[i]: ["gather", "sift"]
+                                  for i in chunk})
+        return d
+
+    _splits = ((1, 1, 1), (2, 1), (1, 2), (3,))
+    for _renaming in _it.permutations(("w1", "w2", "w3")):
+        _id_of = {i: _renaming[i] for i in range(3)}
+        for _order in _it.permutations(range(3)):
+            for _split in _splits:
+                _d = _c2_run(_id_of, _order, _split)
+                _row = [r for r in _d.rank(("sky",), now=9.0)
+                        if r["claim_key"] == "sky"][0]
+                check(f"case2 order-free {_renaming} {_order} {_split}",
+                      _d.corroboration("sky") == 2
+                      and _row["corroboration_families"] == 2
+                      and _row["quorum"]["supporters"] == 2
+                      and _row["status"] == "quarantine"
+                      and _d.nursery.status("sky") == "quarantine")
+
+    # Case 1, documented as a stated cost (NOT fixed by this
+    # joint): findings A and B share a quote; A and a third
+    # finding share a source. The admission-time echo refusal is
+    # first-come -- arrival order decides which of A/B is refused
+    # as the echo, and the receipt flags below pin that behaviour
+    # as it stands, so a future change trips this pin deliberately
+    # rather than silently. The fresh COUNT no longer follows the
+    # refusal: it is 2 in both orders.
+    def _c1_run(first):
+        td = tempfile.mkdtemp()
+        d = DotRanker(str(Path(td) / "c1.db"))
+        # Lineage parents must sit on the same claim (the Nursery
+        # refuses cross-claim lineage); attribution quotes keep
+        # them guard-failing, so they are never witness-shaped.
+        d.propose(F("pa", "bee-p",
+                    quote="John says the sky is blue today",
+                    family="seedfam", source="src-a"))
+        d.propose(F("pb", "bee-q",
+                    quote="John says the sky is blue at noon",
+                    family="seedfam", source="src-b"))
+        d.select("c1-seed", {"pa": ["gather", "sift"],
+                             "pb": ["gather", "check"]})
+        shared = "The sky is blue over the common field"
+        mk = {"A": F("fa", "bee-a", quote=shared, family="fam-x",
+                     source="src-a", parents=("pa",)),
+              "B": F("fb", "bee-b", quote=shared, family="fam-y",
+                     source="src-b", parents=("pb",)),
+              "C": F("fc", "bee-c",
+                     quote="The sky is blue over the third field",
+                     family="fam-z", source="src-a", parents=("pa",))}
+        for name in ("A", "B", "C"):
+            d.propose(mk[name])
+        flags = {}
+        seq = ["A", "B", "C"] if first == "A" else ["B", "A", "C"]
+        for b, name in enumerate(seq):
+            fid = {"A": "fa", "B": "fb", "C": "fc"}[name]
+            row = d.select(f"c1-{first}-{b}",
+                           {fid: ["gather", "sift"]})["rows"][0]
+            flags[name] = row["corroborates"]
+        return d, flags
+
+    _dA, _fA = _c1_run("A")
+    _dB, _fB = _c1_run("B")
+    check("case1 STATED COST: echo refusal is first-come (A first)",
+          _fA["A"] is True and _fA["B"] is False)
+    check("case1 STATED COST: echo refusal is first-come (B first)",
+          _fB["B"] is True and _fB["A"] is False)
+    check("case1 fresh count ignores the refusal both orders",
+          _dA.corroboration("sky") == 2
+          and _dB.corroboration("sky") == 2)
+
+    # Generated packets vs an independent brute force, in several
+    # arrival orders and batch splits. The brute force enumerates
+    # every subset of the guard-passing supporting findings and
+    # maximises (families, size) with the canonical tie rule,
+    # sharing only the grouping primitives with the module.
+    # Packet shape, dictated by the choke itself: two ORIGIN
+    # findings sharing a quote (or hash, or URI) can never both
+    # be admitted -- the second is refused at propose, first-come
+    # (stated cost 1) -- so origins here carry distinct quotes,
+    # and quote conflicts enter through DERIVED findings, which
+    # may repeat a quote and inherit their parents' roots.
+    # The packet instances below lift the per-root cap out of
+    # the way (per_root_cap=1000): the caps are admission
+    # machinery whose first-come order effects are stated cost 3,
+    # priced separately -- these pins hold the admitted set fixed
+    # and vary only how it is read.
+    def _brute_fresh(findings):
+        by_id = {f.finding_id: f for f in findings}
+
+        def roots_of(f):
+            if not f.parents:
+                return {_ikeys(f.source_id)}
+            out = set()
+            for p in f.parents:
+                out |= roots_of(by_id[p])
+            return out
+
+        elig = []
+        for f in findings:
+            sup, kind = _assess(f.claim_text, f.quote)
+            if kind in _CORR and sup > 0 and f.relation == "supports":
+                elig.append(f)
+        if not elig:
+            return 0, ()
+        universe, all_marks, fam_pairs = set(), set(), set()
+        rows = {}
+        for f in elig:
+            roots = roots_of(f)
+            row = {"witness_root_keys": [list(p) for p in sorted(roots)],
+                   "quote_norm": _ntext(f.quote),
+                   "source_hash": f.source_hash,
+                   "source_uri": f.source_uri,
+                   "evidence_family": f.evidence_family}
+            rows[f.finding_id] = row
+            universe |= roots
+            all_marks |= _marks(row)
+            fam_pairs.add(_ikeys(f.evidence_family))
+        name_of, _ = _pgroups(universe)
+        mark_of, _ = _pgroups(all_marks)
+        fam_of, _ = _pgroups(fam_pairs)
+        axes = {}
+        for f in elig:
+            row = rows[f.finding_id]
+            axes[f.finding_id] = (
+                frozenset(name_of[tuple(p)]
+                          for p in row["witness_root_keys"]),
+                frozenset(mark_of[m] for m in _marks(row)),
+                fam_of[_ikeys(f.evidence_family)],
+                _rck(row))
+        ids = sorted(axes)
+        best = None
+        for r in range(len(ids) + 1):
+            for combo in _it.combinations(ids, r):
+                if any(axes[a][0] & axes[b][0] or axes[a][1] & axes[b][1]
+                       for a, b in _it.combinations(combo, 2)):
+                    continue
+                cand = (len({axes[i][2] for i in combo}), len(combo))
+                key = tuple(sorted(axes[i][3] for i in combo))
+                if best is None or cand > best[0] or \
+                        (cand == best[0] and key < best[1]):
+                    best = (cand, key)
+        return best[0][0], best[1]
+
+    _QUOTE_POOL = ("The sky is blue over the field",
+                   "The sky is blue over the harbour",
+                   "The sky is blue over the hills",
+                   "The sky is blue at dawn over the lake",
+                   "The sky is blue above the ridge",
+                   "The sky is blue over the common field",
+                   "The sky is blue over the valley",
+                   "The sky is blue over the third field")
+
+    def _packet(seed):
+        rng = _random.Random(seed)
+        sources = ("src-a", "src-b", "src-c", "α", "ᾳ")
+        families = ("fam-x", "fam-y", "fam-z")
+        estimates = (None, 0.1, 0.2, 0.30000000000000004, 1.7, 3.25)
+        specs = []
+        quotes = rng.sample(_QUOTE_POOL, 6)
+        n0 = rng.randint(4, 6)
+        for i in range(n0):
+            specs.append(F(f"p{seed}-{i}", f"bee-{i}",
+                           quote=quotes[i],
+                           family=rng.choice(families),
+                           source=rng.choice(sources),
+                           estimate=rng.choice(estimates),
+                           at=float(i + 1)))
+        for j in range(rng.randint(2, 3)):
+            parents = tuple(rng.sample(
+                [f"p{seed}-{i}" for i in range(n0)],
+                rng.randint(1, 2)))
+            specs.append(F(f"p{seed}-d{j}", f"bee-d{j}",
+                           quote=rng.choice(quotes),
+                           family=rng.choice(families),
+                           source=f"derived-{j}", parents=parents,
+                           estimate=rng.choice(estimates),
+                           at=float(n0 + j + 1)))
+        specs.append(F(f"p{seed}-x", "bee-x",
+                       quote="The sky is blue at noon",
+                       family="fam-x", source="src-x",
+                       relation="contradicts", at=19.0))
+        specs.append(F(f"p{seed}-g", "bee-g",
+                       quote="John says the sky is blue today",
+                       family="fam-q", source="src-g", at=20.0))
+        return specs
+
+    def _topo_orders(specs, rng, k):
+        by_id = {f.finding_id: f for f in specs}
+        orders = []
+        for _ in range(k):
+            done, order = set(), []
+            pool = [f.finding_id for f in specs]
+            while pool:
+                ready = [fid for fid in pool
+                         if all(p in done for p in
+                                by_id[fid].parents or ())]
+                pick = rng.choice(ready)
+                order.append(pick)
+                done.add(pick)
+                pool.remove(pick)
+            orders.append(order)
+        return orders
+
+    def _projection(d):
+        row = [r for r in d.rank(("sky",), now=9.0)
+               if r["claim_key"] == "sky"][0]
+        return (d.corroboration("sky"), row["corroboration_families"],
+                row["quorum"], row["many_wrongs"], row["status"],
+                tuple(sorted(_rck(r)
+                             for r in d._fresh_witnesses("sky"))))
+
+    def _admit_all(d, specs, order_ids, layered):
+        # Proposals go in spec order (origins before the derived
+        # findings that may repeat their quotes): a derived
+        # finding proposed first would put its quote in the echo
+        # register and get the quote's origin refused at propose
+        # -- the priced first-come effect, which decides WHICH
+        # findings get in. These pins hold the admitted set fixed
+        # and vary only the ADMISSION (select) order.
+        for f in specs:
+            d.propose(f)
+        if layered:
+            # A quorum-backed contradicts finding in a batch holds
+            # that batch's supports (the stop signal), so dissent
+            # is layered last, in its own batch.
+            origins = [f.finding_id for f in specs
+                       if not f.parents and f.relation != "contradicts"]
+            derived = [f.finding_id for f in specs if f.parents]
+            dissent = [f.finding_id for f in specs
+                       if f.relation == "contradicts"]
+            d.select("lay-0", {fid: ["gather", "sift"]
+                               for fid in origins})
+            if derived:
+                d.select("lay-1", {fid: ["gather", "sift"]
+                                   for fid in derived})
+            if dissent:
+                d.select("lay-2", {fid: ["gather", "sift"]
+                                   for fid in dissent})
+        else:
+            for b, fid in enumerate(order_ids):
+                d.select(f"one-{b}", {fid: ["gather", "sift"]})
+
+    for _seed in range(12):
+        _specs = _packet(_seed)
+        _bf_fams, _bf_keys = _brute_fresh(_specs)
+        _rng = _random.Random(1000 + _seed)
+        _orders = _topo_orders(_specs, _rng, 5)
+        _base = None
+        for _oi, _order in enumerate(_orders):
+            _td = tempfile.mkdtemp()
+            _d = DotRanker(str(Path(_td) / "p.db"),
+                           per_root_cap=1000)
+            _admit_all(_d, _specs, _order, layered=(_oi % 2 == 0))
+            _proj = _projection(_d)
+            if _base is None:
+                _base = _proj
+            check(f"packet {_seed} order {_oi} invariant + brute",
+                  _proj == _base and _proj[0] == _bf_fams
+                  and _proj[5] == _bf_keys)
+
+    # Renaming invariance: permuting the finding ids of the same
+    # packet (parent references renamed along, hash/URI held as
+    # the content they are) changes nothing shown.
+    _specs = _packet(42)
+    _td = tempfile.mkdtemp()
+    _d0 = DotRanker(str(Path(_td) / "r0.db"), per_root_cap=1000)
+    _admit_all(_d0, _specs,
+               [f.finding_id for f in _specs], layered=True)
+    _idmap = {f.finding_id: f"zz-{len(_specs) - i}"
+              for i, f in enumerate(_specs)}
+    _renamed = []
+    for _f in _specs:
+        _renamed.append(Finding(
+            _idmap[_f.finding_id], _f.bee_id, _f.claim_key,
+            _f.claim_text, _f.quote, _f.source_uri, _f.source_hash,
+            _f.evidence_family, _f.source_id,
+            parents=tuple(_idmap[p] for p in _f.parents)
+            if _f.parents else _f.parents,
+            relation=_f.relation, verdict=_f.verdict,
+            observed_at=_f.observed_at, vector=_f.vector,
+            cues=_f.cues, estimate=_f.estimate, fidelity=_f.fidelity))
+    _td = tempfile.mkdtemp()
+    _d1 = DotRanker(str(Path(_td) / "r1.db"), per_root_cap=1000)
+    _admit_all(_d1, _renamed,
+               [f.finding_id for f in _renamed], layered=True)
+    check("renaming finding ids changes nothing shown",
+          _projection(_d0) == _projection(_d1))
+
+    # Multi-root packet: a derived finding carrying two roots
+    # conflicts with both parents' witnesses. Parents must be
+    # admitted first; every valid order reads the same.
+    def _mr_run(order):
+        td = tempfile.mkdtemp()
+        d = DotRanker(str(Path(td) / "mr.db"))
+        mk = {
+            "o1": F("o1", "bee-1", quote="The sky is blue over the field",
+                    family="fam-x", source="src-a"),
+            "o2": F("o2", "bee-2",
+                    quote="The sky is blue over the harbour",
+                    family="fam-y", source="src-b"),
+            "o3": F("o3", "bee-3",
+                    quote="The sky is blue over the hills",
+                    family="fam-w", source="src-c"),
+            "d1": F("d1", "bee-4",
+                    quote="The sky is blue at dawn over the lake",
+                    family="fam-z", source="src-d",
+                    parents=("o1", "o2")),
+        }
+        for fid in ("o1", "o2", "o3", "d1"):
+            d.propose(mk[fid])
+        for b, fid in enumerate(order):
+            d.select(f"mr-{b}", {fid: ["gather", "sift"]})
+        return d
+
+    _mr_specs = None
+    for _order in (("o1", "o2", "o3", "d1"), ("o2", "o1", "o3", "d1"),
+                   ("o3", "o1", "o2", "d1"), ("o1", "o3", "o2", "d1"),
+                   ("o2", "o3", "o1", "d1"), ("o3", "o2", "o1", "d1")):
+        _d = _mr_run(_order)
+        check(f"multi-root packet order-free {_order}",
+              _d.corroboration("sky") == 3
+              and _d.nursery.status("sky") == "quarantine")
+
+    # Past the cap: the reading falls back to canonical greedy
+    # and STATES itself in rank() -- never a silent undercount.
+    # Construction: a blocker B (canonically first of the three)
+    # shares its root with X and its quote with Y, while X and Y
+    # are mutually compatible -- greedy counts B alone (1 family
+    # of the three), the exact pairing counts X and Y (2). Y
+    # repeats B's quote, so Y is a derived finding (origins
+    # repeating a quote are refused at propose); its parent is a
+    # guard-failing seed, admitted for investigation only and
+    # never itself a witness. Fillers are independent origins.
+    _td = tempfile.mkdtemp()
+    _dp = DotRanker(str(Path(_td) / "cap.db"))
+    _dp.propose(F("cap-seed", "bee-seed",
+                  quote="John says the sky is blue today",
+                  family="fam-seed", source="seed-root"))
+    _dp.propose(F("cap-b", "bee-b",
+                  quote="The sky is blue over the field",
+                  family="fam-block", source="block-root"))
+    _dp.propose(F("cap-x", "bee-x",
+                  quote="The sky is blue over the harbour",
+                  family="fam-one", source="block-root"))
+    for _i in range(_CAP - 2):
+        _dp.propose(F(f"cap-{_i}", f"bee-{_i}",
+                      quote=f"The sky is blue over place {_i} today",
+                      family=f"fam-{_i}", source=f"src-{_i}"))
+    _dp.select("cap-batch-0",
+               dict({"cap-seed": ["gather", "sift"],
+                     "cap-b": ["gather", "sift"],
+                     "cap-x": ["gather", "sift"]},
+                    **{f"cap-{_i}": ["gather", "sift"]
+                       for _i in range(_CAP - 2)}))
+    _dp.propose(F("cap-y", "bee-y",
+                  quote="The sky is blue over the field",
+                  family="fam-two", source="src-y",
+                  parents=("cap-seed",)))
+    _dp.select("cap-batch-1", {"cap-y": ["gather", "sift"]})
+    _cap_row = [r for r in _dp.rank(("sky",), now=9.0)
+                if r["claim_key"] == "sky"][0]
+    check("past-cap fallback states itself in rank",
+          _cap_row["corroboration_exact"] is False
+          and _dp.corroboration("sky") == _CAP - 1)
+    check("past-cap greedy undercount is the stated one",
+          _dp.corroboration("sky") < _CAP)
+
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 
