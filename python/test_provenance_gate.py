@@ -506,6 +506,151 @@ eq("skipped repeat does not use up its quote",
           ("ᾳ", _sky + "over the lake"),
           ("b", _sky + "over the lake")], ["α", "b"]),
    (2, 2, "working-but-certified"))
+
+# Best pairing (keeper's ruling, Dec 22, 2026, on Claude's
+# finding): the count is a maximum matching over root groups x
+# quote groups, not first-come-first-served, so listing order
+# cannot decide the drawer. Claude's construction is the item 3
+# packet above: listed ᾳ-first, the old pass spent both the lake
+# root group and the lake quote on ᾳ and starved b -- (1, 1,
+# "developing") in two of six orders. Every order now earns the
+# pairing's (2, 2, "working-but-certified"), on the same witness
+# roots: the pairing's maximum matching here is unique, and the
+# canonical choice keeps it identical in every order.
+_BP = [("α", _sky + "over the hill"),
+       ("ᾳ", _sky + "over the lake"),
+       ("b", _sky + "over the lake")]
+for _o in _it.permutations(_BP):
+    eq(f"best pairing: Claude's packet in any order "
+       f"{[r for r, _q in _o]}",
+       _gate(list(_o), ["α", "b"]), (2, 2, "working-but-certified"))
+eq("best pairing: same witness roots in every order",
+   {tuple(check_packet(packet([{"id": "bp", "claim": SKY,
+                                 "drawer": "working-but-certified",
+                                 "sources": [{"root": r, "quote": q}
+                                             for r, q in _o]}]),
+                        anchored_roots={"α", "b"})
+          ["claims"][0]["roots"]) for _o in _it.permutations(_BP)},
+   {("b", "α")})
+# A six-source cycle (a-hill, a-lake, b-lake, b-field, c-field,
+# c-hill): the pairing counts 3 in every order; first-come
+# starved to 2 whenever a chord was listed before the edge it
+# blocked (a-lake then c-field leaves every other edge spent).
+_CYC = [("a", _sky + "over the hill"), ("a", _sky + "over the lake"),
+        ("b", _sky + "over the lake"), ("b", _sky + "over the field"),
+        ("c", _sky + "over the field"), ("c", _sky + "over the hill")]
+eq("best pairing: six-source cycle counts 3 in every order",
+   {_gate(list(_o), ["a", "b", "c"]) for _o in _it.permutations(_CYC)},
+   {(3, 3, "working-but-certified")})
+# Tie-break, first form (Claude's review of the ruling): equally
+# large sets can earn different drawers. a and c are registered,
+# b is not; a and b share the lake quote, c has the hill quote.
+# Keeping a earns (2, 2, working-but-certified); keeping b earns
+# (2, 1, developing). Among maximum sets the pairing keeps the
+# most anchored roots, in every order.
+_T1 = [("a", _sky + "over the lake"), ("b", _sky + "over the lake"),
+       ("c", _sky + "over the hill")]
+for _o in _it.permutations(_T1):
+    eq(f"best pairing: anchored tie-break in any order "
+       f"{[r for r, _q in _o]}",
+       _gate(list(_o), ["a", "c"]), (2, 2, "working-but-certified"))
+# Tie-break, trap form (Claude's counter-construction): the
+# registry holds alpha, a-macron-alpha, alpha-iota and z -- the
+# first three anchor as ONE merged group. alpha/lake, capital
+# alpha-iota/hill, z/hill: the sets {alpha, alpha-iota} and
+# {alpha, z} both carry 2 roots and 2 registered roots, but
+# anchored GROUPS 1 vs 2. Per-root credit would tie and fall
+# back to position; the pairing counts groups and keeps
+# {alpha, z} -- (2, 2, working-but-certified) in every order
+# (the old pass earned developing in three of six).
+_T2 = [("α", _sky + "over the lake"), ("ΑΙ", _sky + "over the hill"),
+       ("z", _sky + "over the hill")]
+for _o in _it.permutations(_T2):
+    eq(f"best pairing: anchored groups, not roots, in any order "
+       f"{[r for r, _q in _o]}",
+       _gate(list(_o), ["α", "ᾳ", "ΑΙ", "z"]),
+       (2, 2, "working-but-certified"))
+
+
+# Property, brute-forced on generated packets: the pairing's
+# (size, anchored groups) equals the lexicographic best over
+# EVERY subset of the packet's sources, computed here from the
+# gate's own groupings -- and its size equals the maximum, over
+# every listing order, of a reference first-come count. The
+# pairing certifies nothing the best honest ordering did not
+# already yield, and never less than any ordering got. The
+# generated shapes include registries holding multi-spelling
+# anchor groups (alpha / a-macron-alpha / alpha-iota drawn into
+# the same registry) and bridged quotes (sofia with and without
+# the iota subscript are one quote group).
+import random as _rnd
+
+
+def _greedy_count(sources):
+    _ro, _ = _pg._pair_groups(
+        {_pg._identity_keys(r) for r, _q in sources})
+    _qo, _ = _pg._pair_groups(
+        {_pg._quote_keys(q) for _r, q in sources})
+    _sr, _sq, _n = set(), set(), 0
+    for _r, _q in sources:
+        _ri = _ro[_pg._identity_keys(_r)]
+        _qi = _qo[_pg._quote_keys(_q)]
+        if _ri in _sr or _qi in _sq:
+            continue
+        _sr.add(_ri)
+        _sq.add(_qi)
+        _n += 1
+    return _n
+
+
+def _brute_best(sources, registry):
+    """(size, anchored groups) of the best matching, by
+    enumeration: a subset is a matching when its root groups
+    and quote groups are pairwise distinct; its anchored count
+    is the merged groups (all packet pairs grouped WITH the
+    registry pairs) holding both a counted pair and a registry
+    pair -- the receipt's own definition."""
+    _ro, _ = _pg._pair_groups(
+        {_pg._identity_keys(r) for r, _q in sources})
+    _qo, _ = _pg._pair_groups(
+        {_pg._quote_keys(q) for _r, q in sources})
+    _spelled = {_pg._identity_keys(r) for r, _q in sources}
+    _reg = {_pg._identity_keys(x) for x in registry}
+    _, _merged = _pg._pair_groups(_spelled | _reg)
+    _best = (0, 0)
+    for _mask in range(1 << len(sources)):
+        _sub = [sources[i] for i in range(len(sources))
+                if _mask & (1 << i)]
+        if len({_ro[_pg._identity_keys(r)] for r, _q in _sub}) \
+                != len(_sub) or \
+                len({_qo[_pg._quote_keys(q)] for _r, q in _sub}) \
+                != len(_sub):
+            continue  # not a matching: a group spent twice
+        _counted = {_pg._identity_keys(r) for r, _q in _sub}
+        _anch = sum(1 for _g in _merged.values()
+                    if _g & _counted and _g & _reg)
+        _best = max(_best, (len(_sub), _anch))
+    return _best
+
+
+_rng = _rnd.Random(20261222)
+_BP_ROOTS = ["a", "b", "α", "ᾳ", "ΑΙ", "c", "z"]
+_BP_QUOTES = [_sky + t for t in ("over the hill", "over the lake",
+                                 "over the field", "here",
+                                 "σοφίᾳ", "σοφία")]
+_BP_REGISTRY = ["a", "b", "c", "α", "ᾳ", "ΑΙ", "z"]
+for _t in range(40):
+    _srcs = [(_rng.choice(_BP_ROOTS), _rng.choice(_BP_QUOTES))
+             for _ in range(_rng.randint(1, 5))]
+    _reg = [x for x in _BP_REGISTRY if _rng.random() < 0.5]
+    _bs, _ba = _brute_best(_srcs, _reg)
+    _want = (_bs, _ba, "working-but-certified"
+             if _bs >= 2 and _ba >= 2 else "developing")
+    eq(f"best pairing == brute force (size, anchored), packet {_t}",
+       _gate(_srcs, _reg), _want)
+    eq(f"brute size == best first-come order, packet {_t}",
+       _bs, max(_greedy_count(list(_o))
+                for _o in _it.permutations(_srcs)))
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

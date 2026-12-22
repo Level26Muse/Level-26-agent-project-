@@ -20,6 +20,19 @@ So this joint stores NO truth and NO conclusion cache:
              not assumed from labels alone: the same normalised quote
              under two family labels, the same source id, or a
              case-variant family label is one witness, not two.
+             The count is a best pairing: an id/quote-
+             independent set maximising the family count, then
+             the source count, chosen canonically by the fixed
+             source rule (original id, quote, family), so the
+             decision never depends on the order the searcher
+             happened to return (keeper's ruling, Dec 22, 2026).
+             The pairing search is exact up to a measured cap
+             on candidates (EXACT_PAIRING_CAP); past it, a
+             canonical-greedy fallback lists the families --
+             marked possibly incomplete in the receipt -- while
+             the default two-family decision stays exact by a
+             pair check, seeded into the greedy pass so receipt
+             and decision agree.
              Source ids and family labels are canonicalised with the
              house fold (NFKD, Cf/Mn format and combining characters
              removed, the ø/æ/œ/ß/đ/ł/þ/ð fold, casefold, whitespace
@@ -211,6 +224,155 @@ def _group_keys(key_pairs):
         for key in group:
             group_of[key] = group
     return {key: max(group) for key, group in group_of.items()}
+
+
+def _canonical_key(src):
+    """The fixed source rule: the source's ORIGINAL id spelling,
+    then its quote, then its family, then observed_at. Original
+    spellings, never folded group names alone -- alpha and
+    a-macron-alpha share a group, and a group-led key would tie
+    them and fall back to position, the disease this joint
+    removes. observed_at rides last: it is read only by the
+    staleness filter (candidacy, already decided before the
+    pairing) and is not recorded in the receipt, so it can only
+    separate sources that are otherwise interchangeable; every
+    field the count or the receipt reads (id, quote, family) is
+    ahead of it."""
+    return (src.source_id, src.quote, src.family, src.observed_at)
+
+
+# Exact-search cap, in candidates entering the pairing. Set from
+# MEASURED worst-case timing of _pairing_exact on adversarial
+# generated inputs in this environment (Dec 22, 2026; the
+# measurement table rides in the joint's diff note): random
+# id/quote/family pools at half and third size and complete-
+# bipartite block shapes, hundreds of instances per size. The
+# cap is the largest size whose measured worst case stayed
+# comfortably inside a fraction of a second, rounded down --
+# past it, decide() falls back as _pairing_fallback describes
+# rather than risk a stall on a pathological search result.
+EXACT_PAIRING_CAP = 24
+
+
+def _pairing_exact(axes):
+    """Indices of the counted witnesses, exactly: an id/quote-
+    independent set of candidates maximising (distinct families,
+    then size), canonical by the fixed source rule. axes[i] is
+    (id group, quote group, family group, canonical key).
+
+    Why this equals the best the old first-come pass could do:
+    a first-come pass over any search order counts an id/quote-
+    independent set, so its family count is some independent
+    set's family count and never beats the maximum here; and
+    listing a maximising set first makes the old pass count
+    every member of it, so the best order reached exactly this
+    family count. The pairing certifies nothing the best honest
+    ordering did not already yield -- it only stops an unlucky
+    search order from spending a shared id or quote on one
+    family and starving another (keeper's ruling, Dec 22, 2026,
+    on Claude's finding). Families are what decide() decides
+    on, so they are the objective; source count breaks the tie
+    toward the fuller witness set. Caution, recorded not
+    hidden: family labels are supplied, not proven independent
+    (the module's standing boundary) -- the tie-break inherits
+    that residual, as the count always did.
+
+    The search is a branch-and-bound over the id/quote conflict
+    graph (families make it a coloured matching, not the gate's
+    plain matching, so it is genuinely harder and is capped --
+    see EXACT_PAIRING_CAP). Candidates are visited in canonical
+    key order, include-branch before exclude-branch, and the
+    incumbent is replaced only on a strict (families, size)
+    improvement: the first set to reach the optimum in that
+    order is the lexicographically smallest optimal set by
+    canonical key, and later ties are pruned unseen. The kept
+    set is therefore a function of the search's content alone,
+    never of the order the searcher returned it in."""
+    n = len(axes)
+    order = sorted(range(n), key=lambda i: axes[i][3])
+    conflicts = [set() for _ in range(n)]
+    for a in range(n):
+        for b in range(a + 1, n):
+            if axes[a][0] == axes[b][0] or axes[a][1] == axes[b][1]:
+                conflicts[a].add(b)
+                conflicts[b].add(a)
+    best = [(-1, -1)]
+    best_set = [frozenset()]
+
+    def search(avail, chosen, fams):
+        fams_bound = len(fams | {axes[j][2] for j in avail})
+        if (fams_bound, len(chosen) + len(avail)) <= best[0]:
+            return  # cannot strictly improve; ties here would
+            # be lexicographically later in canonical order
+        if not avail:
+            best[0] = (len(fams), len(chosen))
+            best_set[0] = frozenset(chosen)
+            return
+        v = avail[0]
+        rest = avail[1:]
+        search([u for u in rest if u not in conflicts[v]],
+               chosen + [v], fams | {axes[v][2]})
+        search(rest, chosen, fams)
+
+    search(order, [], frozenset())
+    return set(best_set[0])
+
+
+def _pairing_greedy(axes, seed=()):
+    """Canonical greedy over the candidates: the seed indices
+    count first, then the rest in canonical key order, a
+    candidate counting when its id group and quote group are
+    both unspent. The listing order is discarded before the
+    pass (the walk is over canonical keys), so the result is
+    order-invariant -- but it is a greedy result: it can
+    undercount the families an exact pairing would find. That
+    undercount is the stated cost of the past-cap fallback."""
+    order = sorted(range(len(axes)), key=lambda i: axes[i][3])
+    chosen, spent_ids, spent_quotes = [], set(), set()
+    for i in list(seed) + [j for j in order if j not in seed]:
+        if axes[i][0] in spent_ids or axes[i][1] in spent_quotes:
+            continue
+        spent_ids.add(axes[i][0])
+        spent_quotes.add(axes[i][1])
+        chosen.append(i)
+    return chosen
+
+
+def _find_pair(axes):
+    """The first pair, in canonical key order, of candidates
+    differing in id group, quote group AND family group -- or
+    None. Two such sources are two independent families by
+    themselves, so at the default threshold of 2 the decision
+    is exactly 'a pair exists', at any candidate count."""
+    order = sorted(range(len(axes)), key=lambda i: axes[i][3])
+    if len({axes[i][2] for i in order}) < 2:
+        return None  # one family in the whole search: no pair
+    for pos, i in enumerate(order):
+        for j in order[pos + 1:]:
+            if axes[i][0] != axes[j][0] and axes[i][1] != axes[j][1] \
+                    and axes[i][2] != axes[j][2]:
+                return (i, j)
+    return None
+
+
+def _pairing_fallback(axes, min_families):
+    """Past the exact cap: (chosen indices, pair or None).
+
+    The receipt's family list comes from the canonical greedy
+    pass and may be incomplete -- that is the cost, stated here
+    and in the receipt's reason. But at the default threshold
+    of 2 the DECISION stays exact: it is the pair check, and
+    when a pair exists the greedy pass is seeded with it, so
+    the receipt's families always contain the pair's families
+    and receipt and decision cannot disagree. At higher
+    thresholds the greedy count decides as well, and can
+    undercount: a search whose families only an exact pairing
+    would have found abstains. Both behaviours are
+    order-invariant: everything runs on canonical keys."""
+    if min_families == 2:
+        pair = _find_pair(axes)
+        return _pairing_greedy(axes, seed=pair or ()), pair
+    return _pairing_greedy(axes), None
 
 
 def _norm_quote(quote):
@@ -406,20 +568,35 @@ class NoHardDrive:
                     candidates.append(src)
         # Independence counted: identical normalised quote, same
         # source id or same family (either identity key) = one
-        # witness.
-        # Quotes are grouped by either key too, before counting.
+        # witness. Quotes are grouped by either key too, before
+        # counting. The count itself is a best pairing, never
+        # first-come: at or under EXACT_PAIRING_CAP candidates it
+        # is exact (maximise families, then sources, canonically
+        # by the fixed source rule); past the cap it is the
+        # canonical-greedy fallback with an exact pair check at
+        # the default threshold, as _pairing_fallback states.
+        # Either way the supporting families are a function of
+        # the fresh search's content, not of the order the
+        # searcher happened to return it in.
         quotes = _group_keys(_quote_keys(src.quote) for src in candidates)
         ids = _identity_groups(src.source_id for src in candidates)
         fams = _identity_groups(src.family for src in candidates)
-        seen_quotes, seen_ids = set(), set()
-        for src in candidates:
-            qkey = quotes[_norm_quote(src.quote)]
-            idkey = ids[_norm_identity(src.source_id)]
-            if qkey in seen_quotes or idkey in seen_ids:
-                continue
-            seen_quotes.add(qkey)
-            seen_ids.add(idkey)
-            supporting.add(fams[_norm_identity(src.family)])
+        axes = [(ids[_norm_identity(src.source_id)],
+                 quotes[_norm_quote(src.quote)],
+                 fams[_norm_identity(src.family)],
+                 _canonical_key(src))
+                for src in candidates]
+        cap_note = ""
+        if len(candidates) <= EXACT_PAIRING_CAP:
+            chosen = _pairing_exact(axes)
+        else:
+            chosen, _pair = _pairing_fallback(axes, self._min_families)
+            cap_note = (f"; past the exact pairing cap of "
+                        f"{EXACT_PAIRING_CAP} candidates: family "
+                        f"list is canonical-greedy, possibly "
+                        f"incomplete")
+        for i in chosen:
+            supporting.add(axes[i][2])
         if vetoes:
             decision, drawer, reason = "abstain", "disputed", \
                 f"veto in fresh search ({', '.join(sorted(set(vetoes)))}); " \
@@ -427,14 +604,15 @@ class NoHardDrive:
         elif len(supporting) >= self._min_families:
             decision, drawer, reason = "decide", "working-but-certified", \
                 f"{len(supporting)} independent families assert; " \
-                "capped below proven: search is not territory"
+                "capped below proven: search is not territory" \
+                + cap_note
         elif supporting:
             decision, drawer, reason = "abstain", "disputed", \
                 f"only {len(supporting)} supporting family; " \
-                f"need {self._min_families} independent"
+                f"need {self._min_families} independent" + cap_note
         else:
             decision, drawer, reason = "abstain", "disputed", \
-                "no asserted support in fresh search"
+                "no asserted support in fresh search" + cap_note
         return Receipt(_sha(claim), _sha(query), searched_at, decision,
                        drawer, reason, tuple(sorted(supporting)),
                        tuple(entries)).sealed(self._hmac_key)

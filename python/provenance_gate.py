@@ -22,6 +22,27 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
   declared independent=False is not an independent root. Promotion
   needs >=2 effective independent roots and no unresolved
   contradiction.
+- Counting is a best pairing, never first-come (keeper's ruling,
+  Dec 22, 2026, on Claude's finding that listing order decided
+  the count): the counted witnesses are a matching over root
+  groups x quote groups chosen by three keys in order --
+  maximum SIZE; then the most ANCHORED GROUPS (candidate pairs
+  grouped with the registry pairs: a merged group holding a
+  registry pair anchors once, however many counted roots it
+  holds -- per group, never per root, so a registered
+  respelling is not double credit); then the fixed source rule
+  (original root spelling, then quote, then parents, then the
+  independent flag -- every field the count or the receipt
+  reads). Every listing order of the same packet earns the
+  same count, the same anchored count, the same drawer, and
+  the same witness set. A first-come pass over any ordering builds
+  some maximal matching and can never beat the maximum; listing
+  a maximum matching's edges first makes it count all of them,
+  so the pairing certifies nothing the best honest ordering did
+  not already yield -- it only stops an unlucky listing from
+  spending a root and a quote on one witness and starving
+  another (a ᾳ listed first once spent both the lake root group
+  and the lake quote, and a distinct b starved at one root).
 - The earned drawer is a floor measured from the evidence, never
   the ceiling by default (Qwen withdrawal, Dec 21, 2026): working-
   but-certified only when >=2 effective roots AND Nursery status is
@@ -163,6 +184,216 @@ def _pair_groups(pairs):
     return name_of, groups
 
 
+def _flow_optimum(edges, unit_of, bonus_units):
+    """The best matching over (root group, quote group) edges:
+    (size, covered, pairs). Size is the maximum matching size;
+    covered is, among maximum matchings, the most bonus anchor
+    units covered, where a unit is covered when at least one
+    matched root group belongs to it (unit_of maps a root group
+    to its unit; bonus_units are the units still earning credit).
+
+    Min-cost max-flow: source -> unit (cap 1, cost -1, bonus
+    units only), unit -> root, source -> root, each root split
+    through a cap-1 edge, root -> quote, quote -> sink. Max flow
+    fixes the size first; min cost then maximises coverage,
+    because the -1 on a unit edge is payable at most once per
+    unit however many of its root groups are matched -- anchor
+    credit is per merged GROUP, never per root (a registered
+    respelling joins its group for anchoring as one unit, the
+    v8 ruling; per-root credit double-counts the group).
+    Successive shortest paths (Bellman-Ford; the graph is small
+    and starts cycle-free, and shortest-path augmentation keeps
+    it so). Exact and polynomial: no search, no cap."""
+    roots = sorted({r for r, _q in edges})
+    quotes = sorted({q for _r, q in edges})
+    units = sorted({unit_of[r] for r in roots
+                    if unit_of.get(r) in bonus_units})
+    SRC, SNK = 0, 1
+    unit_node = {u: 2 + i for i, u in enumerate(units)}
+    root_in, root_out, quote_node = {}, {}, {}
+    nxt = 2 + len(units)
+    for r in roots:
+        root_in[r], root_out[r] = nxt, nxt + 1
+        nxt += 2
+    for q in quotes:
+        quote_node[q] = nxt
+        nxt += 1
+    graph = [[] for _ in range(nxt)]
+
+    def add(u, v, cap, cost):
+        graph[u].append([v, cap, cost, len(graph[v])])
+        graph[v].append([u, 0, -cost, len(graph[u]) - 1])
+
+    for u in units:
+        add(SRC, unit_node[u], 1, -1)
+    for r in roots:
+        add(root_in[r], root_out[r], 1, 0)
+        add(SRC, root_in[r], 1, 0)
+        if unit_of.get(r) in bonus_units:
+            add(unit_node[unit_of[r]], root_in[r], 1, 0)
+    for r, q in set(edges):
+        add(root_out[r], quote_node[q], 1, 0)
+    for q in quotes:
+        add(quote_node[q], SNK, 1, 0)
+
+    size = cost = 0
+    while True:
+        dist = [None] * nxt
+        prev = [None] * nxt
+        dist[SRC] = 0
+        for _ in range(nxt):
+            moved = False
+            for u in range(nxt):
+                if dist[u] is None:
+                    continue
+                for ei, e in enumerate(graph[u]):
+                    if e[1] > 0 and (dist[e[0]] is None
+                                     or dist[u] + e[2] < dist[e[0]]):
+                        dist[e[0]] = dist[u] + e[2]
+                        prev[e[0]] = (u, ei)
+                        moved = True
+            if not moved:
+                break
+        if dist[SNK] is None:
+            break
+        v = SNK
+        while v != SRC:
+            u, ei = prev[v]
+            e = graph[u][ei]
+            e[1] -= 1
+            graph[v][e[3]][1] += 1
+            cost += e[2]
+            v = u
+        size += 1
+    node_quote = {n: q for q, n in quote_node.items()}
+    pairs = set()
+    for r in roots:
+        for e in graph[root_out[r]]:
+            if e[1] == 0 and e[0] in node_quote:
+                pairs.add((r, node_quote[e[0]]))
+    return size, -cost, pairs
+
+
+def _best_pairing(candidates, root_of, root_groups, quote_of,
+                  anchored_pairs):
+    """Indices of the counted witnesses: the canonical best
+    pairing over the candidates. Each candidate is an edge
+    between its root group and its quote group; counted
+    witnesses are a matching chosen by three keys, in order:
+
+    1. SIZE: a maximum matching -- the largest count the
+       packet's evidence supports under ANY listing order (see
+       the module docstring: a first-come pass over an ordering
+       builds some maximal matching and can never beat the
+       maximum, and listing a maximum matching's edges first
+       makes it count all of them).
+    2. ANCHORED GROUPS: among maximum matchings, the most
+       anchored groups -- merged groups (candidate pairs grouped
+       WITH the registry pairs, exactly as the anchoring count
+       below groups them) that hold a registry pair and at
+       least one counted root. Registry-verified witnesses are
+       evidence quality, not inflation: the size cap in key 1
+       already forbids certifying anything no honest ordering
+       yielded. Per-GROUP, never per-root: two counted roots in
+       one merged group anchor it once.
+    3. CANONICAL: among those, the lexicographically smallest
+       set by the fixed source rule -- the source's ORIGINAL
+       root spelling, then its quote, then its parents, then
+       its independent flag: every field that affects the count
+       or anything the receipt records (parents is recorded in
+       the guard rows and the parents audit; independent is
+       read only by the candidate filter, and among candidates
+       its normalised value is always true, so a tie surviving
+       the whole key is between sources the receipt cannot
+       tell apart). Folded group names never lead the key:
+       two spellings of one group (alpha, a-macron-alpha)
+       share a group, and a group-led key would tie them and
+       fall back to position -- the disease this joint removes.
+
+    The walk keeps a witness: an optimal matching extending the
+    kept edges and avoiding the refused ones. An edge whose
+    (root, quote) pair the witness already matches is kept on
+    the spot (a same-pair source is interchangeable in it);
+    any other undecided edge is tested once against the flow
+    optimum of what remains. Exact throughout, and a function
+    of the packet's content alone."""
+    edges, cand_pairs = [], []
+    for src, _row in candidates:
+        pair = _identity_keys(src["root"])
+        cand_pairs.append(pair)
+        edges.append((root_of[pair],
+                      quote_of[_quote_keys(src["quote"])],
+                      (src["root"], src["quote"],
+                       tuple(src.get("parents") or ()),
+                       src.get("independent", True))))
+    unit_of = {}
+    if anchored_pairs:
+        registry = {tuple(p) for p in anchored_pairs}
+        merged_of, merged = _pair_groups(set(cand_pairs) | registry)
+        for name, pairs in root_groups.items():
+            unit = merged_of[next(iter(pairs))]
+            if merged[unit] & registry:
+                unit_of[name] = unit
+    pair_list = [(r, q) for r, q, _k in edges]
+    size_max, anchored_max, witness_pairs = _flow_optimum(
+        pair_list, unit_of, set(unit_of.values()))
+
+    def witness_with(pairs, excluded):
+        """pair -> source index: the smallest canonical key not
+        excluded, per matched pair."""
+        out = {}
+        for r, q in pairs:
+            out[(r, q)] = min(
+                (j for j in range(len(edges))
+                 if j not in excluded
+                 and edges[j][0] == r and edges[j][1] == q),
+                key=lambda j: edges[j][2])
+        return out
+
+    witness = witness_with(witness_pairs, set())
+    kept, banned = [], set()
+    used_roots, used_quotes, covered_kept = {}, {}, set()
+    for i in sorted(range(len(edges)), key=lambda i: edges[i][2]):
+        root_id, quote_id, _key = edges[i]
+        if root_id in used_roots or quote_id in used_quotes:
+            banned.add(i)  # an endpoint is spent by a kept edge
+            continue
+        if (root_id, quote_id) in witness:
+            # The witness matches this pair through an
+            # unexamined source (a kept one would have spent
+            # both endpoints above); keep this source in its
+            # place -- same pair, interchangeable in the count.
+            kept.append(i)
+            used_roots[root_id] = i
+            used_quotes[quote_id] = i
+            if root_id in unit_of:
+                covered_kept.add(unit_of[root_id])
+            witness[(root_id, quote_id)] = i
+            continue
+        covered_forced = covered_kept | (
+            {unit_of[root_id]} if root_id in unit_of else set())
+        spent_r = set(used_roots) | {root_id}
+        spent_q = set(used_quotes) | {quote_id}
+        rest = [j for j in range(len(edges))
+                if j != i and j not in banned and j not in kept
+                and edges[j][0] not in spent_r
+                and edges[j][1] not in spent_q]
+        rsize, rcovered, rpairs = _flow_optimum(
+            [(edges[j][0], edges[j][1]) for j in rest],
+            unit_of, set(unit_of.values()) - covered_forced)
+        if len(kept) + 1 + rsize == size_max \
+                and len(covered_forced) + rcovered == anchored_max:
+            kept.append(i)
+            used_roots[root_id] = i
+            used_quotes[quote_id] = i
+            covered_kept = covered_forced
+            witness = {(edges[j][0], edges[j][1]): j for j in kept}
+            witness.update(witness_with(rpairs, banned | set(kept)))
+        else:
+            banned.add(i)  # no optimal matching through here keeps it
+    return set(kept)
+
+
 def _quote_keys(value):
     """The two keys of a quote, (bare, full), as _identity_keys has
     for a root: "σοφίᾳ" and "σοφία" under two roots are one witness
@@ -282,7 +513,6 @@ def check_claim(nursery, claim, anchored_roots=None):
     } for src in claim["sources"]]
     parents_held = [a["root"] for a in parents_audit if a["held"]]
     candidates = []
-    seen_roots, seen_quotes = set(), set()
     for src in claim["sources"]:
         score, kind = support_assessment(text, src["quote"])
         row = {"root": src["root"], "score": score, "kind": kind,
@@ -316,14 +546,22 @@ def check_claim(nursery, claim, anchored_roots=None):
     # or not, before any is counted: a ᾳ presented anywhere links the
     # α and ΑΙ the packet presents, as root or as quote, so the count
     # does not depend on which spelling is listed first.
-    root_of, _ = _pair_groups(
+    root_of, root_groups = _pair_groups(
         {_identity_keys(src["root"]) for src, _ in candidates})
     quote_of, _ = _pair_groups(
         {_quote_keys(src["quote"]) for src, _ in candidates})
-    for src, row in candidates:
-        root_id = root_of[_identity_keys(src["root"])]
-        quote_id = quote_of[_quote_keys(src["quote"])]
-        if root_id in seen_roots or quote_id in seen_quotes:
+    # Best pairing, not first-come: the counted set is the
+    # canonical optimal matching over root groups x quote
+    # groups -- maximum size, then most anchored groups, then
+    # the fixed source rule. A maximum matching is also
+    # maximal, so every candidate it leaves out shares a root
+    # group or a quote group with a counted witness -- the echo
+    # reason below stays literally true, for every candidate,
+    # in every listing order.
+    counted = _best_pairing(candidates, root_of, root_groups,
+                            quote_of, anchored_roots)
+    for idx, (src, row) in enumerate(candidates):
+        if idx not in counted:
             # Dot's echo rule, dual-key: same root group OR same quote
             # group is one witness, however relabelled. A new root
             # label on the same quote launders nothing; neither does
@@ -333,8 +571,6 @@ def check_claim(nursery, claim, anchored_roots=None):
                                    "normalised quote as a counted "
                                    "witness (relabel adds no root)"})
             continue
-        seen_roots.add(root_id)
-        seen_quotes.add(quote_id)
         row["counted"] = True
         effective.append(src)
     # Nursery: one observation per effective witness only.

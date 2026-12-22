@@ -508,4 +508,163 @@ _item3 = m.decide(CLAIM)
 check("skipped repeat does not use up its quote",
       _item3.decision == "decide" and _item3.families == ("f1", "f3"))
 
+# Best pairing (keeper's ruling, Dec 22, 2026, on Claude's
+# finding): the family count is a best pairing -- an id/quote-
+# independent set maximising families, then sources -- not
+# first-come-first-served, so search order cannot decide the
+# decision. Claude's construction is the item 3 packet above:
+# returned a-macron-first, the old pass spent the shared id
+# group and the shared quote on it and starved b -- abstain on
+# f2 alone in two of six orders. Every order now decides on
+# (f1, f3).
+_BP3 = [Source("α", "f1", "The sky is blue today"),
+        Source("ᾳ", "f2", "The sky is blue on clear days"),
+        Source("b", "f3", "The sky is blue on clear days")]
+check("best pairing: Claude's packet decides in every order",
+      {(lambda r: (r.decision, r.families))(
+          mind(list(_o))[0].decide(CLAIM))
+       for _o in permutations(_BP3)} == {("decide", ("f1", "f3"))})
+# A six-source packet where first-come could strand a family
+# three ways (shared ids id1/id2, shared quotes, families
+# repeated across the conflict graph): the pairing reaches
+# (fa, fc, fd) in every order; the old pass reached as little
+# as (fb, fd) -- e.g. id2/fB over _Q[0] first spends that id
+# and quote, then id1/fB spends its quote on an already-counted
+# family, and fc is starved. decide() costs a guard assessment
+# per source, so the 720 orders are sampled: the stranding
+# order and its reverse first, then a stride sample.
+_BP6 = [Source("id1", "fA", _Q[0]), Source("id1", "fB", _Q[1]),
+        Source("id2", "fB", _Q[0]), Source("id3", "fC", _Q[1]),
+        Source("id2", "fC", _Q[2]), Source("id4", "fD", _Q[2])]
+_BP6_ORDERS = [(_BP6[2], _BP6[1], _BP6[4], _BP6[3], _BP6[0], _BP6[5]),
+               (_BP6[5], _BP6[0], _BP6[3], _BP6[4], _BP6[1], _BP6[2])]
+_BP6_ORDERS += [o for i, o in enumerate(permutations(_BP6))
+                if i % 7 == 0 and o not in _BP6_ORDERS]
+check("best pairing: six-source packet in every sampled order",
+      {(lambda r: (r.decision, r.families))(
+          mind(list(_o))[0].decide(CLAIM))
+       for _o in _BP6_ORDERS} == {("decide", ("fa", "fc", "fd"))})
+
+import random as _rnd
+from no_hard_drive import _group_keys, _identity_groups, _quote_keys
+try:
+    from no_hard_drive import EXACT_PAIRING_CAP as _CAP
+except ImportError:  # the parent head has no cap to import
+    _CAP = 24
+
+
+def _greedy_families(sources):
+    """Reference first-come family count over a GIVEN order,
+    built from the module's own groupings (the pre-pairing
+    algorithm, kept here as the measuring stick)."""
+    _qs = _group_keys(_quote_keys(s.quote) for s in sources)
+    _is = _identity_groups(s.source_id for s in sources)
+    _fs = _identity_groups(s.family for s in sources)
+    _si, _sq, _fams = set(), set(), set()
+    for s in sources:
+        _ik = _is[_norm_identity(s.source_id)]
+        _qk = _qs[_norm_quote(s.quote)]
+        if _ik in _si or _qk in _sq:
+            continue
+        _si.add(_ik)
+        _sq.add(_qk)
+        _fams.add(_fs[_norm_identity(s.family)])
+    return len(_fams)
+
+
+def _triples(sources):
+    _qs = _group_keys(_quote_keys(s.quote) for s in sources)
+    _is = _identity_groups(s.source_id for s in sources)
+    _fs = _identity_groups(s.family for s in sources)
+    return [(_is[_norm_identity(s.source_id)],
+             _qs[_norm_quote(s.quote)],
+             _fs[_norm_identity(s.family)]) for s in sources]
+
+
+# Property, brute-forced on generated packets below the cap:
+# the pairing's family count equals the maximum, over every
+# search order, of the reference first-come count -- it
+# certifies nothing the best honest ordering did not already
+# yield -- and the supporting family SET is one set in every
+# order. The pools include bridged quotes (sofia with and
+# without the iota subscript are one quote group).
+_rng = _rnd.Random(20261222)
+_IDS = ["a", "b", "α", "ᾳ", "c"]
+_FAMS = ["f1", "f2", "f3"]
+_QPOOL = list(_Q) + ["The sky is blue σοφίᾳ",
+                     "The sky is blue σοφία"]
+for _t in range(40):
+    _srcs = [Source(_rng.choice(_IDS), _rng.choice(_FAMS),
+                    _rng.choice(_QPOOL))
+             for _ in range(_rng.randint(1, 5))]
+    _want = max(_greedy_families(list(_o))
+                for _o in permutations(_srcs))
+    check(f"best pairing == best first-come order, packet {_t}",
+          len(mind(_srcs)[0].decide(CLAIM).families) == _want)
+    _shuffles = set()
+    for _s in range(8):
+        _sh = list(_srcs)
+        _rnd.Random(4000 + _t * 10 + _s).shuffle(_sh)
+        _shuffles.add(tuple(_sh))
+    check(f"best pairing: one family set in every order, packet {_t}",
+          len({mind(list(_o))[0].decide(CLAIM).families
+               for _o in _shuffles}) == 1)
+
+# Past the cap (Claude's improvement, reasoned-not-run when she
+# proposed it; run here): the greedy-blocker shape -- one source
+# (and its exact copies) sharing its quote with one family and
+# its id with another, sorted first by the fixed source rule,
+# blocks both under canonical greedy -- must still DECIDE at
+# the default threshold, because a valid pair exists, and the
+# receipt's families must be exactly that pair's families.
+_BLOCK = [Source("m", "f0", _Q[1])] * (_CAP + 1) + \
+         [Source("m", "f2", _Q[0]), Source("z", "f1", _Q[1])]
+check("past cap: canonical greedy alone is blocked to one family",
+      _greedy_families(sorted(_BLOCK, key=lambda s: (
+          s.source_id, s.quote, s.family, s.observed_at))) == 1)
+_bp_receipt = mind(_BLOCK)[0].decide(CLAIM)
+check("past cap: blocker packet still decides on the pair",
+      _bp_receipt.decision == "decide"
+      and _bp_receipt.families == ("f1", "f2"))
+check("past cap: receipt marks the family list possibly incomplete",
+      "possibly incomplete" in _bp_receipt.reason)
+
+
+def _first_pair_families(sources):
+    """Family groups of the canonically first pair differing in
+    id, quote and family groups, or None (independent scan)."""
+    _tri = _triples(sources)
+    _order = sorted(range(len(sources)), key=lambda i: (
+        sources[i].source_id, sources[i].quote, sources[i].family,
+        sources[i].observed_at))
+    for _pos, _i in enumerate(_order):
+        for _j in _order[_pos + 1:]:
+            if _tri[_i][0] != _tri[_j][0] and _tri[_i][1] != _tri[_j][1] \
+                    and _tri[_i][2] != _tri[_j][2]:
+                return {_tri[_i][2], _tri[_j][2]}
+    return None
+
+
+# Past the cap, generated packets: the decision is exactly the
+# pair check (decide iff a differing pair exists), the receipt
+# carries the found pair's families, and decision + families
+# are identical under deterministic shuffles of the search.
+for _t in range(12):
+    _srcs = [Source(_rng.choice(_IDS), _rng.choice(_FAMS),
+                    _rng.choice(_QPOOL))
+             for _ in range(_CAP + 3)]
+    _base = mind(_srcs)[0].decide(CLAIM)
+    _outs = set()
+    for _s in range(6):
+        _sh = list(_srcs)
+        _rnd.Random(9000 + _t * 100 + _s).shuffle(_sh)
+        _r = mind(_sh)[0].decide(CLAIM)
+        _outs.add((_r.decision, _r.families))
+    check(f"past cap: order-invariant, packet {_t}", len(_outs) == 1)
+    _pf = _first_pair_families(_srcs)
+    check(f"past cap: decision is the pair check, packet {_t}",
+          _base.decision == ("decide" if _pf else "abstain"))
+    check(f"past cap: receipt carries the pair, packet {_t}",
+          _pf is None or _pf <= set(_base.families))
+
 print("no-hard-drive tests ALL PASS")
