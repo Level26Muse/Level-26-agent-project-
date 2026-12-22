@@ -379,6 +379,12 @@ class DotRanker:
             if rubric and rubric.startswith("dot-choke-v1:"):
                 self._batches[rubric.split(":", 1)[1]] = None
         self._bee_counts = {}
+        # Admissions counted PER KEY PAIR, never per group name:
+        # a respelling can rename its group (alpha -> ai when the
+        # iota-subscript spelling joins), and a count stored under
+        # the old name restarted the per-root cap at zero (Claude's
+        # cap-restart break of the v7 joint). The cap reads the SUM
+        # of the per-pair counts across the whole group.
         self._root_counts = {}
         # Every root key pair ever admitted, so a later spelling is
         # grouped against the whole pool (bridging included) when
@@ -391,6 +397,21 @@ class DotRanker:
         group's name, not a name of its own."""
         name_of, _ = _pair_groups(set(pool) | set(pairs))
         return {name_of[p] for p in pairs}
+
+    def _root_group_totals(self, pairs, counts, pool):
+        """{group name: admissions charged to that group} for the
+        groups `pairs` fall into, grouped over pool ∪ pairs. Each
+        group's total SUMS the per-pair counts of all its member
+        pairs, pooled pairs included -- so a group that grows by a
+        respelling keeps the count it had under its old name."""
+        name_of, groups = _pair_groups(set(pool) | set(pairs))
+        totals = {}
+        for p in pairs:
+            name = name_of[p]
+            if name not in totals:
+                totals[name] = sum(counts.get(q, 0)
+                                   for q in groups[name])
+        return totals
 
     # -- swarm surface: propose and read, never admit --------------------
     def propose(self, finding):
@@ -611,8 +632,10 @@ class DotRanker:
                 continue
             roots = self._roots_of(finding, sim_nursery)
             root_names = self._root_names(roots, sim_pool)
-            capped = [n for n in sorted(root_names)
-                      if sim_root_counts.get(n, 0) >= self.per_root_cap]
+            group_totals = self._root_group_totals(
+                roots, sim_root_counts, sim_pool)
+            capped = [n for n in sorted(group_totals)
+                      if group_totals[n] >= self.per_root_cap]
             if capped:
                 decisions.append(("capped", finding, voters, capped[0]))
                 continue
@@ -638,8 +661,8 @@ class DotRanker:
                     finding.claim_key, f"contra-{finding.finding_id}",
                     f"bee {finding.bee_id} via {finding.source_uri}",
                     source_id=finding.source_id)
-            for name in root_names:
-                sim_root_counts[name] = sim_root_counts.get(name, 0) + 1
+            for pair in roots:
+                sim_root_counts[pair] = sim_root_counts.get(pair, 0) + 1
             sim_pool |= roots
             sim_rows.append({
                 "claim_key": finding.claim_key,
@@ -717,8 +740,8 @@ class DotRanker:
             verdict=verdict, quote=finding.quote,
             relation=finding.relation)
         root_names = self._root_names(roots, self._root_pairs_seen)
-        for name in root_names:
-            self._root_counts[name] = self._root_counts.get(name, 0) + 1
+        for pair in roots:
+            self._root_counts[pair] = self._root_counts.get(pair, 0) + 1
         self._root_pairs_seen |= roots
         del self._pending[finding.finding_id]
         row = {"finding_id": finding.finding_id, "admitted": True,

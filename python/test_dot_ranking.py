@@ -457,6 +457,33 @@ def main():
     check("dual-key new α beside ᾳ lineage is not separate",
           not r3["k3"]["corroborates"]
           and d3.corroboration("sky") == 1)
+    # Per-root cap across respellings (v7 fix joint): the count was
+    # stored under the group's NAME; when ᾳ joined, the name moved
+    # alpha -> ai and the count restarted at zero, so both sequences
+    # below admitted 4 at 212ffee (b9cec8b admitted 2). Counts now
+    # live per key pair and are summed across the group.
+    def _cap_seq(sources):
+        d = DotRanker(str(Path(tempfile.mkdtemp()) / "cap.db"),
+                      per_root_cap=2)
+        admitted = 0
+        for i, source in enumerate(sources):
+            fid = f"c{i}"
+            d.propose(F(fid, "bee-cap", claim=f"capclaim-{i}",
+                        text=f"Claim number {i} stands",
+                        quote=f"Witness statement number {i} "
+                              "is on the record",
+                        family="weather", source=source, parents=(),
+                        at=float(i + 1)))
+            row = d.select(f"cap-b{i}",
+                           {fid: ["gather", "sift"]})["rows"][0]
+            admitted += bool(row["admitted"])
+        return admitted
+    check("per-root cap survives respelling (a a ạ ạ)",
+          _cap_seq(("α", "α", "ᾳ", "ᾳ")) == 2)
+    check("per-root cap survives respelling (a a ạ a)",
+          _cap_seq(("α", "α", "ᾳ", "α")) == 2)
+    check("per-root cap still per group (a a a b b b)",
+          _cap_seq(("α", "α", "α", "β", "β", "β")) == 4)
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 
