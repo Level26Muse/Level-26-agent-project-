@@ -94,14 +94,19 @@ _FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
 def _fold(value):
     return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
 
-def _identity(value):
-    """Root identity: the house fold -- NFKD, the iota subscript
-    (U+0345) rewritten to a whole iota before the mark strip,
-    format chars removed, whitespace collapsed, case folded, and
-    _FOLD applied -- 'Root-A', 'root-a<ZWSP>', 'smorrebrod' and
-    'smørrebrød' are one root, not two (Qwen residual: gate folded
-    quotes but not root labels); so are 'Ħal'/'Hal', 'Ŧest'/'Test'
-    and 'ᾳ'/'ΑΙ' (fold unification, Dec 21 2026)."""
+def _identity_keys(value):
+    """The two canonical keys of a root, (bare, full): the house
+    fold -- NFKD, format chars removed, whitespace collapsed, case
+    folded, and _FOLD applied -- bare drops the Greek iota
+    subscript (U+0345), full rewrites it to a whole iota before
+    the mark strip. 'Root-A', 'root-a<ZWSP>', 'smorrebrod' and
+    'smørrebrød' are one root under both keys, not two (Qwen
+    residual: gate folded quotes but not root labels); 'ᾳ' is
+    (α, αι), sharing a key with each of 'α' and 'ΑΙ'. Dual-key
+    counting (v7 joint): roots are compared as key pairs and
+    grouped by either key -- a folded Nursery label is never
+    compared against a typed registry label, which counted a
+    ᾳ-filed source as unanchored under a registered α."""
     decomposed = unicodedata.normalize("NFKD", value)
 
     def clean(text):
@@ -109,9 +114,53 @@ def _identity(value):
                        if unicodedata.category(ch) not in ("Cf", "Mn"))
     # No letter under the iota mark: a bare mark is no identity.
     if not clean(decomposed).strip():
-        return ""
+        return "", ""
+    bare = " ".join(_fold(clean(decomposed)).split())
+    if not bare:
+        return "", ""
     cleaned = clean(decomposed.replace("\u0345", "\u03b9"))
-    return " ".join(_fold(cleaned).split())
+    return bare, " ".join(_fold(cleaned).split())
+
+
+def _identity(value):
+    """Root identity for NAMING: the full key of _identity_keys
+    ('Ħal'/'Hal', 'Ŧest'/'Test' and 'ᾳ'/'ΑΙ' are one name; fold
+    unification, Dec 21 2026). Counting never uses this alone."""
+    return _identity_keys(value)[1]
+
+
+def _pair_groups(pairs):
+    """Group (bare, full) key pairs by EITHER key, transitively
+    closed; a group's name is the max full key among its pairs.
+    Returns (name_of, groups) as in Nursery._group_pairs."""
+    pairs = frozenset(pairs)
+    parent = {p: p for p in pairs}
+
+    def find(p):
+        while parent[p] != p:
+            parent[p] = parent[parent[p]]
+            p = parent[p]
+        return p
+
+    by_key = {}
+    for pair in pairs:
+        for key in pair:
+            if key in by_key:
+                a, b = find(pair), find(by_key[key])
+                if a != b:
+                    parent[a] = b
+            else:
+                by_key[key] = pair
+    members = {}
+    for pair in pairs:
+        members.setdefault(find(pair), []).append(pair)
+    name_of, groups = {}, {}
+    for group in members.values():
+        name = max(p[1] for p in group)
+        groups[name] = frozenset(group)
+        for p in group:
+            name_of[p] = name
+    return name_of, groups
 
 
 def _norm_quote(value):
@@ -221,7 +270,7 @@ def check_claim(nursery, claim, anchored_roots=None):
         "held": src.get("parents") is None,
     } for src in claim["sources"]]
     parents_held = [a["root"] for a in parents_audit if a["held"]]
-    seen_roots, seen_quotes = set(), set()
+    seen_pairs, seen_quotes = set(), set()
     for src in claim["sources"]:
         score, kind = support_assessment(text, src["quote"])
         row = {"root": src["root"], "score": score, "kind": kind,
@@ -250,20 +299,51 @@ def check_claim(nursery, claim, anchored_roots=None):
                             "why": "named parents without independent=True: "
                                    "derived copy, not a new root"})
             continue
-        root_id, quote_id = _identity(src["root"]), _norm_quote(src["quote"])
-        if root_id in seen_roots or quote_id in seen_quotes:
-            # Dot's echo rule: same root identity OR same normalised
+        pair, quote_id = _identity_keys(src["root"]), \
+            _norm_quote(src["quote"])
+        name_of, _ = _pair_groups(seen_pairs | {pair})
+        if name_of[pair] in {name_of[p] for p in seen_pairs} \
+                or quote_id in seen_quotes:
+            # Dot's echo rule, dual-key (v7): same root GROUP (either
+            # key shared, bridging included) OR same normalised
             # quote is one witness, however relabelled. A new root
-            # label on the same quote launders nothing.
+            # label on the same quote launders nothing; neither does
+            # a respelling that shares a key with a counted root.
             deduped.append({"root": src["root"],
                             "why": "echo: same root identity or same "
                                    "normalised quote as a counted "
                                    "witness (relabel adds no root)"})
             continue
-        seen_roots.add(root_id)
+        seen_pairs.add(pair)
         seen_quotes.add(quote_id)
         row["counted"] = True
         effective.append(src)
+    # Bridging is order-independent (v7): a source whose pair
+    # bridges two already-counted roots proves they were one
+    # source all along, so the later-counted of the two stops
+    # being an independent witness -- the count must not depend
+    # on which spelling the packet happened to list first.
+    if len(effective) > 1:
+        name_of, _ = _pair_groups(
+            {_identity_keys(s["root"]) for s in effective})
+        kept, bridged = [], []
+        for src in effective:
+            name = name_of[_identity_keys(src["root"])]
+            if name in {name_of[_identity_keys(s["root"])]
+                        for s in kept}:
+                bridged.append(src)
+            else:
+                kept.append(src)
+        for src in bridged:
+            for row in guard_rows:
+                if row["root"] == src["root"] and row["counted"]:
+                    row["counted"] = False
+            deduped.append({"root": src["root"],
+                            "why": "bridged: a later source shares "
+                                   "keys with two counted roots, "
+                                   "merging them into one source "
+                                   "(counting is order-independent)"})
+        effective = kept
     # Nursery: one observation per effective witness only.
     for i, src in enumerate(effective):
         nursery.observe(f"{cid}-obs{i}", cid, src["quote"], src["root"],
@@ -280,6 +360,17 @@ def check_claim(nursery, claim, anchored_roots=None):
         reasons = list(promo["reasons"])
         status = nursery.status(cid)
     root_count = len(roots)
+    # Anchoring compares KEYS, never labels (v7): a root group is
+    # anchored when any of its key pairs shares either key with a
+    # keeper-registry pair -- ᾳ filed in the packet anchors against
+    # α registered by the keeper, and against ΑΙ.
+    anchored_count = 0
+    if anchored_roots is not None:
+        group_keys = promo["root_groups"] if effective else {}
+        for plist in group_keys.values():
+            if any(set(p) & set(reg)
+                   for p in plist for reg in anchored_roots):
+                anchored_count += 1
     # Earned drawer: floor from evidence, ceiling only on proof of
     # the gate's own terms (>=2 effective roots + Nursery working).
     if not claim["sources"]:
@@ -289,7 +380,7 @@ def check_claim(nursery, claim, anchored_roots=None):
         earned = "disputed"
         reasons = reasons + ["open contradiction: disputed until "
                              "resolved on the record"]
-    elif status == "working" and root_count >= 2 and sum(1 for r in roots if anchored_roots is not None and _identity(r) in anchored_roots) < 2:
+    elif status == "working" and root_count >= 2 and anchored_count < 2:
         # Registry absent caps at developing too: declared roots alone
         # never earn the ceiling, however many are invented.
         earned = EARNED_FLOOR
@@ -332,7 +423,7 @@ def check_claim(nursery, claim, anchored_roots=None):
     return {"id": cid, "claim": text, "claimed_drawer": claimed,
             "earned_drawer": earned, "roots": roots,
             "root_count": root_count,
-            "anchored_root_count": sum(1 for r in roots if anchored_roots is not None and _identity(r) in anchored_roots),
+            "anchored_root_count": anchored_count,
             "witness_count": len(effective),
             "source_count": len(claim["sources"]),
             "parents_audit": parents_audit,
@@ -362,7 +453,7 @@ def check_packet(packet, anchored_roots=None):
         if errors:
             shape_errors.extend(errors)
             continue
-        rows.append(check_claim(nursery, normalized, {_identity(r) for r in anchored_roots} if anchored_roots is not None else None))
+        rows.append(check_claim(nursery, normalized, {_identity_keys(r) for r in anchored_roots} if anchored_roots is not None else None))
     blocked = bool(shape_errors) or any(r["blocked"] for r in rows)
     receipt = {"packet": packet.get("packet", "unnamed"),
                "roots_declared_only": anchored_roots is None,
