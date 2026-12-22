@@ -189,10 +189,13 @@ def _root_id(root):
     if not isinstance(root, str) or not root.strip():
         raise ValueError("root must be non-empty text")
     import unicodedata
-    cleaned = "".join(ch for ch in unicodedata.normalize("NFKD", root)
-                      if unicodedata.category(ch) not in ("Cf", "Mn"))
+    cleaned = "".join(
+        ch for ch in unicodedata.normalize("NFKD", root).replace(
+            "\u0345", "\u03b9")
+        if unicodedata.category(ch) not in ("Cf", "Mn"))
     fold = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
-            "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+            "ł": "l", "þ": "th", "ð": "d", "ı": "i",
+            "ħ": "h", "ŧ": "t"}
     return " ".join("".join(fold.get(ch, ch) for ch in cleaned.casefold()).split())
 
 def quorum_by_root(supporter_roots, stop_roots=(), *, threshold=2):

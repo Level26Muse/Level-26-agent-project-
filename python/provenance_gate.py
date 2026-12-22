@@ -89,17 +89,22 @@ def _is_text(value):
 
 
 _FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
-         "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+         "ł": "l", "þ": "th", "ð": "d", "ı": "i",
+         "ħ": "h", "ŧ": "t"}
 def _fold(value):
     return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
 
 def _identity(value):
-    """Root identity: NFKC, format chars removed, whitespace collapsed,
-    case folded, and _FOLD applied -- 'Root-A', 'root-a<ZWSP>',
-    'smorrebrod' and 'smørrebrød' are one root, not two (Qwen
-    residual: gate folded quotes but not root labels)."""
+    """Root identity: the house fold -- NFKD, the iota subscript
+    (U+0345) rewritten to a whole iota before the mark strip,
+    format chars removed, whitespace collapsed, case folded, and
+    _FOLD applied -- 'Root-A', 'root-a<ZWSP>', 'smorrebrod' and
+    'smørrebrød' are one root, not two (Qwen residual: gate folded
+    quotes but not root labels); so are 'Ħal'/'Hal', 'Ŧest'/'Test'
+    and 'ᾳ'/'ΑΙ' (fold unification, Dec 21 2026)."""
     cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKD", value)
+        ch for ch in unicodedata.normalize("NFKD", value).replace(
+            "\u0345", "\u03b9")
         if unicodedata.category(ch) not in ("Cf", "Mn"))
     return " ".join(_fold(cleaned).split())
 
@@ -112,7 +117,8 @@ def _norm_quote(value):
     # Accent-folded (Qwen residual): NFKD, combining marks dropped,
     # so soupcon/soupçon variants are one witness, not two roots.
     cleaned = _fold("".join(
-        ch for ch in unicodedata.normalize("NFKD", value)
+        ch for ch in unicodedata.normalize("NFKD", value).replace(
+            "\u0345", "\u03b9")
         if unicodedata.category(ch) not in ("Cf", "Mn")))
     return " ".join(
         "".join(ch if ch.isalnum() else " " for ch in cleaned).split())

@@ -69,7 +69,8 @@ Boundaries, labelled: vectors and cues are supplied by the caller --
 this module does not embed, parse, or understand content, so content
 that contradicts its claim key is a caller custody claim it cannot
 judge (empty content is refused structurally). Labels are canonical
-(NFKC, format characters removed, case folded), so relabelling a
+(the house fold of _label: NFKD, iota subscript written out, format
+characters removed, fold letters mapped, case folded), so relabelling a
 source by case or zero-width characters is not a new witness.
 Lineage is as declared; a liar who declares two roots for one origin
 defeats the independence count, so roots are custody claims, not
@@ -115,18 +116,36 @@ def _bounded(value, lo, hi, name, *, lo_open=False, hi_open=False):
     return value + 0.0  # canonicalise -0.0
 
 
+_LABEL_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
+               "ł": "l", "þ": "th", "ð": "d", "ı": "i",
+               "ħ": "h", "ŧ": "t"}
+
+
 def _label(value, name):
-    # Canonical identity: NFKC, format characters (zero-width etc.)
-    # removed, whitespace collapsed, case folded. "Root-A", "root-a"
+    # Canonical identity: the house fold, one shape in every module
+    # (the full key of NoHardDrive._identity_keys): NFKD, the Greek
+    # iota subscript (U+0345) rewritten to a whole iota BEFORE the
+    # combining-mark strip -- "ᾳ" and its capital spelling "ΑΙ" are
+    # one label, where dropping the mark read "ᾳ" as plain "α" and
+    # split them -- format and combining characters removed, the
+    # _LABEL_FOLD letters mapped (ħ->h and ŧ->t included: neither
+    # decomposes under NFKD, so unmapped they survived as distinct
+    # labels), whitespace collapsed, case folded. "Root-A", "root-a"
     # and "root-a<ZWSP>" are one source, not three witnesses.
+    # Snapshots store these canonical strings, so a snapshot written
+    # before ħ/ŧ/iota joined the fold can hold labels that are no
+    # longer fixed points here (a literal ħ/ŧ; an "α" that was an
+    # iota-subscript spelling): rollback refuses such a snapshot
+    # exact-or-refused, and migrate_legacy_snapshot's refold repair
+    # (vi) is the logged door for the labels that can be re-folded.
     if not isinstance(value, str) or len(value) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
+    decomposed = unicodedata.normalize("NFKD", value).replace(
+        "\u0345", "\u03b9")
     cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKD", value)
+        ch for ch in decomposed
         if unicodedata.category(ch) not in ("Cf", "Mn"))
-    _fold = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
-             "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
-    cleaned = " ".join("".join(_fold.get(ch, ch)
+    cleaned = " ".join("".join(_LABEL_FOLD.get(ch, ch)
                                 for ch in cleaned.casefold()).split())
     if not cleaned or len(cleaned) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
@@ -1794,7 +1813,7 @@ def migrate_legacy_snapshot(snapshot):
     left pointing at superseded tombstones, duplicate edge
     entries from a supersede migration that appended instead of
     merging -- is refused there forever unless someone chooses
-    to run it through here. There are five repairs, each logged
+    to run it through here. There are six repairs, each logged
     in the returned action list, so an empty list means the
     migration changed nothing at all:
 
@@ -1816,6 +1835,18 @@ def migrate_legacy_snapshot(snapshot):
     (v)   an edge list out of canonical order is re-sorted.
           Rollback refuses the unsorted list and accepts the
           sorted one, so this is a repair like the others.
+    (vi)  every stored label is re-folded through the current
+          _label. The house fold gained ħ->h, ŧ->t and the
+          written-out iota subscript (fold unification), so a
+          snapshot written before then can store labels that
+          are no longer canonical fixed points; each changed
+          label is logged as a refold_label action. Two distinct
+          claim keys, observation ids or contradiction ids
+          folding onto one label is refused, never merged, and
+          free text (content, reasons) is never rewritten. A
+          label already canonical logs nothing -- including an
+          "α" the old fold produced from an iota-subscript
+          spelling, which is not guessed back.
 
     Integrity failures are refused, not repaired: a snapshot
     whose hash does not match its own state, a version this
@@ -1878,8 +1909,162 @@ def _migrate_legacy_snapshot(snapshot):
             not isinstance(state.get("edge_sources"), list):
         refuse("state sections malformed: nothing repairable "
                "can be identified")
+    # (vi): refold stored labels through the current _label. The
+    # house fold gained ħ->h, ŧ->t and the written-out iota
+    # subscript (fold unification, Dec 21 2026), so a snapshot
+    # written before then can store labels that are no longer
+    # canonical fixed points -- a literal ħ/ŧ, an iota spelling
+    # folded the old way -- and rollback refuses it forever.
+    # Refolding is a relabel, never a repair of meaning: every
+    # changed label is logged as a refold_label action, two
+    # distinct claim keys, observation ids or contradiction ids
+    # folding onto one is refused (merging claims is a lineage
+    # decision, not a migration), and free text is never touched
+    # -- observation content, contradiction reasons and supersede
+    # reasons keep their exact bytes. A stored label that is
+    # already a fixed point is left alone and logs nothing: in
+    # particular a stored "α" the old fold produced from an
+    # iota-subscript spelling is not guessed back into "αι"; the
+    # unified fold governs labels as they are written now.
+    def _refold(value):
+        try:
+            return _label(value, "label")
+        except ValueError:
+            refuse(f"stored label {value!r} does not refold: "
+                   "not a repairable shape")
+
+    refolds = {}
+
+    def _map(value):
+        if not isinstance(value, str):
+            return value
+        new = _refold(value)
+        if new != value:
+            refolds[value] = new
+        return new
+
+    def _map_labels(values, *, unique):
+        mapped = [_map(v) for v in values]
+        return sorted(set(mapped)) if unique else sorted(mapped)
+
+    new_assocs = {}
+    for key, a in assocs.items():
+        new_key = _map(key)
+        if new_key in new_assocs:
+            refuse(f"refold merges claim key {key!r} into "
+                   f"{new_key!r}: merging claims is not a repair")
+        new_assocs[new_key] = a
+    for a in new_assocs.values():
+        if not isinstance(a, dict):
+            continue
+        if isinstance(a.get("superseded_by"), str) and \
+                a["superseded_by"]:
+            # "" is a stored none here, not a label: leave it.
+            a["superseded_by"] = _map(a["superseded_by"])
+        for field, unique in (("supersedes", False),
+                              ("consumed_roots", True),
+                              ("observation_ids", False)):
+            if isinstance(a.get(field), list):
+                a[field] = _map_labels(a[field], unique=unique)
+        cons = a.get("contradictions")
+        if isinstance(cons, dict):
+            new_cons = {}
+            for cid, v in cons.items():
+                new_cid = _map(cid)
+                if new_cid in new_cons:
+                    refuse(f"refold merges contradiction id {cid!r} "
+                           f"into {new_cid!r} on one claim: not a "
+                           "repair")
+                if isinstance(v, dict) and \
+                        isinstance(v.get("source_id"), str):
+                    v = dict(v)
+                    v["source_id"] = _map(v["source_id"])
+                new_cons[new_cid] = v
+            a["contradictions"] = new_cons
+    state["associations"] = new_assocs
+    assocs = new_assocs
+    new_obs = {}
+    for oid, o in obs.items():
+        new_oid = _map(oid)
+        if new_oid in new_obs:
+            refuse(f"refold merges observation id {oid!r} into "
+                   f"{new_oid!r}: merging observations is not a "
+                   "repair")
+        new_obs[new_oid] = o
+    for o in new_obs.values():
+        if not isinstance(o, dict):
+            continue
+        for field in ("claim_key", "source_id"):
+            if isinstance(o.get(field), str):
+                o[field] = _map(o[field])
+        for field in ("cues", "roots"):
+            if isinstance(o.get(field), list):
+                o[field] = _map_labels(o[field], unique=True)
+        if isinstance(o.get("parents"), list):
+            o["parents"] = sorted(_map(p) for p in o["parents"])
+    state["observations"] = new_obs
+    obs = new_obs
+    rebuilt_edges = []
+    for edge in state["edges"]:
+        if isinstance(edge, list) and len(edge) == 3 and \
+                isinstance(edge[0], str) and isinstance(edge[1], str):
+            a2, b2 = sorted((_map(edge[0]), _map(edge[1])))
+            rebuilt_edges.append([a2, b2, edge[2]])
+        else:
+            rebuilt_edges.append(edge)
+    state["edges"] = rebuilt_edges
+    merged_sources, passthrough_sources = {}, []
+    source_merges = []
+    for entry in state["edge_sources"]:
+        if isinstance(entry, list) and len(entry) == 3 and \
+                isinstance(entry[0], str) and \
+                isinstance(entry[1], str) and \
+                isinstance(entry[2], list) and all(
+                    isinstance(x, list) and len(x) == 2
+                    and isinstance(x[0], str) for x in entry[2]):
+            a2, b2 = sorted((_map(entry[0]), _map(entry[1])))
+            pairs = [[_map(x[0]), x[1]] for x in entry[2]]
+            if (a2, b2) in merged_sources:
+                source_merges.append((a2, b2))
+                merged_sources[(a2, b2)].extend(pairs)
+            else:
+                merged_sources[(a2, b2)] = pairs
+        else:
+            passthrough_sources.append(entry)
+    state["edge_sources"] = [
+        [a2, b2, [list(p) for p in sorted({tuple(x) for x in pairs})]]
+        for (a2, b2), pairs in sorted(merged_sources.items())] + \
+        passthrough_sources
+    # Events carry labels at known positions per kind (the same
+    # positions rollback checks); value fields -- supersede
+    # reasons, consolidate strengths, decay rates, resolve
+    # dispositions -- are not labels and are never rewritten.
+    _EVENT_LABEL_FIELDS = {
+        "observe": (1, 2, 3), "promote": (1,),
+        "demote_margin": (1, 2), "restore_margin": (1,),
+        "contradict": (1, 2, 3), "resolve": (1, 2, 3),
+        "supersede": (1, 2, 3), "consolidate": (1, 2, 3),
+        "consolidate_echo": (1, 2, 3), "decay_edges": (2,),
+        "retrieve": (),
+    }
+    if isinstance(state.get("events"), list):
+        new_events = []
+        for e in state["events"]:
+            if isinstance(e, list) and e and \
+                    isinstance(e[0], str) and \
+                    e[0] in _EVENT_LABEL_FIELDS:
+                e = list(e)
+                for idx in _EVENT_LABEL_FIELDS[e[0]]:
+                    if idx < len(e):
+                        e[idx] = _map(e[idx])
+            new_events.append(e)
+        state["events"] = new_events
+    refold_actions = [("refold_label", old, new)
+                      for old, new in sorted(refolds.items())]
+    refold_actions += [("refold_edge_sources_merge", a2, b2)
+                       for a2, b2 in source_merges]
     min_roots = config.get("min_roots")
-    actions = []
+    actions = refold_actions
     # (iii) + (i) + (iv): one pass over the edge list.
     tombstones = {key for key, a in assocs.items()
                   if isinstance(a, dict)
