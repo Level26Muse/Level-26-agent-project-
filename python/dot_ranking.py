@@ -135,6 +135,15 @@ def _identity(value):
     return _identity_keys(value)[1]
 
 
+def _marks_of(row):
+    """A witness row's echo marks as key pairs: its quote, source
+    hash and source URI. The quote text is Latin-only, so its two
+    keys are equal."""
+    return {(row["quote_norm"], row["quote_norm"]),
+            _identity_keys(row["source_hash"]),
+            _identity_keys(row["source_uri"])}
+
+
 def _pair_groups(pairs):
     """Group (bare, full) key pairs by EITHER key, transitively
     closed; a group's name is the max full key among its pairs.
@@ -304,13 +313,16 @@ class Finding:
         same source/quote is not collapsed into support."""
         claim = _identity(self.claim_key)
         text = _norm_text(self.claim_text)
+        # Hash and URI under both keys: a respelling sharing either
+        # one is the same echo.
+        hashes = _identity_keys(self.source_hash)
         return {
-            (claim, self.relation, "hash", _identity(self.source_hash)),
             (claim, self.relation, "quote", _norm_text(self.quote)),
-            (claim, self.relation, "uri", _identity(self.source_uri)),
-            (text, self.relation, "hash", _identity(self.source_hash)),
             (text, self.relation, "quote", _norm_text(self.quote)),
-        }
+        } | {(claim, self.relation, "hash", k) for k in hashes} \
+          | {(text, self.relation, "hash", k) for k in hashes} \
+          | {(claim, self.relation, "uri", k)
+             for k in _identity_keys(self.source_uri)}
 
     def echo_key(self):  # back-compat: the hash key
         return (_identity(self.claim_key), self.relation, "hash",
@@ -355,10 +367,13 @@ class DotRanker:
             raise ValueError("birds must be a list/tuple of three labels")
         birds = tuple(_label(b, "bird") for b in birds)
         if len(birds) != 3 or \
-                len({_identity(b) for b in birds}) != 3:
+                len(_pair_groups({_identity_keys(b)
+                                  for b in birds})[1]) != 3:
             raise ValueError("exactly three distinct birds (it comes in 3's)")
         self.birds = birds
-        self._bird_ids = {_identity(b) for b in birds}
+        # Birds and bees are counted like roots: by key pair, either
+        # key. One bird respelled is one bird, one vote.
+        self._bird_pairs = {_identity_keys(b) for b in birds}
         # Quorum 1 is one bird selecting alone: refused, not a setting.
         self.quorum = _exact_int(quorum, "quorum", 2, 3)
         self.per_bee_cap = _exact_int(per_bee_cap, "per_bee_cap", 1, 100000)
@@ -379,13 +394,14 @@ class DotRanker:
             if rubric and rubric.startswith("dot-choke-v1:"):
                 self._batches[rubric.split(":", 1)[1]] = None
         self._bee_counts = {}
-        # Admissions counted PER KEY PAIR, never per group name:
-        # a respelling can rename its group (alpha -> ai when the
-        # iota-subscript spelling joins), and a count stored under
-        # the old name restarted the per-root cap at zero (Claude's
-        # cap-restart break of the v7 joint). The cap reads the SUM
-        # of the per-pair counts across the whole group.
-        self._root_counts = {}
+        # Admissions counted per finding, under the finding's whole
+        # set of root pairs, never per group name: a respelling can
+        # rename its group (alpha -> ai when the iota-subscript
+        # spelling joins), and a count stored under the old name
+        # restarted the per-root cap at zero (Claude's cap-restart
+        # break of the v7 joint). Nor per pair: a finding derived
+        # from two spellings of one root was charged twice.
+        self._root_counts = {}   # frozenset of pairs -> findings
         # Every root key pair ever admitted, so a later spelling is
         # grouped against the whole pool (bridging included) when
         # its per-root cap name is computed.
@@ -400,18 +416,30 @@ class DotRanker:
 
     def _root_group_totals(self, pairs, counts, pool):
         """{group name: admissions charged to that group} for the
-        groups `pairs` fall into, grouped over pool ∪ pairs. Each
-        group's total SUMS the per-pair counts of all its member
-        pairs, pooled pairs included -- so a group that grows by a
-        respelling keeps the count it had under its old name."""
+        groups `pairs` fall into, grouped over pool ∪ pairs. A
+        finding is charged once to each group its roots touch,
+        however many of the group's spellings it carries -- and a
+        group that grows by a respelling keeps every charge."""
         name_of, groups = _pair_groups(set(pool) | set(pairs))
         totals = {}
         for p in pairs:
             name = name_of[p]
             if name not in totals:
-                totals[name] = sum(counts.get(q, 0)
-                                   for q in groups[name])
+                totals[name] = sum(
+                    n for charged, n in counts.items()
+                    if charged & groups[name])
         return totals
+
+    def _is_bird(self, label):
+        keys = set(_identity_keys(label))
+        return any(keys & set(bird) for bird in self._bird_pairs)
+
+    def _bee_count(self, bee_id):
+        """Proposals by this bee under every spelling of it."""
+        pair = _identity_keys(bee_id)
+        name_of, groups = _pair_groups(set(self._bee_counts) | {pair})
+        return sum(self._bee_counts.get(p, 0)
+                   for p in groups[name_of[pair]])
 
     # -- swarm surface: propose and read, never admit --------------------
     def propose(self, finding):
@@ -419,7 +447,7 @@ class DotRanker:
         if not isinstance(finding, Finding):
             raise ValueError("propose() takes a Finding")
         finding = finding.snapshot()  # caller's object cannot rewrite it
-        if _identity(finding.bee_id) in self._bird_ids:
+        if self._is_bird(finding.bee_id):
             raise ValueError("a bee may not wear a bird's name: "
                              "proposer and selector identities are disjoint")
         if finding.finding_id in self._pending or \
@@ -432,7 +460,7 @@ class DotRanker:
             raise ValueError("echo refused: same claim with same source "
                              "hash, quote, or source URI is one witness, "
                              "however family/source labels are relabelled")
-        if self._bee_counts.get(_identity(finding.bee_id), 0) >= self.per_bee_cap:
+        if self._bee_count(finding.bee_id) >= self.per_bee_cap:
             raise ValueError(f"per-bee cap {self.per_bee_cap} reached for "
                              f"{finding.bee_id!r}: flooding is not search")
         if len(self._pending) >= self.batch_cap:
@@ -440,7 +468,7 @@ class DotRanker:
                              "before more gathering is admitted")
         self._pending[finding.finding_id] = finding
         self._echo_seen |= finding.echo_keys()
-        bee = _identity(finding.bee_id)
+        bee = _identity_keys(finding.bee_id)
         self._bee_counts[bee] = self._bee_counts.get(bee, 0) + 1
         return finding.finding_id
 
@@ -480,30 +508,32 @@ class DotRanker:
         # not, whichever spelling arrived first.
         rows = [r for r in self._admitted.values()
                 if r["claim_key"] == claim_key] + list(extra)
-        universe = set()
+        universe, all_marks = set(), set()
         for row in rows:
             if row.get("guard_ok", row.get("corroborates")):
                 universe |= {tuple(p) for p in row["witness_root_keys"]}
+                all_marks |= _marks_of(row)
         name_of, _ = _pair_groups(universe)
+        mark_of, _ = _pair_groups(all_marks)
         counted, groups_seen, marks = [], set(), set()
         for row in rows:
             if not row.get("corroborates"):
                 continue
             pairs = {tuple(p) for p in row["witness_root_keys"]}
-            mark = (row["quote_norm"], _identity(row["source_hash"]),
-                    _identity(row["source_uri"]))
+            mark = {mark_of[m] for m in _marks_of(row)}
             if {name_of[p] for p in pairs} & groups_seen \
-                    or any(m in marks for m in mark):
+                    or mark & marks:
                 continue
             counted.append(row)
             groups_seen |= {name_of[p] for p in pairs}
-            marks |= set(mark)
+            marks |= mark
         return counted
 
     def corroboration(self, claim_key):
-        """Distinct families among counted witnesses (not raw ledger)."""
-        return len({_identity(r["evidence_family"])
-                    for r in self._witnesses(claim_key)})
+        """Distinct families among counted witnesses (not raw ledger),
+        a family being one under any spelling sharing either key."""
+        return len(_pair_groups({_identity_keys(r["evidence_family"])
+                                 for r in self._witnesses(claim_key)})[1])
 
     def _roots_of(self, finding, nursery):
         """The finding's roots as (bare, full) key PAIRS, both keys
@@ -530,15 +560,16 @@ class DotRanker:
         marks = set()
         for row in counted:
             pairs_seen |= {tuple(p) for p in row["witness_root_keys"]}
-            marks |= {row["quote_norm"], _identity(row["source_hash"]),
-                      _identity(row["source_uri"])}
+            marks |= _marks_of(row)
         name_of, _ = _pair_groups(pairs_seen | set(roots))
         if {name_of[p] for p in roots} \
                 & {name_of[p] for p in pairs_seen}:
             return False  # copy / shared lineage: investigation only
-        if _norm_text(finding.quote) in marks or \
-                _identity(finding.source_hash) in marks or \
-                _identity(finding.source_uri) in marks:
+        own = _marks_of({"quote_norm": _norm_text(finding.quote),
+                         "source_hash": finding.source_hash,
+                         "source_uri": finding.source_uri})
+        mark_of, _ = _pair_groups(marks | own)
+        if {mark_of[m] for m in own} & {mark_of[m] for m in marks}:
             return False  # echo wearing new labels
         return True
 
@@ -579,15 +610,19 @@ class DotRanker:
             if not isinstance(voters, (list, tuple)):
                 raise ValueError("voters must be a list of birds")
             voters = [_label(v, "bird") for v in voters]
-            voter_ids = [_identity(v) for v in voters]
+            # Grouped with the birds themselves, so two spellings of
+            # one bird that share no key with each other are caught.
+            bird_of, _ = _pair_groups(
+                self._bird_pairs | {_identity_keys(v) for v in voters})
+            voter_ids = [bird_of[_identity_keys(v)] for v in voters]
             if len(set(voter_ids)) != len(voter_ids):
                 raise ValueError("duplicate bird vote: one bird, one vote")
-            unknown = [v for v in voters
-                       if _identity(v) not in self._bird_ids]
+            unknown = [v for v in voters if not self._is_bird(v)]
             if unknown:
                 raise ValueError(f"not birds: {unknown!r} -- bees propose, "
                                  "only the three birds select")
-            if _identity(finding.bee_id) in voter_ids:
+            bee_keys = set(_identity_keys(finding.bee_id))
+            if any(bee_keys & set(_identity_keys(v)) for v in voters):
                 raise ValueError("a proposer cannot vote on its own "
                                  "finding: no self-selection through "
                                  "the choke")
@@ -639,17 +674,17 @@ class DotRanker:
             if capped:
                 decisions.append(("capped", finding, voters, capped[0]))
                 continue
-            ledger_key = (_identity(finding.claim_key),
-                          _identity(finding.source_hash))
+            ledger_keys = {(_identity(finding.claim_key), k)
+                           for k in _identity_keys(finding.source_hash)}
             dup = self._writer.db.execute(
                 "SELECT 1 FROM grade_ledger WHERE claim_id=? "
                 "AND source_hash=?", (finding.claim_key,
                                       finding.source_hash)).fetchone()
-            if dup or ledger_key in sim_ledger_keys:
+            if dup or ledger_keys & sim_ledger_keys:
                 raise ValueError(
                     "duplicate in ledger: same claim and source hash "
                     "already minted, however relabelled or re-voted")
-            sim_ledger_keys.add(ledger_key)
+            sim_ledger_keys |= ledger_keys
             corroborates = self._corroborates(finding, roots, sim_rows)
             sim_nursery.observe(
                 finding.finding_id, finding.claim_key, finding.quote,
@@ -661,8 +696,8 @@ class DotRanker:
                     finding.claim_key, f"contra-{finding.finding_id}",
                     f"bee {finding.bee_id} via {finding.source_uri}",
                     source_id=finding.source_id)
-            for pair in roots:
-                sim_root_counts[pair] = sim_root_counts.get(pair, 0) + 1
+            charged = frozenset(roots)
+            sim_root_counts[charged] = sim_root_counts.get(charged, 0) + 1
             sim_pool |= roots
             sim_rows.append({
                 "claim_key": finding.claim_key,
@@ -740,8 +775,8 @@ class DotRanker:
             verdict=verdict, quote=finding.quote,
             relation=finding.relation)
         root_names = self._root_names(roots, self._root_pairs_seen)
-        for pair in roots:
-            self._root_counts[pair] = self._root_counts.get(pair, 0) + 1
+        charged = frozenset(roots)
+        self._root_counts[charged] = self._root_counts.get(charged, 0) + 1
         self._root_pairs_seen |= roots
         del self._pending[finding.finding_id]
         row = {"finding_id": finding.finding_id, "admitted": True,

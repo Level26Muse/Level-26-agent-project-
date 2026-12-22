@@ -200,9 +200,13 @@ def _identity_groups(values):
     anything is counted: a first-match scan would let the order of
     the search results decide. Where a bridging spelling is
     present the group is one source -- the abstain direction."""
+    return _group_keys(_identity_keys(value) for value in values)
+
+
+def _group_keys(key_pairs):
+    """Map every key to its group's name; pairs sharing a key join."""
     group_of = {}
-    for value in values:
-        keys = _identity_keys(value)
+    for keys in key_pairs:
         group = set(keys).union(*(group_of.get(k, ()) for k in keys))
         for key in group:
             group_of[key] = group
@@ -228,6 +232,20 @@ def _norm_quote(quote):
         for ch in quote.casefold()
         if unicodedata.category(ch) != "Cf")
     return " ".join(spaced.split())
+
+
+def _quote_keys(quote):
+    """The two keys of a quote, (bare, full), grouped as identities
+    are: full is _norm_quote (casefolding already writes the iota
+    subscript out), bare is the same with the subscript dropped. So
+    "σοφίᾳ" and "σοφία" are one witness saying one thing (keeper's
+    ruling, Dec 22 2026). Quotes without the mark have one key."""
+    full = _norm_quote(quote)
+    decomposed = unicodedata.normalize("NFD", quote)
+    if "\u0345" not in decomposed and "\u037a" not in decomposed:
+        return full, full
+    stripped = decomposed.replace("\u0345", "").replace("\u037a", "")
+    return _norm_quote(unicodedata.normalize("NFC", stripped)), full
 
 
 @dataclass(frozen=True)
@@ -389,11 +407,13 @@ class NoHardDrive:
         # Independence counted: identical normalised quote, same
         # source id or same family (either identity key) = one
         # witness.
+        # Quotes are grouped by either key too, before counting.
+        quotes = _group_keys(_quote_keys(src.quote) for src in candidates)
         ids = _identity_groups(src.source_id for src in candidates)
         fams = _identity_groups(src.family for src in candidates)
         seen_quotes, seen_ids = set(), set()
         for src in candidates:
-            qkey = _sha(_norm_quote(src.quote))
+            qkey = quotes[_norm_quote(src.quote)]
             idkey = ids[_norm_identity(src.source_id)]
             if qkey in seen_quotes or idkey in seen_ids:
                 continue

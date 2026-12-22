@@ -163,8 +163,12 @@ def _pair_groups(pairs):
     return name_of, groups
 
 
-def _norm_quote(value):
-    """Quote identity as Dot normalises echo quotes, Unicode-wide:
+def _quote_keys(value):
+    """The two keys of a quote, (bare, full), as _identity_keys has
+    for a root: "σοφίᾳ" and "σοφία" under two roots are one witness
+    saying one thing (keeper's ruling, Dec 22 2026).
+
+    Quote identity as Dot normalises echo quotes, Unicode-wide:
     NFKC, format characters removed, case folded, every non-
     alphanumeric run collapsed to one space. The same quote wearing
     new punctuation, case, or a new root label is one witness."""
@@ -179,8 +183,15 @@ def _norm_quote(value):
         return " ".join("".join(
             ch if ch.isalnum() else " " for ch in cleaned).split())
     # Nothing but iota marks and punctuation is an empty quote.
-    return norm(decomposed) and norm(
-        decomposed.replace("\u0345", "\u03b9"))
+    bare = norm(decomposed)
+    if not bare:
+        return "", ""
+    return bare, norm(decomposed.replace("\u0345", "\u03b9"))
+
+
+def _norm_quote(value):
+    """The full key: the one spelling used to name a quote."""
+    return _quote_keys(value)[1]
 
 
 def packet_sha256(packet):
@@ -270,8 +281,8 @@ def check_claim(nursery, claim, anchored_roots=None):
         "held": src.get("parents") is None,
     } for src in claim["sources"]]
     parents_held = [a["root"] for a in parents_audit if a["held"]]
-    seen_pairs, seen_quotes = set(), set()
-    bridge_pairs = set()
+    candidates = []
+    seen_roots, seen_quotes = set(), set()
     for src in claim["sources"]:
         score, kind = support_assessment(text, src["quote"])
         row = {"root": src["root"], "score": score, "kind": kind,
@@ -300,57 +311,32 @@ def check_claim(nursery, claim, anchored_roots=None):
                             "why": "named parents without independent=True: "
                                    "derived copy, not a new root"})
             continue
-        pair, quote_id = _identity_keys(src["root"]), \
-            _norm_quote(src["quote"])
-        # Every candidate's spelling joins the bridge universe,
-        # counted or not: a ᾳ root the packet presents links the
-        # α and ΑΙ roots it presents, even when its own quote is
-        # the one deduped -- identity arithmetic does not depend
-        # on which witness survives.
-        bridge_pairs.add(pair)
-        name_of, _ = _pair_groups(seen_pairs | {pair})
-        if name_of[pair] in {name_of[p] for p in seen_pairs} \
-                or quote_id in seen_quotes:
-            # Dot's echo rule, dual-key (v7): same root GROUP (either
-            # key shared, bridging included) OR same normalised
-            # quote is one witness, however relabelled. A new root
+        candidates.append((src, row))
+    # Root and quote groups are taken over every candidate, counted
+    # or not, before any is counted: a ᾳ presented anywhere links the
+    # α and ΑΙ the packet presents, as root or as quote, so the count
+    # does not depend on which spelling is listed first.
+    root_of, _ = _pair_groups(
+        {_identity_keys(src["root"]) for src, _ in candidates})
+    quote_of, _ = _pair_groups(
+        {_quote_keys(src["quote"]) for src, _ in candidates})
+    for src, row in candidates:
+        root_id = root_of[_identity_keys(src["root"])]
+        quote_id = quote_of[_quote_keys(src["quote"])]
+        if root_id in seen_roots or quote_id in seen_quotes:
+            # Dot's echo rule, dual-key: same root group OR same quote
+            # group is one witness, however relabelled. A new root
             # label on the same quote launders nothing; neither does
-            # a respelling that shares a key with a counted root.
+            # respelling the root or the quote.
             deduped.append({"root": src["root"],
                             "why": "echo: same root identity or same "
                                    "normalised quote as a counted "
                                    "witness (relabel adds no root)"})
             continue
-        seen_pairs.add(pair)
+        seen_roots.add(root_id)
         seen_quotes.add(quote_id)
         row["counted"] = True
         effective.append(src)
-    # Bridging is order-independent (v7): grouping runs over the
-    # bridge universe (every candidate spelling, counted or not),
-    # so a ᾳ presented anywhere in the packet merges the α and
-    # ΑΙ roots into one source, and the later-counted witness of
-    # a merged group stops being independent -- the count must
-    # not depend on which spelling the packet listed first.
-    if len(effective) > 1:
-        name_of, _ = _pair_groups(bridge_pairs)
-        kept, bridged = [], []
-        for src in effective:
-            name = name_of[_identity_keys(src["root"])]
-            if name in {name_of[_identity_keys(s["root"])]
-                        for s in kept}:
-                bridged.append(src)
-            else:
-                kept.append(src)
-        for src in bridged:
-            for row in guard_rows:
-                if row["root"] == src["root"] and row["counted"]:
-                    row["counted"] = False
-            deduped.append({"root": src["root"],
-                            "why": "bridged: a later source shares "
-                                   "keys with two counted roots, "
-                                   "merging them into one source "
-                                   "(counting is order-independent)"})
-        effective = kept
     # Nursery: one observation per effective witness only.
     for i, src in enumerate(effective):
         nursery.observe(f"{cid}-obs{i}", cid, src["quote"], src["root"],
@@ -376,7 +362,12 @@ def check_claim(nursery, claim, anchored_roots=None):
     # ᾳ's pair shares its bare key with α and its full key with
     # ΑΙ; grouped together, all three pairs are ONE group, the
     # single registered entry anchors that one group, and the
-    # ceiling stays shut.)
+    # ceiling stays shut.) Every candidate spelling joins the
+    # grouping, not only the counted ones: the ᾳ that lost its place
+    # to ΑΙ still links it to a registered α, in either order. The
+    # linking is for anchoring only: a registered ᾳ never changes the
+    # packet's own root count. Cost, accepted: registering ᾳ beside
+    # α and ΑΙ makes all three anchor as one.
     anchored_count = 0
     if anchored_roots is not None:
         group_keys = promo["root_groups"] if effective else {}
@@ -384,7 +375,10 @@ def check_claim(nursery, claim, anchored_roots=None):
                         for p in plist}
         registry_pairs = {tuple(r) for r in anchored_roots}
         if packet_pairs:
-            _, merged = _pair_groups(packet_pairs | registry_pairs)
+            spelled = {_identity_keys(src["root"])
+                       for src, _ in candidates}
+            _, merged = _pair_groups(
+                packet_pairs | spelled | registry_pairs)
             anchored_count = sum(
                 1 for members in merged.values()
                 if members & packet_pairs

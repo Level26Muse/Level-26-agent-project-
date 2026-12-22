@@ -455,6 +455,45 @@ eq("anchoring control no-match anchors none",
 eq("anchoring control no-match floor only",
    r["claims"][0]["earned_drawer"], "developing")
 
+# Bridge-terms joint (Claude's grade of b579108; keeper's quote
+# ruling): a respelled quote is one witness, and anchoring does not
+# depend on which spelling the packet lists first.
+import itertools as _it
+from nursery import Nursery as _Nur
+import provenance_gate as _pg
+
+
+def _gate(sources, registry):
+    _, _c = _pg._validate_claim({
+        "id": "c", "claim": "The sky is blue",
+        "drawer": "working-but-certified",
+        "sources": [{"root": r, "quote": q, "parents": [],
+                     "independent": True} for r, q in sources]}, set())
+    _r = _pg.check_claim(_Nur(), _c,
+                         {_pg._identity_keys(x) for x in registry})
+    return (_r["root_count"], _r["anchored_root_count"],
+            _r["earned_drawer"])
+
+
+_sky = "The sky is blue "
+for _q in _it.permutations(("σοφίᾳ", "σοφία")):
+    eq(f"respelled quote is one witness {_q}",
+       _gate([("a", _sky + _q[0]), ("b", _sky + _q[1])], ["a", "b"]),
+       (1, 1, "developing"))
+for _q in _it.permutations(("α", "ΑΙ", "ᾳ")):
+    eq(f"bridged quotes are one witness {_q}",
+       _gate([(r, _sky + q) for r, q in zip("abc", _q)],
+             ["a", "b", "c"])[0], 1)
+eq("control: α and ΑΙ quotes are two witnesses",
+   _gate([("a", _sky + "α"), ("b", _sky + "ΑΙ")], ["a", "b"]),
+   (2, 2, "working-but-certified"))
+for _o in _it.permutations(("α", "ᾳ", "ΑΙ", "z")):
+    eq(f"anchoring in any order {_o}",
+       _gate([(r, f"{_sky}over place {i}") for i, r in enumerate(_o)],
+             ["α", "z"]), (2, 2, "working-but-certified"))
+eq("registered ᾳ links for anchoring only, root count unchanged",
+   _gate([("α", _sky + "here"), ("ΑΙ", _sky + "there")],
+         ["α", "ᾳ", "ΑΙ"]), (2, 1, "developing"))
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

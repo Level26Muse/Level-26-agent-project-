@@ -484,6 +484,59 @@ def main():
           _cap_seq(("α", "α", "ᾳ", "α")) == 2)
     check("per-root cap still per group (a a a b b b)",
           _cap_seq(("α", "α", "α", "β", "β", "β")) == 4)
+    # Bridge-terms joint (Claude's grade of b579108): birds, bees,
+    # families and echo marks are counted by either key, like roots.
+    def _f(i, bee="bee", src=None, fam=None, h=None, par=(), uri=None):
+        return Finding(f"g{i}", bee, "sky", "The sky is blue",
+                       f"The sky is blue over place {i}",
+                       uri or f"plant://g{i}", h or f"hash-g{i}",
+                       fam or f"fam{i}", src or f"src{i}", parents=par,
+                       vector=(1.0, 0.0), cues=("sky",))
+
+    def _in(d, f, birds=("gather", "sift")):
+        d.propose(f)
+        d.select("b-" + f.finding_id, {f.finding_id: list(birds)})
+        return f.finding_id in d._admitted
+    with tempfile.TemporaryDirectory() as _td:
+        def _new(name, **kw):
+            return DotRanker(str(Path(_td) / f"{name}.db"), **kw)
+        check("one bird respelled is not two birds", raises(
+            lambda: _new("b1", birds=("ᾳ", "α", "x"))))
+        _d = _new("b2", birds=("α", "ΑΙ", "x"))
+        _d.propose(_f(0))
+        check("control: α and ΑΙ are two birds",
+              "g0" in _d.pending() and not raises(
+                  lambda: _d.select("b", {"g0": ["α", "ΑΙ"]})))
+        _d = _new("b3", birds=("ᾳ", "x", "y"))
+        _d.propose(_f(0))
+        check("one bird under two spellings is one vote",
+              raises(lambda: _d.select("b", {"g0": ["ᾳ", "α"]}))
+              and raises(lambda: _d.select("b", {"g0": ["α", "ΑΙ"]})))
+        check("a bee may not wear a bird's name respelled",
+              raises(lambda: _d.propose(_f(1, bee="α"))))
+        _d = _new("b4", per_bee_cap=1)
+        _d.propose(_f(0, bee="α"))
+        check("per-bee cap survives respelling",
+              raises(lambda: _d.propose(_f(1, bee="ᾳ")))
+              and not raises(lambda: _d.propose(_f(2, bee="ΑΙ"))))
+        _d = _new("b5")
+        _in(_d, _f(0, fam="ᾳ")); _in(_d, _f(1, fam="α"))
+        check("one family respelled corroborates once",
+              _d.corroboration("sky") == 1)
+        _in(_d, _f(2, fam="β"))
+        check("a genuinely different family still counts",
+              _d.corroboration("sky") == 2)
+        _d = _new("b6")
+        _in(_d, _f(0, h="ᾳ", uri="p://ᾳ"))
+        check("source hash or URI respelled is an echo",
+              raises(lambda: _d.propose(_f(1, h="α")))
+              and raises(lambda: _d.propose(_f(2, uri="p://ΑΙ"))))
+        _d = _new("b7", per_root_cap=4)
+        check("a finding is charged once per root group",
+              _in(_d, _f(0, src="α")) and _in(_d, _f(1, src="ᾳ"))
+              and _in(_d, _f(2, src="α", par=("g0", "g1")))
+              and _in(_d, _f(3, src="α"))
+              and not _in(_d, _f(4, src="ᾳ")))
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

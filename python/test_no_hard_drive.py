@@ -478,4 +478,20 @@ m, _ = mind([Source("a", "\u0345", _Q[0]), Source("a", "weather", _Q[0]),
 check("iota-mark-only family consumes neither quote nor id",
       m.decide(CLAIM).families == ("optics", "weather"))
 
+# Keeper's quote ruling (Dec 22 2026): one quote respelled with and
+# without the iota subscript is one witness saying one thing.
+def _quoted(*tails):
+    m, _ = mind([Source(f"s{i}", f"f{i}", f"The sky is blue {t}")
+                 for i, t in enumerate(tails)])
+    return len(m.decide(CLAIM).families)
+
+
+check("respelled quote is one witness in either order",
+      {_quoted(*q) for q in permutations(("σοφίᾳ", "σοφία"))} == {1}
+      and _quoted("α\u0345", "α") == 1 and _quoted("ᾳ", "ΑΙ") == 1)
+check("bridged quotes are one witness in every search order",
+      {_quoted(*q) for q in permutations(("α", "ᾳ", "ΑΙ"))} == {1})
+check("control: quotes α and ΑΙ alone stay two witnesses",
+      _quoted("α", "ΑΙ") == 2)
+
 print("no-hard-drive tests ALL PASS")

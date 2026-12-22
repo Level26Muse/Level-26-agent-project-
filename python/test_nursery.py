@@ -1182,7 +1182,7 @@ _rt.observe("r1", "x", "x", "root-a", observed_at=0.0,
             vector=(1.0, 0.0), parents=())
 _rt.retrieve((1.0, 0.0))
 _snap_rt = _rt.snapshot()
-check("retrievals snapshot v7", _snap_rt["state"]["version"] == 7
+check("retrievals snapshot v8", _snap_rt["state"]["version"] == 8
       and _snap_rt["state"]["retrievals"] == 2)
 check("retrievals honest rollback exact",
       Nursery().rollback(_copy.deepcopy(_snap_rt))
@@ -2127,7 +2127,7 @@ _SILENT = {
         lambda s: s["edge_sources"].insert(
             0, _copy.deepcopy(s["edge_sources"][0])),
     "duplicated source pair":
-        lambda s: s["edge_sources"][0][2].append(["s", 1]),
+        lambda s: s["edge_sources"][0][2].append(["s", "s", 1]),
 }
 _quiet = _silent_base("plain")
 _loud = _oldfold(_silent_base("Ħz"), {"hz": "ħz"})
@@ -2223,8 +2223,8 @@ _n.observe("o1", "sky", "x", "ᾳ", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
 _n.promote("sky")
 _snap7 = _n.snapshot()
-check("v7 snapshot carries both keys",
-      _snap7["state"]["version"] == 7
+check("snapshot carries both keys",
+      _snap7["state"]["version"] == 8
       and _snap7["state"]["observations"]["o1"]["source_keys"]
       == ["α", "αι"]
       and _snap7["state"]["observations"]["o1"]["roots"]
@@ -2251,10 +2251,13 @@ def _v6ify(snap):
     for e in st["events"]:
         if e[0] in ("contradict",):
             e = e[:4]
-        elif e[0] in ("resolve", "supersede"):
+        elif e[0] in ("resolve", "supersede", "consolidate",
+                      "consolidate_echo"):
             e = e[:4] + e[5:]
         events.append(e)
     st["events"] = events
+    for entry in st["edge_sources"]:
+        entry[2] = [x[1:] for x in entry[2]]
     st["version"] = 6
     return {"sha256": _hashlib.sha256(_json.dumps(
         st, sort_keys=True, allow_nan=False).encode()).hexdigest(),
@@ -2272,7 +2275,7 @@ check("v6 snapshot refused by rollback as old version",
       _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap6))))
 _mig, _acts = _migrate(_snap6)
 check("v6 migration logs version conversion only",
-      _acts == [("migrate_version", 6, 7)])
+      _acts == [("migrate_version", 6, 8)])
 _nm = Nursery()
 check("v6 migrated snapshot rolls back exact, same behaviour",
       _nm.rollback(_copy.deepcopy(_mig)) == _mig["sha256"]
@@ -2287,7 +2290,7 @@ _snap6 = _v6ify(_n.snapshot())
 _mig, _acts = _migrate(_snap6)
 check("v6 untraceable αι flagged, never guessed",
       ("untraceable_label", "αι") in _acts
-      and _acts[0] == ("migrate_version", 6, 7)
+      and _acts[0] == ("migrate_version", 6, 8)
       and _mig["state"]["observations"]["o1"]["source_keys"]
       == ["αι", "αι"])
 _nm = Nursery()
@@ -2394,5 +2397,149 @@ check("withdrawal by transitive-only spelling refused",
       _refused(lambda: _n.resolve("sky", "c1", source_id="α")))
 check("withdrawal by directly-sharing spelling allowed",
       _n.resolve("sky", "c1", source_id="ᾳ") == "working")
+
+# ---- Bridge-terms joint (snapshot v8, Dec 22 2026) ----------------
+# Five breaks and the smaller findings of Claude's grade of b579108,
+# with the keeper's rulings on supersession and quotes.
+def _claims(*steps):
+    _n = Nursery()
+    for _i, _s in enumerate(steps):
+        if _s == "PROMOTE":
+            _n.promote("sky")
+        else:
+            _n.observe(f"o{_i}", "sky", "x", _s, parents=())
+    return _n
+
+
+def _rolls(n):
+    try:
+        return Nursery().rollback(_copy.deepcopy(n.snapshot())) \
+            == n.snapshot()["sha256"] and _migrate(n.snapshot())[1] == []
+    except ValueError:
+        return False
+
+
+# Break 1: two root groups left but one spent group. The claim stayed
+# working live and its own snapshot was refused.
+_n = _claims("α", "ΑΙ", "PROMOTE", "z", "ᾳ")
+check("bridge leaving one spent group demotes, snapshot rolls back",
+      _n.status("sky") == "quarantine"
+      and ("bridge_demote", "sky") in _n.events and _rolls(_n))
+_n.promote("sky")
+check("and re-promotes on the root that was never spent",
+      _n.status("sky") == "working" and _rolls(_n))
+_n = _claims("α", "ΑΙ", "z", "PROMOTE", "ᾳ")
+check("control: two spent groups left, still working",
+      _n.status("sky") == "working" and _rolls(_n)
+      and ("bridge_merge", "sky", "αι") in _n.events)
+
+
+# Supersession ruling: a merge inherited is a merge like any other.
+def _successor(new, old, late=()):
+    _n = Nursery()
+    for _k, _ss in (("new", new), ("old", old)):
+        for _i, _s in enumerate(_ss):
+            _n.observe(f"{_k}{_i}", _k, "x", _s, parents=())
+        _n.promote(_k)
+    for _i, _s in enumerate(late):
+        _n.observe(f"late{_i}", "old", "x", _s, parents=())
+    _n.supersede("old", "new", source_id="keeper", reason="r")
+    return _n
+
+
+_n = _successor(("α", "ΑΙ"), ("ᾳ", "w"))
+check("successor inheriting a spent ᾳ: merge logged, demoted",
+      _n.status("new") == "quarantine"
+      and _n.events[-2:] == [("bridge_merge", "new", "αι"),
+                             ("bridge_demote", "new")]
+      and _n.roots_for("new") == frozenset({"αι"}) and _rolls(_n))
+_erased = _n.snapshot()
+_erased["state"]["events"] = [
+    e for e in _erased["state"]["events"] if e[0] != "bridge_merge"]
+check("erased supersession merge refused in replay",
+      _refused(lambda: Nursery().rollback(_rehashed(_erased))))
+_n.observe("n9", "new", "x", "w", parents=())
+check("an inherited spent root is not fresh",
+      not _n.promotion_check("new")["eligible"])
+_n.observe("n10", "new", "x", "y", parents=())
+_n.promote("new")
+check("a genuinely fresh root re-promotes the successor",
+      _n.status("new") == "working" and _rolls(_n))
+_n = _successor(("a", "b"), ("c", "d"))
+check("control: unrelated inherited roots demote nothing",
+      _n.status("new") == "working" and _rolls(_n)
+      and not any(e[0].startswith("bridge") for e in _n.events))
+_n = _successor(("α", "ΑΙ"), ("α", "w"), late=("ᾳ",))
+check("a spent root is inherited as its whole group",
+      ("α", "αι") in _n.associations["new"].consumed_roots
+      and _n.status("new") == "quarantine" and _rolls(_n))
+
+# Break 2: conversion must not tidy a list out of order.
+_n = _claims("a", "b", "PROMOTE")
+_n.observe("k", "sky", "x", "c", parents=("o0", "o1"),
+           independent=True)
+_clean6 = _v6ify(_n.snapshot())
+check("control: clean v6 converts", _migrate(_clean6)[1]
+      == [("migrate_version", 6, 8)])
+for _name, _pick in (
+        ("roots", lambda s: s["observations"]["k"]["roots"]),
+        ("consumed_roots",
+         lambda s: s["associations"]["sky"]["consumed_roots"])):
+    _bad = _copy.deepcopy(_clean6)
+    _pick(_bad["state"]).reverse()
+    check(f"v6 conversion does not sort silently: {_name}",
+          _refused(lambda: _migrate(_rehashed(_bad))))
+
+# Break 4: one source pushes an edge once, however spelled.
+for _order, _want in ((("ᾳ", "α"), 0.1), (("α", "ᾳ"), 0.1),
+                      (("α", "ᾳ", "ΑΙ"), 0.1), (("α", "ΑΙ"), 0.19)):
+    _n = Nursery()
+    _n.observe("a", "a", "x", "r", parents=())
+    _n.observe("b", "b", "x", "r", parents=())
+    for _s in _order:
+        _n.consolidate("a", "b", source_id=_s)
+    check(f"edge pushes by {_order} weigh {_want}",
+          abs(_n.edges[("a", "b")] - _want) < 1e-12 and _rolls(_n))
+_n = Nursery()
+_n.observe("a", "a", "x", "r", parents=())
+_n.observe("b", "b", "x", "r", parents=())
+_n.consolidate("a", "b", source_id="ᾳ")
+_m = Nursery()
+_m.rollback(_n.snapshot())
+_m.consolidate("a", "b", source_id="α")
+check("edge echo survives rollback under another spelling",
+      abs(_m.edges[("a", "b")] - 0.1) < 1e-12)
+_snap7 = _n.snapshot()
+_snap7["state"]["version"] = 7
+_snap7["state"]["edge_sources"][0][2] = [["αι", 1]]
+_snap7["state"]["events"][-1].pop(4)
+_snap7 = _rehashed(_snap7)
+check("v7 refused by rollback, converted and flagged by migration",
+      _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap7)))
+      and _migrate(_snap7)[1] == [("migrate_version", 7, 8),
+                                  ("untraceable_label", "αι")])
+_bad = _copy.deepcopy(_snap7)
+_bad["state"]["edge_sources"][0][2] = [["α", "αι", 1]]
+check("old version number on the new shape refused",
+      _refused(lambda: _migrate(_rehashed(_bad))))
+
+# Frozen α: before the fold it may have been ᾳ. Logged, not guessed.
+_acts = _migrate(_v6ify(_claims("α", "σοφια", "beta").snapshot()))[1]
+check("v6 α logged as ambiguous, iota labels as untraceable",
+      _acts == [("migrate_version", 6, 8),
+                ("untraceable_label", "σοφια"),
+                ("ambiguous_label", "α")])
+
+# A stored bare key is its full key less iotas, nothing else.
+for _src, _pair in (("a", ["zzz", "a"]), ("ΑΙ", ["a", "αι"]),
+                    ("α", ["αι", "α"])):
+    _bad = _claims(_src).snapshot()
+    _bad["state"]["observations"]["o0"].update(
+        source_keys=_pair, roots=[_pair])
+    check(f"mismatched key pair refused {_pair}",
+          _refused(lambda: Nursery().rollback(_rehashed(_bad))))
+check("control: honest odd spellings roll back",
+      all(_rolls(_claims(_s)) for _s in
+          ("ᾳ", "a \u037a", "\u037a a", "ᾳΙ", "ΐ", "ιι \u0345ι")))
 
 print(f"nursery suite ALL PASS ({PASS} checks)")
