@@ -1714,6 +1714,37 @@ for _bad_drawer in (["developing"], {"x": 1}, 3):
     eq(f"drawer of type {type(_bad_drawer).__name__}: "
        "nothing graded", _rd4["claims"], [])
 
+# Round 5 (Claude's short re-grade of de797e4): round 3
+# gave the error lines the author's spelling, and an
+# over-long id is copied into EVERY error line about its
+# claim -- her case: a 100,000-char id with 1,000 empty
+# contradictions made ~300 MB of error text from a 0.1 MB
+# packet (the 1,000,000-char / 10,000-contradiction case
+# MemoryErrored at a 3 GB cap); main writes <unnamed> for
+# an id over 128 chars and stays at 0.2 MB. The fix keys
+# the error-line label on the author's spelling: at most
+# 128 chars it is shown, past it the lines say <unnamed>,
+# and the refusal line still quotes the full id once.
+# Her case, pinned with a generous bound (her scratch fix
+# measured 0.3 MB total error text; the bound is 1 MB):
+_LONG5 = "x" * 100000
+_r5 = check_packet(packet([
+    {"id": _LONG5, "claim": SKY, "drawer": "developing",
+     "sources": [A], "contradictions": [{}] * 1000}]))
+_errtext5 = "\n".join(_r5["shape_errors"])
+eq("over-long id: verdict BLOCKED", _r5["verdict"],
+   "BLOCKED")
+eq("over-long id: total error text under 1 MB",
+   len(_errtext5) < 1_000_000, True)
+eq("over-long id: per-contradiction lines say <unnamed>",
+   any(e.startswith("<unnamed>: contradiction")
+       for e in _r5["shape_errors"]), True)
+eq("over-long id: no error line repeats the full id",
+   max(len(e) for e in _r5["shape_errors"]
+       if _LONG5 not in e) < 1000, True)
+eq("over-long id: refusal quotes the full id once",
+   _errtext5.count(_LONG5), 1)
+
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

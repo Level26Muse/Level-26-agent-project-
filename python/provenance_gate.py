@@ -144,7 +144,12 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
   command line at print time. Validation error lines
   name the claim in the AUTHOR'S spelling, as the
   receipt does (round 2 fixed the receipt; the error
-  lines still showed the folded id).
+  lines still showed the folded id) -- unless the id is
+  past the Nursery's 128 chars, when the error lines say
+  <unnamed> as on main (round 5: the author's spelling
+  repeated into every error line turned a 0.1 MB packet
+  with a 100,000-char id into ~300 MB of error text; the
+  refusal lines still quote the full id once).
 - A refused claim's duplicate notice does not depend on
   listing order: when a refused claim's folded id matches
   another claim's in the same packet, the receipt names
@@ -1005,7 +1010,13 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
     roots through the shared association. Error lines name
     the claim in the AUTHOR'S spelling (label below), as
     the receipt does: the folded id is for comparing and
-    for the Nursery, never for showing the author."""
+    for the Nursery, never for showing the author. The one
+    exception is length (round 5): an id past the Nursery's
+    128 chars labels its error lines <unnamed>, as on main
+    -- the author's spelling is per-item text, and an
+    over-long id repeated into every line multiplies the
+    packet; the refusal lines still quote it in full,
+    once."""
     if isinstance(seen_ids, set):
         seen_ids = {key: key for key in seen_ids}
     errors = []
@@ -1013,7 +1024,17 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
         return ["claim is not an object"], None
     raw_cid = claim.get("id")
     cid = "<unnamed>"
-    label = raw_cid if _is_text(raw_cid) else "<unnamed>"
+    # The author's spelling labels the error lines only
+    # when it is short enough to repeat: past the Nursery's
+    # 128 the lines say <unnamed>, as on main (round 5 --
+    # round 3's author's-spelling label repeated a
+    # 100,000-char id into every error line about its
+    # claim, ~300 MB of error text from a 0.1 MB packet;
+    # the refusal lines above still quote the full id
+    # once).
+    label = raw_cid if _is_text(raw_cid) \
+        and len(raw_cid) <= NURSERY_LABEL_LIMIT \
+        else "<unnamed>"
     folded_cid = None
     if not _is_text(raw_cid):
         errors.append("claim id missing or empty")
