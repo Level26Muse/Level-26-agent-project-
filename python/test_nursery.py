@@ -1731,5 +1731,100 @@ _forge_m = _copy.deepcopy(_snap7e)
 _forge_m["state"]["observations"]["b1"]["vector"] = [1.0, 0.0]
 check("migration refuses forgery with no repair in scope",
       _mig_refused(_rehashed(_forge_m)))
+# Foldfix arm 1 (Claude blind grade, claim 2 break, reproduced):
+# the migration rebuild writes edges in canonical sorted order;
+# a pure re-order was a silent repair -- changed snapshot, empty
+# action list. The re-sort is now logged, so an empty action
+# list again means the migration changed nothing.
+_mr = Nursery()
+_mr.observe("o1", "alpha", "alpha claim", "src-a", parents=(),
+            observed_at=0.0, vector=(1.0, 0.0), cues=("shared",))
+_mr.observe("o2", "beta", "beta claim", "src-b", parents=(),
+            observed_at=1.0, vector=(0.0, 1.0), cues=("shared",))
+_mr.observe("o3", "gamma", "gamma claim", "src-c", parents=(),
+            observed_at=2.0, vector=(0.7, 0.7), cues=("shared",))
+_mr.consolidate("alpha", "beta", source_id="src-a", strength=1.0)
+_mr.consolidate("alpha", "gamma", source_id="src-a", strength=1.0)
+_snap_mr = _mr.snapshot()
+_migrated, _actions = _migrate(_snap_mr)
+check("migration sorted edges log no re-sort",
+      _actions == [] and _migrated["sha256"] == _snap_mr["sha256"])
+_rev = _copy.deepcopy(_snap_mr)
+_rev["state"]["edges"] = list(reversed(_rev["state"]["edges"]))
+_rev = _rehashed(_rev)
+check("reversed edges refused by rollback",
+      _refused(_copy.deepcopy(_rev)))
+_migrated, _actions = _migrate(_rev)
+check("migration logs edge re-sort, migrated rolls back",
+      [a[0] for a in _actions] == ["resort_edges"]
+      and _migrated["state"]["edges"] == _snap_mr["state"]["edges"]
+      and Nursery().rollback(_copy.deepcopy(_migrated))
+      == _migrated["sha256"])
+# Foldfix arm 2 (Claude blind grade, claim 3 caveat, reproduced):
+# a None edge endpoint beside a normal edge escaped migrate as a
+# raw TypeError from sorted(); malformed endpoints now refuse in
+# the helper's ValueError shape, naming "edge endpoints" as
+# rollback does.
+_none_edge = _copy.deepcopy(_snap_mr)
+_none_edge["state"]["edges"] = [[None, "beta", 0.1],
+                                ["alpha", "gamma", 0.2]]
+_none_edge = _rehashed(_none_edge)
+try:
+    _migrate(_copy.deepcopy(_none_edge))
+    _exc = None
+except Exception as _e:  # noqa: BLE001 - the type IS the check
+    _exc = _e
+check("migration None endpoint refused as ValueError "
+      "(no TypeError leak)",
+      isinstance(_exc, ValueError) and "edge endpoints" in str(_exc))
+# Foldfix arm 4 (Claude outside-claims): centroid/margin
+# arithmetic is order-independent by construction -- math.fsum
+# (exactly rounded) in _centroids, hopfield_margin and
+# rollback's replay margin_veto, the paths live promote and
+# rollback both rely on. Under naive summation (pre-3.12 sum()
+# semantics; CI runs 3.11 and 3.12) the centroid of a
+# cancellation-heavy vector set depends on insertion order and
+# the two margins can straddle a threshold; here the margin is
+# computed in live insertion order and in re-sorted order over
+# such a set and must be exactly equal, and honest snapshots
+# from both orders roll back exact.
+import random as _rnd_mod
+_rng = _rnd_mod.Random(20261221)
+
+
+def _cancel_vec():
+    return tuple(_rng.choice([1.0, -1.0, 1e-8, -1e-8, 1e-16,
+                              -1e-16, 0.5, -0.25])
+                 for _ in range(4))
+
+
+_obs_cancel = [(f"o{i:02d}", "work" if i % 2 == 0 else "rival",
+                _cancel_vec()) for i in range(24)]
+
+
+def _build_cancel(order):
+    _n = Nursery()
+    for _oid, _claim, _v in order:
+        _n.observe(_oid, _claim, "x", "src", parents=(), vector=_v)
+    return _n
+
+
+_live_c = _build_cancel(_obs_cancel)
+_sorted_c = _build_cancel(sorted(_obs_cancel, key=lambda t: t[0]))
+check("margin fsum: centroids identical in live and "
+      "re-sorted order",
+      _live_c._centroids()[0] == _sorted_c._centroids()[0])
+check("margin fsum: margin exactly equal in live and "
+      "re-sorted order",
+      _live_c.hopfield_margin("work")["margin"]
+      == _sorted_c.hopfield_margin("work")["margin"])
+_snap_live_c = _live_c.snapshot()
+_snap_sorted_c = _sorted_c.snapshot()
+check("margin fsum: honest snapshots roll back exact "
+      "in both orders",
+      Nursery().rollback(_copy.deepcopy(_snap_live_c))
+      == _snap_live_c["sha256"]
+      and Nursery().rollback(_copy.deepcopy(_snap_sorted_c))
+      == _snap_sorted_c["sha256"])
 
 print(f"nursery suite ALL PASS ({PASS} checks)")

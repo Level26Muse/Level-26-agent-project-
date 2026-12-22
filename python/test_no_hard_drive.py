@@ -144,6 +144,17 @@ cases = [
     ("source id ZWSP variant, two families",
      [Source("a", "weather", "The sky is blue today"),
       Source("a\u200b", "optics", "The sky is blue on clear days")]),
+    # Claude blind grade Dec 21, 2026, claim 7 break, verified
+    # repo-live: every shape below DECIDED pre-foldfix.
+    ("source id iota-subscript variant (ᾳ/ΑΙ), two families",
+     [Source("ᾳ", "weather", "The sky is blue today"),
+      Source("ΑΙ", "optics", "The sky is blue on clear days")]),
+    ("source id barred-h variant (ħ/h), two families",
+     [Source("ħ", "weather", "The sky is blue today"),
+      Source("h", "optics", "The sky is blue on clear days")]),
+    ("source id barred-t variant (ŧ/t), two families",
+     [Source("ŧ", "weather", "The sky is blue today"),
+      Source("t", "optics", "The sky is blue on clear days")]),
     ("empty family is no witness",
      [Source("a", "", "The sky is blue today"), GOOD[1]]),
     ("whitespace-only family is no witness",
@@ -268,6 +279,17 @@ check("identity fold: søren == soren",
       _norm_identity("søren") == _norm_identity("soren"))
 check("identity fold: Wéather == weather",
       _norm_identity("Wéather") == _norm_identity("weather"))
+check("identity fold: ħ == h",
+      _norm_identity("ħ") == _norm_identity("h")
+      and _norm_identity("Ħ") == _norm_identity("H"))
+check("identity fold: ŧ == t",
+      _norm_identity("ŧ") == _norm_identity("t")
+      and _norm_identity("Ŧ") == _norm_identity("T"))
+check("identity fold: ᾳ == ΑΙ (iota subscript kept as iota)",
+      _norm_identity("ᾳ") == _norm_identity("ΑΙ") == "αι")
+check("identity fold: ῃ == ΗΙ and ῳ == ΩΙ",
+      _norm_identity("ῃ") == _norm_identity("ΗΙ")
+      and _norm_identity("ῳ") == _norm_identity("ΩΙ"))
 check("identity empty is none",
       _norm_identity("") == "" and _norm_identity("   ") == ""
       and _norm_identity(None) == "" and _norm_identity(7) == "")
