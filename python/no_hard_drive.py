@@ -24,7 +24,10 @@ So this joint stores NO truth and NO conclusion cache:
              house fold (NFKD, Cf/Mn format and combining characters
              removed, the ø/æ/œ/ß/đ/ł/þ/ð fold, casefold, whitespace
              collapsed -- the Nursery's _label shape), so "a", "a "
-             and "A" are one source, not three, and an empty or
+             and "A" are one source, not three. Each label carries
+             two keys, with a Greek iota subscript dropped and
+             written out in full; a match on either is the same
+             source, so ᾳ, α and ΑΙ cannot mint two. An empty or
              whitespace-only family label is no family at all: a
              source carrying one is recorded but never counts as a
              supporting witness (Gemini Dec 21, 2026 secondary
@@ -150,30 +153,60 @@ _IDENTITY_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss",
                   "ħ": "h", "ŧ": "t"}
 
 
-def _norm_identity(value):
-    """Canonical source/family identity, the house fold (the
-    Nursery's _label shape): NFKD, every Cf format and Mn
-    combining character removed, the ø/æ/œ/ß/đ/ł/þ/ð/ħ/ŧ fold
-    applied, casefolded, whitespace collapsed. "a", "a " and "A"
-    are one source; "søren" and "soren" are one source. One
-    Mn character is not removed but rewritten first: U+0345
-    (combining ypogegrammeni, the Greek iota subscript) becomes
-    a full iota, because the same letter written uppercase
-    ("ᾳ".upper() == "ΑΙ") casefolds to "αι" -- stripping the
-    subscript folded "ᾳ" to "α" and counted one source as two
-    witnesses (Claude blind grade, claim 7 break, reproduced).
-    Non-strings and labels that fold to nothing return "" -- an
-    empty identity is no identity, and an empty family is no
-    witness."""
+def _identity_keys(value):
+    """The two canonical keys of a source id or family, (bare, full).
+
+    House fold: NFKD, every Cf format and Mn combining character
+    removed, casefolded, the _IDENTITY_FOLD letters mapped,
+    whitespace collapsed. "a", "a " and "A" are one source;
+    "søren" and "soren" are one source.
+
+    The keys differ only on the Greek iota subscript (U+0345).
+    "ᾳ" is written "ΑΙ" in capitals and plain "α" where the mark
+    is dropped, and no single key matches both without also
+    merging "α" with "αι". So bare drops the mark, full rewrites
+    it to a whole iota, and two labels sharing either key are the
+    same source (see _identity_groups). Not covered: one label
+    that drops one iota subscript and writes another out in full.
+
+    Non-strings and labels whose bare key is empty return
+    ("", ""): an iota mark with no letter under it is no identity,
+    like any other lone combining mark."""
     if not isinstance(value, str):
-        return ""
-    decomposed = unicodedata.normalize("NFKD", value).replace(
-        "\u0345", "\u03b9")
-    cleaned = "".join(
-        ch for ch in decomposed
-        if unicodedata.category(ch) not in ("Cf", "Mn"))
-    return " ".join("".join(_IDENTITY_FOLD.get(ch, ch)
-                             for ch in cleaned.casefold()).split())
+        return "", ""
+    decomposed = unicodedata.normalize("NFKD", value)
+
+    def fold(text):
+        cleaned = "".join(ch for ch in text
+                          if unicodedata.category(ch) not in ("Cf", "Mn"))
+        return " ".join("".join(_IDENTITY_FOLD.get(ch, ch)
+                                for ch in cleaned.casefold()).split())
+    bare = fold(decomposed)
+    if not bare:
+        return "", ""
+    return bare, fold(decomposed.replace("\u0345", "\u03b9"))
+
+
+def _norm_identity(value):
+    """The full key: the one spelling used to name an identity."""
+    return _identity_keys(value)[1]
+
+
+def _identity_groups(values):
+    """Map every identity key in values to one name per source.
+
+    Sharing a key is not transitive ("ᾳ" matches "α" and "ΑΙ",
+    which do not match each other), so labels are grouped before
+    anything is counted: a first-match scan would let the order of
+    the search results decide. Where a bridging spelling is
+    present the group is one source -- the abstain direction."""
+    group_of = {}
+    for value in values:
+        keys = _identity_keys(value)
+        group = set(keys).union(*(group_of.get(k, ()) for k in keys))
+        for key in group:
+            group_of[key] = group
+    return {key: max(group) for key, group in group_of.items()}
 
 
 def _norm_quote(quote):
@@ -333,7 +366,7 @@ class NoHardDrive:
         query = query or claim
         sources = list(self._searcher(query))  # ALWAYS search; no cache
         entries, supporting, vetoes = [], set(), []
-        seen_quotes, seen_ids = set(), set()
+        candidates = []
         for src in sources:
             support, kind = support_assessment(claim, src.quote)
             fired = {k for k, _ in guard_fired(claim, src.quote)}
@@ -346,23 +379,27 @@ class NoHardDrive:
                 vetoes.append(sorted(fired & VETO_KINDS)[0])
                 continue
             if kind in DECIDING_KINDS and support >= self._min_support:
-                # Independence counted: identical normalised quote,
-                # same canonical source id, or case-variant family =
-                # one witness. An empty/whitespace family is no
-                # family: the source is recorded above but is never
-                # a supporting witness, and it does not consume the
-                # quote/id either -- a real family's later use of
-                # the same quote or id still counts on its own.
-                fam = _norm_identity(src.family)
-                if not fam:
-                    continue
-                qkey = _sha(_norm_quote(src.quote))
-                idkey = _norm_identity(src.source_id)
-                if qkey in seen_quotes or idkey in seen_ids:
-                    continue
-                seen_quotes.add(qkey)
-                seen_ids.add(idkey)
-                supporting.add(fam)
+                # An empty/whitespace family is no family: the
+                # source is recorded above but is never a supporting
+                # witness, and it does not consume the quote/id
+                # either -- a real family's later use of the same
+                # quote or id still counts on its own.
+                if _norm_identity(src.family):
+                    candidates.append(src)
+        # Independence counted: identical normalised quote, same
+        # source id or same family (either identity key) = one
+        # witness.
+        ids = _identity_groups(src.source_id for src in candidates)
+        fams = _identity_groups(src.family for src in candidates)
+        seen_quotes, seen_ids = set(), set()
+        for src in candidates:
+            qkey = _sha(_norm_quote(src.quote))
+            idkey = ids[_norm_identity(src.source_id)]
+            if qkey in seen_quotes or idkey in seen_ids:
+                continue
+            seen_quotes.add(qkey)
+            seen_ids.add(idkey)
+            supporting.add(fams[_norm_identity(src.family)])
         if vetoes:
             decision, drawer, reason = "abstain", "disputed", \
                 f"veto in fresh search ({', '.join(sorted(set(vetoes)))}); " \
