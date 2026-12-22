@@ -33,7 +33,7 @@ ENTRIES = [
     ("grade_ledger.py", ["grade_ledger.py"], 0,
      "ALL PASS; negation + Qwen six assertion-guard probes", {}),
     ("test_grade_ledger_guard.py", ["test_grade_ledger_guard.py"], 0,
-     "60 varied cases; support-0 drawer exclusion", {}),
+     "60 varied cases; support-0 drawer exclusion; date-quote joint: dates, versions, lists and grouped money never crash, each supports only itself", {}),
     ("test_grade_ledger_reader.py", ["test_grade_ledger_reader.py"], 0,
      "writer/reader split", {}),
     ("test_grade_ledger_semantic.py", ["test_grade_ledger_semantic.py"], 0,

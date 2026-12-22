@@ -239,6 +239,24 @@ def _clean(s):
     s=re.sub(r"\b(re|co)-(?=[a-z])",r"\1",s)
     def _num(m):
         x=m.group(0)
+        # Date-quote joint (Dec 22, 2026): a run with two or more
+        # separators used to reach float() and crash the guard:
+        # "12.10.2026", "1.0.0", "1,2,3", "$1,234.50". Either it
+        # is one number with grouping commas (1,234.50), or it is
+        # not a number at all but a NAME -- a date, a version, an
+        # address, a list. A name stays one token, parts joined
+        # by "p" (1.0.0 -> 1p0p0), and is equal only to itself:
+        # 1.0.0 is not 1.0 and not 1.0.1. The parts lose leading
+        # zeros so that cleaning a cleaned string changes nothing.
+        # A single part past 18 digits is capped, as a plain number
+        # is below; the run as a whole is not, or any two long
+        # lists would clean to the same token and match.
+        if re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d+",x):
+            x=x.replace(",","")
+        parts=re.split(r"[.,]",x)
+        if len(parts)>2 and not re.fullmatch(r"\d{1,3}(?:,\d{3})+",x):
+            return "p".join(str(int(p)) if len(p)<=18
+                            else "999999999999999999" for p in parts)
         if len(x.replace(",","").replace(".",""))>18:
             # totality: a 5000-digit numeral is a huge magnitude,
             # not a crash (int conversion limit) -- cap it
@@ -1197,8 +1215,11 @@ def semantic_guard(claim,quote):
     # mismatches (digit-set subset let both walk).
     def _nums(x):
         # _clean already canonicalises 1,000->1000, 3.50->3p5
+        # and a date/version/list is one whole name (1.0.0->1p0p0):
+        # read in pieces, 1.0.0 would vouch for 1.0, and 1.2.3.4
+        # for 3.4.1.2 (date-quote joint).
         return {m.replace("p",".") for m in
-                re.findall(r"\d+(?:p\d+)?",_clean(x))}
+                re.findall(r"\d+(?:p\d+)*",_clean(x))}
     claim_nums=_nums(claim); quote_nums=_nums(quote)
     if claim_nums and quote_nums and not claim_nums<=quote_nums:
         return ("numeric-mismatch",0.25)
@@ -1573,7 +1594,12 @@ def _sentence_negation(claim,quote):
         _own=next((i for i,u in enumerate(units)
                    if _sm.group(1) in u),-1)
         _add("den" if _p<50 else ("hedge" if _p==50 else "aff"),_own)
-    _ff=re.search(r"(\d+)\s*/\s*(\d+)",_clean(quote))
+    # A date, version or list is not a rating: the tail of
+    # 01.02.2026/03.02.2026 is no "2026/3" (date-quote joint).
+    # Blanked to equal length, so _ff.end() stays where it was.
+    _ff=re.search(r"(\d+)\s*/\s*(\d+)",
+                  re.sub(r"\d+(?:p\d+){2,}",
+                         lambda m:"n"*len(m.group(0)),_clean(quote)))
     if _ff and int(_ff.group(2)) and content&set(token_list(quote)):
         _r=int(_ff.group(1))/int(_ff.group(2))
         if int(_ff.group(1))==int(_ff.group(2))==50: _r=0.5
@@ -2413,7 +2439,11 @@ def _sentence_negation(claim,quote):
           "detail","single","word","syllable","aspect","element","zero","0","hundred",
           "nothing","none","no","not","never"}
         _frag=[w for w in t if w not in discourse or w in affirm_pred]
-        if _frag and all(w.isdigit() for w in _frag):
+        # Nor is a date, version or list standing alone: "12.10.2026:
+        # the sky is blue" denies nothing (date-quote joint).
+        if _frag and all(w.isdigit()
+                         or re.fullmatch(r"\d+(?:p\d+){2,}",w)
+                         for w in _frag):
             continue
         if t[:2]==["no","part"]:
             if ts&denial_pred or ts&SEMANTIC_NEG:

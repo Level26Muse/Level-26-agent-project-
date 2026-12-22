@@ -26,7 +26,88 @@ CLAIMS=[
  ("Iron rusts in moist air","Iron does not rust in moist air"),
  ("The committee approved the budget","The committee did not approve the budget"),
 ]
+def date_quote_joint():
+    """Date-quote joint (Dec 22, 2026). Criteria fixed before the
+    build: digits, dots and commas never crash; what main could
+    read keeps its answer; a different date, version or list never
+    supports; the same one still does."""
+    from grade_ledger import norm, _clean
+    from provenance_gate import check_packet
+    from no_hard_drive import NoHardDrive, Source
+    n=0
+    def eq(what,got,want):
+        nonlocal n
+        n+=1; assert got==want,(what,got,want)
+    ok=lambda c,q: support_assessment(c,q)[1] in CORROBORATING \
+        and support_score(c,q)>=0.9
+    # Each of these raised ValueError from float() before the fix.
+    for raw,want in [("12.10.2026","12p10p2026"),("1.0.0","1p0p0"),
+                     ("1,2,3","1p2p3"),("$1,234.50","1234p5"),
+                     ("1,234,567.89","1234567p89"),
+                     ("1.234.567","1p234p567"),("1.234,50","1p234p50"),
+                     ("192.168.0.1","192p168p0p1"),
+                     ("12.05.2026","12p5p2026"),
+                     ("\u0661.\u0662.\u0663","1p2p3")]:
+        eq(raw,norm(raw),want)
+        eq(raw+" cleaned twice",_clean(_clean(raw)),_clean(raw))
+    # Read correctly before the fix; must not move.
+    for raw,want in [("1,000","1000"),("3.50","3p5"),("1,5","1p5"),
+                     ("1,234,567","1234567"),("12/10/2026","12 10 2026"),
+                     ("2026-12-10","2026 12 10"),("3.14.","3p14"),
+                     ("1..2","1 2"),("1"*30,"9"*18)]:
+        eq(raw,norm(raw),want)
+    # Same name supports; a different or partial one never does.
+    say=lambda x: f"The release is {x}"
+    for a in ("1.0.0","12.10.2026","1,2,3","192.168.0.1"):
+        eq(a+" supports itself",ok(say(a),say(a)+" today."),True)
+    eq("money: grouping and trailing zero are spelling",
+       ok("The fee is 1234.5 dollars","The fee is $1,234.50 dollars."),True)
+    for c,q in [("1.0.0","1.0.1"),("1.0.1","1.0.0"),("1.0","1.0.0"),
+                ("1.0.0","1.0"),("1.0.0","1.0.0.1"),("0.1","192.168.0.1"),
+                ("3.4.1.2","1.2.3.4"),("12.10.2026","10.12.2026"),
+                ("2026","12.10.2026"),("2","1,2,3"),
+                (".".join(map(str,range(10,22))),
+                 ".".join(map(str,range(11,23))))]:
+        eq(f"{q} does not support {c}",ok(say(c),say(q)+" today."),False)
+    # In a long sentence the shared words carry the score, so only
+    # the numeric guard stands between two names: it reads whole.
+    long=lambda x: f"The committee approved release {x} for the " \
+        "northern bridge project budget"
+    for c,q in [("1.2.3.4","3.4.1.2"),("2026","12.10.2026")]:
+        eq(f"numeric guard: {q} is not {c}",
+           support_assessment(long(c),long(q)+" today."),
+           (0.25,"numeric-mismatch"))
+    # A name beside a slash is a range, not a rating; ratings stay.
+    for tail,want in [("01.02.2026/03.02.2026","asserted"),
+                      ("1.0.0/2.0.0","asserted"),
+                      ("in 3 rooms (1.0.0/2.0.0)","asserted"),
+                      ("0/2","semantic-negation"),("1.0/2","hedge")]:
+        eq("beside a slash: "+tail,support_assessment(
+            "The sky is blue","The sky is blue "+tail)[1],want)
+    # A name standing alone is not a denial, wherever it stands.
+    for f in ("{}: the sky is blue","The sky is blue, {}.",
+              "The sky is blue ({})","The sky is blue. {}"):
+        for x in ("12.10.2026","1.0.0","1,2,3"):
+            q=f.format(x)
+            eq("alone: "+q,support_assessment("The sky is blue",q),
+               (0.95,"asserted"))
+    # The two doors the crash came through.
+    quotes=["On 12.10.2026 the sky is blue","Under 1.0.0 the sky is blue",
+            "At $1,234.50 the sky is blue","Rooms 1,2,3: the sky is blue"]
+    for q in quotes:
+        r=check_packet({"packet":"p","claims":[{"id":"c",
+            "claim":"The sky is blue","drawer":"developing",
+            "sources":[{"root":"r","quote":q}]}]})
+        eq("gate counts: "+q,(r["shape_errors"],
+                              r["claims"][0]["guard"][0]["kind"]),
+           ([],"asserted"))
+    d=NoHardDrive(lambda _:[Source("a","f1",quotes[0]),
+                            Source("b","f2",quotes[1])],
+                  hmac_key="k").decide("The sky is blue")
+    eq("NoHardDrive counts both",d.families,("f1","f2"))
+    print(f"date-quote joint PASS ({n} checks)")
 def main():
+    date_quote_joint()
     genuine=[]; cases=0; nonassert=[]; false_acc=0
     for claim,neg in CLAIMS:
         low=claim[0].lower()+claim[1:]
