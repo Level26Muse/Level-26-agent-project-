@@ -852,7 +852,11 @@ eq("refused id stays taken: dup names both spellings",
 eq("refused id stays taken: only the clean claim graded",
    [row["id"] for row in _r["claims"]], ["other"])
 # Other order: the good claim is listed first and grades;
-# the over-limit twin is refused at the limit, not as a dup.
+# the over-limit twin is refused at the limit. (Round 1
+# pinned "no duplicate error" here; round 2 changed it --
+# Claude's re-grade break 3: the pair must be NAMED as
+# duplicates in this order too. The duplicate-notice pins
+# below carry the full matrix.)
 _r = check_packet(packet([
     {"id": "big", "claim": SKY, "drawer": "developing",
      "sources": _good_pair()},
@@ -863,9 +867,10 @@ eq("good claim first: still graded",
    [row["id"] for row in _r["claims"]], ["big"])
 eq("good claim first: packet blocked by the limit refusal",
    _r["verdict"], "BLOCKED")
-eq("good claim first: no duplicate error",
-   any("duplicate claim id" in e for e in _r["shape_errors"]),
-   False)
+_dup = [e for e in _r["shape_errors"] if "duplicate claim id" in e]
+eq("good claim first: duplicate notice names both spellings",
+   len(_dup) == 1 and "'big'" in _dup[0] and "'Big'" in _dup[0],
+   True)
 # Fix 1, check_claim surface (separately reachable): refuse
 # on a Nursery, then an under-limit claim with the same id
 # on the SAME Nursery is refused as a duplicate.
@@ -921,7 +926,7 @@ eq("spacing variant dup names both spellings",
    and "'a '" in _dup[0], True)
 eq("spacing variant: first claim graded on its own roots",
    [(row["id"], row["root_count"]) for row in _r["claims"]],
-   [("a", 2)])
+   [("a ", 2)])
 # The mirror order crashed on main (duplicate observation
 # 'a-obs0' out of the Nursery); in shape now.
 _r = check_packet(packet([
@@ -966,7 +971,7 @@ for _pair in (("Dup", "dup"), ("dup", "Dup")):
        len(_dup) == 1 and "'Dup'" in _dup[0]
        and "'dup'" in _dup[0], True)
     eq(f"first of the pair still graded ({'/'.join(_pair)})",
-       [row["id"] for row in _r["claims"]], ["dup"])
+       [row["id"] for row in _r["claims"]], [_pair[0]])
 
 # Widened name audit, row 1 + boundary: a claim id may fold
 # to at most 122 chars, so the observation labels built from
@@ -1104,6 +1109,197 @@ for _name in ["a", " A ", "ᾳ", "ΑΙ", "α", "Ħal", "Ŧest",
               "Œuvre", "k", "K"]:
     eq(f"gate fold mirrors nursery fold: {_name!r}",
        _pg._identity_keys(_name), _nursery_keys(_name, "name"))
+
+# Round 2 (Claude's re-grade of 453a7a8): receipts show the
+# author's spelling; a packet-wide text pass refuses broken
+# characters and over-long contradiction reasons at the
+# door; the duplicate notice covers every listing order of
+# a refused twin.
+
+
+def _one(claim, name="t"):
+    return check_packet(packet([claim], name=name))
+
+
+# Break 1: the receipt shows what the author filed. The two
+# hashes below are MAIN's (0237312) for this exact packet,
+# computed on main: after the fix the branch's receipt is
+# byte-identical to main's for a well-formed packet --
+# counts, drawers, verdicts already matched; only the
+# shown ids (and the receipt hash over them) had moved.
+_spell = packet([
+    {"id": "Claim-A", "claim": SKY,
+     "drawer": "working-but-certified", "sources": [A, B]},
+    {"id": "Straße", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "c",
+                  "quote": "The sky is blue over hills."}],
+     "contradictions": [{"id": "K1",
+                         "reason": "another report",
+                         "source": "wire"}]}],
+    name="spellcheck")
+_r = check_packet(_spell, anchored_roots={"a", "b", "c"})
+eq("author's spelling: claim ids on the receipt",
+   [row["id"] for row in _r["claims"]], ["Claim-A", "Straße"])
+eq("author's spelling: contradiction id on the receipt",
+   _r["claims"][1]["open_contradictions"], ["K1"])
+eq("author's spelling: packet hash identical to main",
+   _r["packet_sha256"],
+   "878cb1ba35460e3c8e71733f44d57fcace914bc36e19f19009f71bd09b075307")
+eq("author's spelling: receipt byte-identical to main",
+   _r["receipt_sha256"],
+   "176ef7a7c872ec8a7825678a3f3d92e0d69559ab64a166d17f02ad869ee2bd76")
+
+# Break 2: the text pass. A lone surrogate anywhere in the
+# packet -- value or field name, schema field or extra
+# field -- crashed main with UnicodeEncodeError out of the
+# hash. Each position now refuses in shape, naming the
+# field, and the faulted claim is not graded.
+_SUR = "\ud800"
+_sur_cases = [
+    ("claim id",
+     {"id": "bad" + _SUR, "claim": SKY, "drawer": "developing",
+      "sources": [A]}, "packet", "claims[0].id"),
+    ("root",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [{"root": "r" + _SUR,
+                   "quote": "The sky is blue."}]},
+     "packet", "claims[0].sources[0].root"),
+    ("quote",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [{"root": "a",
+                   "quote": "The sky is blue." + _SUR}]},
+     "packet", "claims[0].sources[0].quote"),
+    ("parent name",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [{"root": "a", "quote": "The sky is blue.",
+                   "parents": ["p" + _SUR],
+                   "independent": True}]},
+     "packet", "claims[0].sources[0].parents[0]"),
+    ("extra field",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [A], "note": "see " + _SUR},
+     "packet", "claims[0].note"),
+    ("field name",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [A], "extra" + _SUR: 1},
+     "packet", "field name"),
+]
+for _label, _claim, _pname, _path in _sur_cases:
+    _r = _one(_claim, name=_pname)
+    eq(f"surrogate in {_label}: verdict BLOCKED",
+       _r["verdict"], "BLOCKED")
+    eq(f"surrogate in {_label}: faulted claim not graded",
+       _r["claims"], [])
+    eq(f"surrogate in {_label}: error names the field",
+       any("lone surrogate" in e and _path in e
+           for e in _r["shape_errors"]), True)
+# In the packet title the claim itself is clean and still
+# grades; the packet is BLOCKED by the title's fault.
+_r = _one({"id": "ok", "claim": SKY, "drawer": "developing",
+           "sources": [A]}, name="t" + _SUR)
+eq("surrogate in title: verdict BLOCKED", _r["verdict"],
+   "BLOCKED")
+eq("surrogate in title: error names the field",
+   any("lone surrogate" in e and "packet.packet" in e
+       for e in _r["shape_errors"]), True)
+eq("surrogate in title: clean claim still graded",
+   [row["id"] for row in _r["claims"]], ["ok"])
+# Printable refusals: the escaped form is shown, the raw
+# character never appears, and every message encodes
+# strictly (the CLI must not crash reporting the problem).
+_r = _one({"id": "bad" + _SUR, "claim": SKY,
+           "drawer": "developing", "sources": [A]})
+_errs = _r["shape_errors"]
+eq("refusal shows the escaped form",
+   any("\\ud800" in e for e in _errs), True)
+eq("refusal never embeds the raw surrogate",
+   all(_SUR not in e for e in _errs), True)
+eq("refusal messages encode strictly",
+   all(e.encode("utf-8", "strict") is not None
+       for e in _errs), True)
+# A refused packet still gets its receipt and its hash
+# (surrogatepass encode; the hash input's JSON settings
+# are main's, untouched).
+eq("surrogate packet still receipted with a packet hash",
+   len(_r["packet_sha256"]), 64)
+eq("surrogate packet still receipted with a receipt hash",
+   len(_r["receipt_sha256"]), 64)
+# A contradiction reason past the Nursery's own cap
+# (10000, Nursery.contradict) escaped main as a raw
+# ValueError out of contradict(); at exactly the cap it
+# grades (and blocks as disputed, in shape).
+_r = _one({"id": "ok", "claim": SKY, "drawer": "developing",
+           "sources": _good_pair(),
+           "contradictions": [
+               {"id": "c1", "reason": "x" * 10001,
+                "source": "wire"}]})
+eq("reason of 10001 chars: verdict BLOCKED",
+   _r["verdict"], "BLOCKED")
+eq("reason of 10001 chars: claim not graded",
+   _r["claims"], [])
+eq("reason of 10001 chars: error names the Nursery limit",
+   any("10000" in e and "contradictions[0].reason" in e
+       for e in _r["shape_errors"]), True)
+_r = _one({"id": "ok", "claim": SKY, "drawer": "developing",
+           "sources": _good_pair(),
+           "contradictions": [
+               {"id": "c1", "reason": "x" * 10000,
+                "source": "wire"}]})
+eq("reason of exactly 10000 chars grades (disputed)",
+   [row["earned_drawer"] for row in _r["claims"]],
+   ["disputed"])
+# Absurd nesting refuses, never crashes (the walk catches
+# its own RecursionError, the rollback idiom).
+_deep = _cur = []
+for _ in range(3000):
+    _nxt = []
+    _cur.append(_nxt)
+    _cur = _nxt
+_r = check_packet({"packet": "t", "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}], "extra": _deep})
+eq("absurdly deep packet: verdict BLOCKED",
+   _r["verdict"], "BLOCKED")
+eq("absurdly deep packet: nothing graded", _r["claims"], [])
+eq("absurdly deep packet: error names the depth",
+   any("nested too deeply" in e for e in _r["shape_errors"]),
+   True)
+eq("absurdly deep packet: receipt still carries a hash",
+   len(_r["packet_sha256"]), 64)
+# Long-but-legal text everywhere grades exactly as before
+# (regression pin: this one passes on main too, by design).
+_r = _one({"id": "ok", "claim": SKY, "drawer": "developing",
+           "sources": [{"root": "a",
+                        "quote": "The sky is blue. " + "x" * 9000}],
+           "contradictions": [
+               {"id": "c1", "reason": "y" * 9999,
+                "source": "wire"}]},
+          name="a long but legal title " + "z" * 500)
+eq("long-but-legal text grades (disputed, in shape)",
+   [row["earned_drawer"] for row in _r["claims"]],
+   ["disputed"])
+
+# Break 3: the duplicate notice for refused twins, in the
+# orders round 1 stayed silent. The graded-twin-first
+# order is pinned above ("good claim first"); here the
+# both-refused twins, in both orders.
+for _pair in (("Y", "y"), ("y", "Y")):
+    _r = check_packet(packet([
+        {"id": _pair[0], "claim": SKY, "drawer": "developing",
+         "sources": _many(101)},
+        {"id": _pair[1], "claim": SKY, "drawer": "developing",
+         "sources": _many(101)},
+    ]))
+    _dup = [e for e in _r["shape_errors"]
+            if "duplicate claim id" in e]
+    eq(f"both twins refused ({'/'.join(_pair)}): BLOCKED",
+       _r["verdict"], "BLOCKED")
+    eq(f"both twins refused ({'/'.join(_pair)}): "
+       "duplicate notice names both spellings",
+       len(_dup) == 1 and "'Y'" in _dup[0]
+       and "'y'" in _dup[0], True)
+    eq(f"both twins refused ({'/'.join(_pair)}): "
+       "nothing graded", _r["claims"], [])
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)
