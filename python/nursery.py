@@ -96,7 +96,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded")
-SNAPSHOT_VERSION = 6
+SNAPSHOT_VERSION = 7
 KEEPER = "keeper"
 
 
@@ -121,23 +121,21 @@ _LABEL_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
                "ħ": "h", "ŧ": "t"}
 
 
-def _label(value, name):
-    # Canonical identity: the house fold, one shape in every module
-    # (the full key of NoHardDrive._identity_keys): NFKD, the Greek
-    # iota subscript (U+0345) rewritten to a whole iota BEFORE the
-    # combining-mark strip -- "ᾳ" and its capital spelling "ΑΙ" are
-    # one label, where dropping the mark read "ᾳ" as plain "α" and
-    # split them -- format and combining characters removed, the
-    # _LABEL_FOLD letters mapped (ħ->h and ŧ->t included: neither
-    # decomposes under NFKD, so unmapped they survived as distinct
-    # labels), whitespace collapsed, case folded. "Root-A", "root-a"
-    # and "root-a<ZWSP>" are one source, not three witnesses.
-    # Snapshots store these canonical strings, so a snapshot written
-    # before ħ/ŧ/iota joined the fold can hold labels that are no
-    # longer fixed points here (a literal ħ/ŧ; an "α" that was an
-    # iota-subscript spelling): rollback refuses such a snapshot
-    # exact-or-refused, and migrate_legacy_snapshot's refold repair
-    # (vi) is the logged door for the labels that can be re-folded.
+def _label_keys(value, name):
+    """The two canonical keys of a label, (bare, full) -- the pair
+    NoHardDrive._identity_keys computes. Both are the house fold
+    (NFKD, format and combining characters removed, the _LABEL_FOLD
+    letters mapped -- ħ->h and ŧ->t included: neither decomposes
+    under NFKD, so unmapped they survived as distinct labels --
+    whitespace collapsed, case folded); they differ only on the
+    Greek iota subscript (U+0345): bare drops the mark, full
+    rewrites it to a whole iota BEFORE the strip. So "ᾳ" is
+    (α, αι): it shares its bare key with plain "α" and its full
+    key with "ΑΙ", which share neither key with each other. Dual-key
+    counting (snapshot v7): two spellings are the same source iff
+    they share EITHER key, transitively closed -- see _group_pairs.
+    "Root-A", "root-a" and "root-a<ZWSP>" are one source under both
+    keys, not three witnesses."""
     if not isinstance(value, str) or len(value) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
     decomposed = unicodedata.normalize("NFKD", value)
@@ -147,13 +145,75 @@ def _label(value, name):
                           if unicodedata.category(ch) not in ("Cf", "Mn"))
         return " ".join("".join(_LABEL_FOLD.get(ch, ch)
                                 for ch in cleaned.casefold()).split())
+    bare = fold(decomposed)
     # Empty with the iota mark dropped means there is no letter under
     # it: a bare mark is no label, as in NoHardDrive.
-    cleaned = fold(decomposed) and fold(
-        decomposed.replace("\u0345", "\u03b9"))
-    if not cleaned or len(cleaned) > 128:
+    full = bare and fold(decomposed.replace("\u0345", "\u03b9"))
+    if not full or len(full) > 128 or len(bare) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
-    return cleaned
+    return bare, full
+
+
+def _label(value, name):
+    # The full key: the one spelling used to NAME a label. Snapshots
+    # before v7 stored these strings alone, so a snapshot written
+    # before ħ/ŧ/iota joined the fold can hold labels that are no
+    # longer fixed points here (a literal ħ/ŧ; an "α" that was an
+    # iota-subscript spelling): rollback refuses such a snapshot
+    # exact-or-refused, and migrate_legacy_snapshot's refold repair
+    # (vi) is the logged door for the labels that can be re-folded.
+    return _label_keys(value, name)[1]
+
+
+def _bare_key(value):
+    """The bare key of an already-stored label string: fold without
+    the iota rewrite. Used only to check that a stored bare key is
+    a fixed point of its own fold at rollback."""
+    decomposed = unicodedata.normalize("NFKD", value)
+    cleaned = "".join(ch for ch in decomposed
+                      if unicodedata.category(ch) not in ("Cf", "Mn"))
+    return " ".join("".join(_LABEL_FOLD.get(ch, ch)
+                            for ch in cleaned.casefold()).split())
+
+
+def _group_pairs(pairs):
+    """Dual-key grouping over (bare, full) key pairs.
+
+    Two pairs are the same root iff they share the bare key OR the
+    full key, transitively closed: a pair (α, αι) bridges the pairs
+    (α, α) and (αι, αι) into one group although those two share no
+    key directly. A group's name is the max full key among its
+    pairs, as NoHardDrive names its witness groups. Returns
+    (name_of, groups): name_of maps each pair to its group name;
+    groups maps each name to the frozenset of its pairs."""
+    pairs = frozenset(pairs)
+    parent = {p: p for p in pairs}
+
+    def find(p):
+        while parent[p] != p:
+            parent[p] = parent[parent[p]]
+            p = parent[p]
+        return p
+
+    by_key = {}
+    for pair in pairs:
+        for key in pair:
+            if key in by_key:
+                a, b = find(pair), find(by_key[key])
+                if a != b:
+                    parent[a] = b
+            else:
+                by_key[key] = pair
+    members = {}
+    for pair in pairs:
+        members.setdefault(find(pair), []).append(pair)
+    name_of, groups = {}, {}
+    for group in members.values():
+        name = max(p[1] for p in group)
+        groups[name] = frozenset(group)
+        for p in group:
+            name_of[p] = name
+    return name_of, groups
 
 
 def _labels(values, name):
@@ -204,6 +264,11 @@ class Observation:
     claim_key: str
     content: str
     source_id: str
+    # (bare, full) keys of the source as typed at observe() time;
+    # source_id is the full key. Roots below are key PAIRS, never
+    # bare strings: the pair is what lets a later spelling group
+    # with this source by either key (snapshot v7).
+    source_keys: tuple = ()
     parents: object = None  # None=undeclared, ()=origin, tuple=derived
     observed_at: float = 0.0
     vector: tuple = ()
@@ -271,7 +336,12 @@ class Nursery:
         measurement beside them."""
         obs_id = _label(obs_id, "obs_id")
         claim_key = _label(claim_key, "claim_key")
-        source_id = _label(source_id, "source_id")
+        # Both keys are taken from the spelling as typed, BEFORE the
+        # fold keeps only the full key in source_id: once folded, the
+        # bare key is gone and ᾳ-born and ΑΙ-born sources can never
+        # be told apart again (the v6 defect this joint repairs).
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
         if not isinstance(content, str) or not content.strip() \
                 or len(content) > 10000:
             raise ValueError(
@@ -307,12 +377,12 @@ class Nursery:
             raise ValueError("independent=True needs named parents: "
                              "origin is parents=(), undeclared is None")
         if parents == ():
-            roots = {source_id}
+            roots = {source_keys}
         elif parents and independent:
             # Declared independent verification: read the parent,
             # measured itself, so its own source is a root beside
             # the parents'. Undeclared children are copies (echo).
-            roots.add(source_id)
+            roots.add(source_keys)
         # Only the exact empty tuple means "no vector"; falsy junk
         # (0, False, "", None, []) is refused, not silently dropped.
         parsed_vector = () if vector == () else _finite_vector(vector)
@@ -322,9 +392,19 @@ class Nursery:
             if dims and len(parsed_vector) not in dims:
                 raise ValueError(
                     "vector dimensions must agree across claims")
+        # Dual-key bridging, detected before the observation lands:
+        # the claim's root groups as they stand, so a merge this
+        # observation causes can be named and logged, never silent.
+        existing = self.associations.get(claim_key)
+        pre_pairs = set()
+        if existing is not None:
+            for oid in existing.observation_ids:
+                pre_pairs |= self.observations[oid].roots
+        pre_names, _ = _group_pairs(pre_pairs)
         obs = Observation(
             obs_id=obs_id, claim_key=claim_key, content=content,
-            source_id=source_id, parents=parents,
+            source_id=source_id, source_keys=source_keys,
+            parents=parents,
             observed_at=float(observed_at),
             vector=parsed_vector,
             cues=tuple(sorted(set(_labels(cues, "cue")))),
@@ -333,6 +413,25 @@ class Nursery:
         assoc = self.associations.setdefault(claim_key, Association(claim_key))
         assoc.observation_ids.append(obs_id)
         self.events.append(("observe", obs_id, claim_key, source_id))
+        # Bridging rule (settled): grouping is transitive, so this
+        # observation's roots can merge root groups that were counted
+        # separately. Every such merge is logged; and a working claim
+        # whose merged root count falls below the gate re-derives at
+        # once -- demoted here, on the record -- because a bridge can
+        # lower a claim, never raise one, and never silently keep a
+        # status the merged evidence no longer earns.
+        post_pairs = pre_pairs | set(roots)
+        _, post_groups = _group_pairs(post_pairs)
+        merged = sorted(
+            name for name, members in post_groups.items()
+            if len({pre_names[p] for p in members if p in pre_pairs}) > 1)
+        for name in merged:
+            self.events.append(("bridge_merge", claim_key, name))
+        if merged and assoc.status == "working" \
+                and len(post_groups) < self.min_roots:
+            assoc.status = "quarantine"
+            assoc.demotions += 1
+            self.events.append(("bridge_demote", claim_key))
         self._recheck_margins()
         return obs
 
@@ -367,17 +466,53 @@ class Nursery:
             elif assoc.status == "quarantine" and assoc.margin_demoted \
                     and assoc.promotions >= 1 \
                     and not assoc.contradictions:
-                if self._margin_veto(key) is None:
+                # Restore re-derives (v7): separation returning is
+                # not enough if a bridge has meanwhile merged the
+                # roots the status was earned on.
+                if self._margin_veto(key) is None \
+                        and self._terms_met(key):
                     assoc.status = "working"
                     assoc.margin_demoted = False
                     self.events.append(("restore_margin", key))
 
-    def roots_for(self, claim_key):
+    def root_keys_for(self, claim_key):
+        """Every root of a claim as (bare, full) key pairs -- both
+        keys handed out, always (v7): a consumer comparing a folded
+        label against a typed one miscounts in one direction or the
+        other, so no accessor offers a bare string alone."""
         claim_key = _label(claim_key, "claim_key")
         roots = set()
         for obs_id in self.associations[claim_key].observation_ids:
             roots |= self.observations[obs_id].roots
         return frozenset(roots)
+
+    def root_groups_for(self, claim_key):
+        """The claim's roots grouped by either key: {group name:
+        frozenset of key pairs}. The group name is the max full key
+        among the group's pairs. Counting roots IS counting these
+        groups, in every module."""
+        _, groups = _group_pairs(self.root_keys_for(claim_key))
+        return groups
+
+    def roots_for(self, claim_key):
+        """The claim's root group NAMES (max full key per group)."""
+        return frozenset(self.root_groups_for(claim_key))
+
+    def _terms_met(self, claim_key):
+        """The provenance terms a standing status claims, under
+        current dual-key grouping: enough root groups now, a real
+        promotion on the record, and enough spent groups. Restores
+        re-derive through here, so a bridge that merged roots after
+        a demotion cannot be undone by a restore."""
+        assoc = self.associations[claim_key]
+        pairs = self.root_keys_for(claim_key)
+        if len(_group_pairs(pairs)[1]) < self.min_roots:
+            return False
+        if assoc.promotions < 1:
+            return False
+        spent = _group_pairs(pairs | set(assoc.consumed_roots))[1]
+        return sum(1 for members in spent.values()
+                   if members & set(assoc.consumed_roots)) >= self.min_roots
 
     def status(self, claim_key):
         claim_key = _label(claim_key, "claim_key")
@@ -407,7 +542,8 @@ class Nursery:
         accepts no new observations; the new claim must itself be a
         live head, so chains are canonical and acyclic.
         """
-        source_id = _label(source_id, "source_id")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
         old_key = _label(old_key, "old_key")
         new_key = _label(new_key, "new_key")
         if not isinstance(reason, str) or not reason.strip() \
@@ -433,10 +569,17 @@ class Nursery:
         # and cannot censor a rival into junk to clear a margin.
         # Labels are caller custody claims; the caller must map
         # authenticated identity to labels and reserve "keeper".
-        if source_id != KEEPER and source_id not in self.roots_for(old_key):
+        # Bridging is for COUNTING only (v7): authority needs a
+        # DIRECTLY shared key -- one of the actor's two keys equal
+        # to one of a root's two keys. A bridge pair (α, αι) links
+        # α and ΑΙ for counting, but an actor typing ΑΙ holds no
+        # power over the α root's claims through the bridge.
+        if source_id != KEEPER and not any(
+                set(source_keys) & set(pair)
+                for pair in self.root_keys_for(old_key)):
             raise ValueError(
-                "supersession authority: source must be a root of "
-                f"{old_key!r} or the keeper")
+                "supersession authority: source must share a key "
+                f"directly with a root of {old_key!r} or be the keeper")
         # Identity change is not laundering: spent roots and
         # unresolved contradictions travel to the successor, so
         # re-observing the same sources under a new name cannot
@@ -484,7 +627,8 @@ class Nursery:
         self.edge_sources = {k: v for k, v in migrated_sources.items()
                              if v}
         self.events.append(
-            ("supersede", old_key, new_key, source_id, reason))
+            ("supersede", old_key, new_key, source_id, source_keys[0],
+             reason))
         self._recheck_margins()
         return new_key
 
@@ -762,7 +906,16 @@ class Nursery:
         """
         claim_key = _label(claim_key, "claim_key")
         assoc = self.associations[claim_key]
-        roots = self.roots_for(claim_key)
+        pairs = self.root_keys_for(claim_key)
+        name_of, groups = _group_pairs(
+            pairs | set(assoc.consumed_roots))
+        root_names = {name_of[p] for p in pairs}
+        # Spent stays spent (v7): if either half of a merged root
+        # was spent, the whole merged group is spent -- a bridge
+        # cannot free a consumed root by merging it with a fresh
+        # spelling, and freshness is a property of the GROUP.
+        spent_names = {name_of[p] for p in assoc.consumed_roots}
+        fresh = root_names - spent_names
         hopfield = self.hopfield_margin(claim_key)
         reasons = []
         if assoc.status == "superseded":
@@ -770,21 +923,25 @@ class Nursery:
                            "tombstones never graduate")
             return {"claim_key": claim_key, "eligible": False,
                     "status": assoc.status, "already_working": False,
-                    "roots": sorted(roots),
-                    "fresh_roots": sorted(roots - assoc.consumed_roots),
-                    "consumed_roots": sorted(assoc.consumed_roots),
+                    "roots": sorted(root_names),
+                    "fresh_roots": sorted(fresh),
+                    "consumed_roots": sorted(spent_names),
+                    "root_keys": [list(p) for p in sorted(pairs)],
+                    "root_groups": {name: [list(p) for p in sorted(m)]
+                                    for name, m in sorted(
+                                        groups.items())
+                                    if name in root_names},
                     "hopfield": hopfield,
                     "contradictions": dict(assoc.contradictions),
                     "reasons": reasons}
-        fresh = roots - assoc.consumed_roots
         if assoc.status != "working" and assoc.consumed_roots and not fresh \
                 and not (assoc.margin_demoted and assoc.promotions >= 1):
             reasons.append("promotion gate is consuming: the root set "
                            "was already spent; a fresh root is required "
                            "to re-graduate")
-        if len(roots) < self.min_roots:
+        if len(root_names) < self.min_roots:
             reasons.append(
-                f"lineage roots {len(roots)} < {self.min_roots}: "
+                f"lineage roots {len(root_names)} < {self.min_roots}: "
                 "copies of one origin are one witness")
         if assoc.contradictions:
             reasons.append(
@@ -801,8 +958,13 @@ class Nursery:
         return {"claim_key": claim_key, "eligible": not reasons,
                 "status": assoc.status,
                 "already_working": assoc.status == "working",
-                "roots": sorted(roots), "fresh_roots": sorted(fresh),
-                "consumed_roots": sorted(assoc.consumed_roots),
+                "roots": sorted(root_names),
+                "fresh_roots": sorted(fresh),
+                "consumed_roots": sorted(spent_names),
+                "root_keys": [list(p) for p in sorted(pairs)],
+                "root_groups": {name: [list(p) for p in sorted(m)]
+                                for name, m in sorted(groups.items())
+                                if name in root_names},
                 "hopfield": hopfield,
                 "contradictions": dict(assoc.contradictions),
                 "reasons": reasons}
@@ -816,8 +978,11 @@ class Nursery:
             assoc.promotions += 1
             # Union, never overwrite: roots carried from a
             # supersession ancestor stay spent across the chain.
+            # Spent roots are key PAIRS: spending a group spends
+            # every spelling that groups with it, now or later.
             assoc.consumed_roots = frozenset(
-                set(assoc.consumed_roots) | set(check["roots"]))
+                set(assoc.consumed_roots)
+                | set(self.root_keys_for(claim_key)))
             assoc.disputed_from = ""
             assoc.margin_demoted = False
             self.events.append(("promote", claim_key))
@@ -832,7 +997,8 @@ class Nursery:
         """
         claim_key = _label(claim_key, "claim_key")
         contradiction_id = _label(contradiction_id, "contradiction_id")
-        source_id = _label(source_id, "source_id")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
         if not isinstance(reason, str) or not reason.strip() \
                 or len(reason) > 10000:
             raise ValueError(
@@ -846,12 +1012,14 @@ class Nursery:
         if assoc.status != "disputed":
             assoc.disputed_from = assoc.status
         assoc.contradictions[contradiction_id] = {
-            "reason": reason, "source_id": source_id}
+            "reason": reason, "source_id": source_id,
+            "source_keys": source_keys}
         if assoc.status == "working":
             assoc.demotions += 1
         assoc.status = "disputed"
         self.events.append(
-            ("contradict", claim_key, contradiction_id, source_id))
+            ("contradict", claim_key, contradiction_id, source_id,
+             source_keys[0]))
         return assoc.status
 
     def resolve(self, claim_key, contradiction_id, *, source_id,
@@ -871,7 +1039,8 @@ class Nursery:
         """
         claim_key = _label(claim_key, "claim_key")
         contradiction_id = _label(contradiction_id, "contradiction_id")
-        source_id = _label(source_id, "source_id")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
         if disposition not in ("false_alarm", "sustained"):
             raise ValueError("disposition must be false_alarm or sustained")
         assoc = self.associations[claim_key]
@@ -880,12 +1049,17 @@ class Nursery:
                              f"{self.canonical_head(claim_key)!r}")
         if contradiction_id not in assoc.contradictions:
             raise ValueError(f"unknown contradiction {contradiction_id!r}")
-        contradictor = assoc.contradictions[contradiction_id]["source_id"]
+        contradictor = assoc.contradictions[contradiction_id]
         if disposition == "sustained" and source_id != KEEPER:
             raise ValueError(
                 "sustained disposition is the keeper's alone")
-        if disposition == "false_alarm" and source_id not in (
-                contradictor, KEEPER):
+        # Withdrawing a contradiction is an authority act (v7): the
+        # contradictor is recognised by a DIRECTLY shared key, not
+        # by a transitive bridge and not by full-key equality alone
+        # -- the ᾳ who filed the doubt may withdraw it typing α.
+        if disposition == "false_alarm" and source_id != KEEPER \
+                and not (set(source_keys)
+                         & set(contradictor["source_keys"])):
             raise ValueError(
                 "false_alarm resolution is the contradictor's or "
                 "the keeper's")
@@ -897,16 +1071,28 @@ class Nursery:
             restore = assoc.disputed_from == "working"
             assoc.disputed_from = ""
             if restore:
+                # Restore re-derives (v7): status returns only if
+                # the CURRENT merged evidence still earns it --
+                # grouped roots, spent groups, and the margin veto
+                # are all asked again, so a restore cannot silently
+                # undo a bridge that landed during the dispute.
                 hopfield = self.hopfield_margin(claim_key)
                 veto = (hopfield["margin_status"] == "degenerate_centroid"
                         or (hopfield["margin"] is not None and
                             hopfield["margin"] < self.margin_threshold))
-                assoc.status = "quarantine" if veto else "working"
-                assoc.margin_demoted = bool(veto)
+                if veto:
+                    assoc.status = "quarantine"
+                    assoc.margin_demoted = True
+                elif self._terms_met(claim_key):
+                    assoc.status = "working"
+                    assoc.margin_demoted = False
+                else:
+                    assoc.status = "quarantine"
+                    assoc.margin_demoted = False
             else:
                 assoc.status = "quarantine"
         self.events.append(("resolve", claim_key, contradiction_id,
-                            source_id, disposition))
+                            source_id, source_keys[0], disposition))
         return assoc.status
 
     def consolidate(self, claim_a, claim_b, *, source_id, strength=1.0):
@@ -991,22 +1177,28 @@ class Nursery:
                 obs_id: {
                     "claim_key": o.claim_key, "content": o.content,
                     "source_id": o.source_id,
+                    "source_keys": list(o.source_keys),
                     "parents": None if o.parents is None else list(o.parents),
                     "observed_at": o.observed_at,
                     "vector": list(o.vector), "cues": list(o.cues),
-                    "roots": sorted(o.roots),
+                    "roots": [list(p) for p in sorted(o.roots)],
                     "independent": o.independent,
                 } for obs_id, o in sorted(self.observations.items())},
             "associations": {
                 key: {"status": a.status,
                       "observation_ids": sorted(a.observation_ids),
-                      "contradictions": dict(sorted(
-                          a.contradictions.items())),
+                      "contradictions": {
+                          cid: {"reason": v["reason"],
+                                "source_id": v["source_id"],
+                                "source_keys": list(v["source_keys"])}
+                          for cid, v in sorted(
+                              a.contradictions.items())},
                       "promotions": a.promotions,
                       "demotions": a.demotions,
                       "superseded_by": a.superseded_by,
                       "supersedes": sorted(a.supersedes),
-                      "consumed_roots": sorted(a.consumed_roots),
+                      "consumed_roots": [list(p) for p in sorted(
+                          a.consumed_roots)],
                       "disputed_from": a.disputed_from,
                       "margin_demoted": a.margin_demoted}
                 for key, a in sorted(self.associations.items())},
@@ -1065,8 +1257,19 @@ class Nursery:
         def roots_seen(key):
             roots = set()
             for oid in replay[key]["observation_ids"]:
-                roots |= set(obs[oid]["roots"])
+                roots |= {tuple(p) for p in obs[oid]["roots"]}
             return roots
+
+        def terms_met(key):
+            a = replay[key]
+            pairs = roots_seen(key)
+            if len(_group_pairs(pairs)[1]) < self.min_roots:
+                return False
+            if a["promotions"] < 1:
+                return False
+            spent = _group_pairs(pairs | a["consumed_roots"])[1]
+            return sum(1 for m in spent.values()
+                       if m & a["consumed_roots"]) >= self.min_roots
 
         def margin_veto(key):
             centroids, degenerate = {}, set()
@@ -1111,10 +1314,13 @@ class Nursery:
             elif kind == "promote":
                 a = assoc(e[1])
                 roots = roots_seen(e[1])
+                name_of, _g = _group_pairs(roots | a["consumed_roots"])
+                root_names = {name_of[p] for p in roots}
+                spent_names = {name_of[p] for p in a["consumed_roots"]}
                 if a["status"] != "quarantine" or a["contradictions"] \
-                        or len(roots) < self.min_roots or (
+                        or len(root_names) < self.min_roots or (
                         a["consumed_roots"]
-                        and not roots - a["consumed_roots"]
+                        and not root_names - spent_names
                         and not (a["margin_demoted"]
                                  and a["promotions"] >= 1)) \
                         or margin_veto(e[1]):
@@ -1124,20 +1330,34 @@ class Nursery:
                 a["status"] = "working"
                 a["disputed_from"] = ""
                 a["margin_demoted"] = False
+            elif kind == "bridge_merge":
+                _, claim, name = e
+                a = assoc(claim)
+                _n, groups = _group_pairs(roots_seen(claim))
+                if name not in groups or len(groups[name]) < 2:
+                    bad("bridge_merge event names no merged group "
+                        "in replay")
+            elif kind == "bridge_demote":
+                a = assoc(e[1])
+                if a["status"] != "working" or len(_group_pairs(
+                        roots_seen(e[1]))[1]) >= self.min_roots:
+                    bad("bridge_demote event invalid in replay")
+                a["status"] = "quarantine"
+                a["demotions"] += 1
             elif kind == "contradict":
-                _, claim, cid, source = e
+                _, claim, cid, source, source_bare = e
                 a = assoc(claim)
                 if a["status"] == "superseded" \
                         or cid in a["contradictions"]:
                     bad("contradict event invalid in replay")
                 if a["status"] != "disputed":
                     a["disputed_from"] = a["status"]
-                a["contradictions"][cid] = source
+                a["contradictions"][cid] = (source, source_bare)
                 if a["status"] == "working":
                     a["demotions"] += 1
                 a["status"] = "disputed"
             elif kind == "resolve":
-                _, claim, cid, source, disposition = e
+                _, claim, cid, source, source_bare, disposition = e
                 a = assoc(claim)
                 if a["status"] == "superseded":
                     bad("resolve event on superseded tombstone in replay")
@@ -1146,8 +1366,10 @@ class Nursery:
                 contradictor = a["contradictions"][cid]
                 if disposition == "sustained" and source != KEEPER:
                     bad("sustained resolve authority in replay")
-                if disposition == "false_alarm" and source not in (
-                        contradictor, KEEPER):
+                if disposition == "false_alarm" \
+                        and source != KEEPER \
+                        and not ({source, source_bare}
+                                 & set(contradictor)):
                     bad("false_alarm resolve authority in replay")
                 del a["contradictions"][cid]
                 if disposition == "sustained":
@@ -1158,12 +1380,19 @@ class Nursery:
                     a["disputed_from"] = ""
                     if restore:
                         veto = margin_veto(claim)
-                        a["status"] = "quarantine" if veto else "working"
-                        a["margin_demoted"] = bool(veto)
+                        if veto:
+                            a["status"] = "quarantine"
+                            a["margin_demoted"] = True
+                        elif terms_met(claim):
+                            a["status"] = "working"
+                            a["margin_demoted"] = False
+                        else:
+                            a["status"] = "quarantine"
+                            a["margin_demoted"] = False
                     else:
                         a["status"] = "quarantine"
             elif kind == "supersede":
-                _, old_key, new_key, source, _reason = e
+                _, old_key, new_key, source, source_bare, _reason = e
                 if old_key not in replay or new_key not in replay:
                     bad("supersede event before claims exist")
                 old, new = replay[old_key], replay[new_key]
@@ -1171,8 +1400,9 @@ class Nursery:
                         or new["status"] == "superseded" \
                         or old_key == new_key:
                     bad("supersede event invalid in replay")
-                if source != KEEPER \
-                        and source not in roots_seen(old_key):
+                if source != KEEPER and not any(
+                        {source, source_bare} & set(pair)
+                        for pair in roots_seen(old_key)):
                     bad("supersede authority in replay")
                 carried, taken = [], set(new["contradictions"])
                 for cid, src in old["contradictions"].items():
@@ -1271,7 +1501,7 @@ class Nursery:
                 if a["status"] != "quarantine" \
                         or not a["margin_demoted"] \
                         or a["promotions"] < 1 or a["contradictions"] \
-                        or margin_veto(e[1]):
+                        or margin_veto(e[1]) or not terms_met(e[1]):
                     bad("restore_margin event invalid in replay")
                 a["status"] = "working"
                 a["margin_demoted"] = False
@@ -1289,14 +1519,15 @@ class Nursery:
                     or sorted(r["observation_ids"]) \
                     != a["observation_ids"] \
                     or r["contradictions"] != {
-                        cid: v["source_id"]
+                        cid: (v["source_id"], v["source_keys"][0])
                         for cid, v in a["contradictions"].items()} \
                     or r["promotions"] != a["promotions"] \
                     or r["demotions"] != a["demotions"] \
                     or r["superseded_by"] != a["superseded_by"] \
                     or sorted(r["supersedes"]) != a["supersedes"] \
-                    or sorted(r["consumed_roots"]) \
-                    != a["consumed_roots"] \
+                    or [list(p) for p in sorted(r["consumed_roots"])] \
+                    != [list(p) for p in sorted(
+                        {tuple(p) for p in a["consumed_roots"]})] \
                     or r["disputed_from"] != a["disputed_from"] \
                     or r["margin_demoted"] != a["margin_demoted"]:
                 bad(f"history does not replay to association {key!r}")
@@ -1369,13 +1600,30 @@ class Nursery:
         for oid, o in obs.items():
             if _label(oid, "obs_id") != oid or not isinstance(o, dict) or \
                     set(o) != {"claim_key", "content", "source_id",
-                               "parents", "observed_at", "vector",
-                               "cues", "roots", "independent"}:
+                               "source_keys", "parents", "observed_at",
+                               "vector", "cues", "roots", "independent"}:
                 bad(f"observation {oid!r} shape")
             if o["claim_key"] not in assocs:
                 bad(f"observation {oid!r} claim unknown")
             if _label(o["source_id"], "source_id") != o["source_id"]:
                 bad("source_id not canonical")
+            # v7: both keys ride with the source. The full key must
+            # be the stored source_id; the bare key must be a fixed
+            # point of the bare fold. Which bare key a full key was
+            # born with cannot be re-derived here (that ambiguity is
+            # exactly why both are stored); the lineage recompute
+            # below pins the pairs the roots actually use.
+            if not isinstance(o["source_keys"], list) \
+                    or len(o["source_keys"]) != 2 \
+                    or not all(isinstance(k, str)
+                               for k in o["source_keys"]) \
+                    or o["source_keys"][1] != o["source_id"] \
+                    or not o["source_keys"][0] \
+                    or len(o["source_keys"][0]) > 128 \
+                    or _bare_key(o["source_keys"][0]) \
+                    != o["source_keys"][0]:
+                bad("source_keys must be [bare, full] with full == "
+                    "source_id and bare a canonical bare key")
             if not isinstance(o["content"], str) \
                     or not o["content"].strip() \
                     or len(o["content"]) > 10000:
@@ -1409,10 +1657,17 @@ class Nursery:
                     any(_label(c, "cue") != c for c in o["cues"]):
                 bad("cues must be sorted unique labels")
             if not isinstance(o["roots"], list) or \
-                    o["roots"] != sorted(set(o["roots"])) or \
+                    any(not isinstance(p, list) or len(p) != 2
+                        or not all(isinstance(k, str) for k in p)
+                        for p in o["roots"]) or \
+                    [list(p) for p in sorted(
+                        {tuple(p) for p in o["roots"]})] != o["roots"] or \
                     (o["parents"] is None and o["roots"]) or \
-                    any(_label(r, "root") != r for r in o["roots"]):
-                # Sorted canonical form, and undeclared lineage
+                    any(_label(p[1], "root") != p[1]
+                        or not p[0] or len(p[0]) > 128
+                        or _bare_key(p[0]) != p[0]
+                        for p in o["roots"]):
+                # Sorted canonical pairs, and undeclared lineage
                 # (parents null) mints no root. Named parents do
                 # NOT guarantee non-empty roots: a child of
                 # rootless ancestors honestly inherits an empty
@@ -1420,7 +1675,7 @@ class Nursery:
                 # the exact roots either way -- an earlier shape
                 # rule demanding roots non-empty whenever parents
                 # were named refused that honest snapshot.
-                bad("roots must be sorted canonical list; "
+                bad("roots must be sorted canonical key pairs; "
                     "undeclared lineage mints no root")
             if type(o["independent"]) is not bool:
                 bad("independent must be bool")
@@ -1449,17 +1704,18 @@ class Nursery:
                     continue
                 visiting.discard(oid)
                 o = obs[oid]
+                own = {tuple(o["source_keys"])}
                 if o["parents"] is None:
                     roots = set()
                 elif o["parents"]:
                     roots = set().union(*(memo[p] for p in o["parents"]))
                 else:
-                    roots = {o["source_id"]}
+                    roots = own
                 if o["independent"] and not o["parents"]:
                     bad("independent needs named parents")
                 if o["parents"] and o["independent"]:
-                    roots = roots | {o["source_id"]}
-                if roots != set(o["roots"]):
+                    roots = roots | own
+                if roots != {tuple(p) for p in o["roots"]}:
                     bad(f"roots of {oid!r} do not recompute from lineage")
                 memo[oid] = roots
         # Invariant 7e margin geometry is NOT recomputed here.
@@ -1494,10 +1750,16 @@ class Nursery:
             if not isinstance(a["contradictions"], dict) or any(
                     _label(k, "contradiction_id") != k or
                     not isinstance(v, dict) or
-                    set(v) != {"reason", "source_id"} or
+                    set(v) != {"reason", "source_id", "source_keys"} or
                     not isinstance(v["reason"], str) or
                     not v["reason"].strip() or len(v["reason"]) > 10000 or
                     _label(v["source_id"], "source_id") != v["source_id"]
+                    or not isinstance(v["source_keys"], list)
+                    or len(v["source_keys"]) != 2
+                    or v["source_keys"][1] != v["source_id"]
+                    or not v["source_keys"][0]
+                    or _bare_key(v["source_keys"][0])
+                    != v["source_keys"][0]
                     for k, v in a["contradictions"].items()):
                 bad("contradictions must carry reason and contradictor")
             if type(a["margin_demoted"]) is not bool:
@@ -1520,7 +1782,23 @@ class Nursery:
                 bad(f"{a['status']} with unresolved contradictions")
             if a["status"] != "disputed" and a["disputed_from"]:
                 bad("disputed_from outside dispute")
-            roots = set().union(*(set(obs[i]["roots"]) for i in ids))
+            roots = set().union(*(
+                {tuple(p) for p in obs[i]["roots"]} for i in ids))
+            # Root COUNTS are group counts (v7): pairs sharing either
+            # key are one root, transitively. Spent counting groups
+            # consumed pairs together with the claim's roots, so a
+            # consumed pair bridges with a live spelling exactly as
+            # it does at promotion time.
+            root_group_count = len(_group_pairs(roots)[1])
+            consumed_pairs = {tuple(p) for p in a["consumed_roots"]} \
+                if isinstance(a["consumed_roots"], list) and all(
+                    isinstance(p, list) and len(p) == 2
+                    for p in a["consumed_roots"]) else None
+            if consumed_pairs is None:
+                bad("consumed_roots must be key pairs")
+            _spent_groups = _group_pairs(roots | consumed_pairs)[1]
+            spent_group_count = sum(
+                1 for m in _spent_groups.values() if m & consumed_pairs)
             # Consumed roots are justified by own observations OR by
             # the recursive supersedes union: a disjoint-root
             # successor carries its ancestors' spent roots in its
@@ -1545,26 +1823,31 @@ class Nursery:
                 seen_anc.add(anc)
                 if anc in assocs:
                     allowed |= set().union(*(
-                        set(obs[i]["roots"])
+                        {tuple(p) for p in obs[i]["roots"]}
                         for i in assocs[anc]["observation_ids"]
                         if i in obs)) if assocs[anc]["observation_ids"] \
                         else set()
                     if isinstance(assocs[anc]["consumed_roots"], list):
-                        required |= set(assocs[anc]["consumed_roots"])
-                        allowed |= set(assocs[anc]["consumed_roots"])
+                        anc_consumed = {tuple(p) for p in
+                                        assocs[anc]["consumed_roots"]
+                                        if isinstance(p, list)
+                                        and len(p) == 2}
+                        required |= anc_consumed
+                        allowed |= anc_consumed
                     stack += assocs[anc]["supersedes"]
             consumed = a["consumed_roots"]
             if not isinstance(consumed, list) or \
-                    consumed != sorted(set(consumed)) or \
-                    not set(consumed) <= allowed:
+                    [list(p) for p in sorted(consumed_pairs)] != consumed or \
+                    not consumed_pairs <= allowed:
                 bad("consumed_roots")
-            if not required <= set(consumed):
+            if not required <= consumed_pairs:
                 bad("consumed_roots shrink below the recursive "
                     "supersession union: spent ancestor roots "
                     "laundered back to spendable")
             if a["status"] == "working" and (
-                    len(roots) < self.min_roots or a["promotions"] < 1
-                    or len(consumed) < self.min_roots):
+                    root_group_count < self.min_roots
+                    or a["promotions"] < 1
+                    or spent_group_count < self.min_roots):
                 bad("working status does not satisfy provenance terms")
             # Invariant 7e (Gemini): the working gate's structural
             # arm, stated at the status it protects. A working
@@ -1594,13 +1877,14 @@ class Nursery:
             # on one root. Promotions and consumed roots stay coupled
             # in every status, so quarantine cannot re-spend.
             if a["disputed_from"] == "working" and (
-                    len(roots) < self.min_roots or a["promotions"] < 1
-                    or len(consumed) < self.min_roots):
+                    root_group_count < self.min_roots
+                    or a["promotions"] < 1
+                    or spent_group_count < self.min_roots):
                 bad("disputed_from working lacks provenance terms")
-            if a["promotions"] > 0 and len(consumed) < self.min_roots:
+            if a["promotions"] > 0 and spent_group_count < self.min_roots:
                 bad("promotions without consumed roots")
             if a["margin_demoted"] and (
-                    len(consumed) < self.min_roots or
+                    spent_group_count < self.min_roots or
                     (a["promotions"] < 1 and not a["supersedes"])):
                 bad("margin_demoted lacks spent-root provenance")
             if consumed and a["promotions"] < 1 \
@@ -1692,9 +1976,16 @@ class Nursery:
                 observe_events[oid] = e
             elif kind == "promote" and len(e) == 2 and e[1] in assocs:
                 promote_events[e[1]] = promote_events.get(e[1], 0) + 1
-            elif kind == "contradict" and len(e) == 4 \
+            elif kind == "bridge_merge" and len(e) == 3 \
+                    and e[1] in assocs and _label(e[2], "root") == e[2]:
+                pass
+            elif kind == "bridge_demote" and len(e) == 2 \
+                    and e[1] in assocs:
+                demote_capacity[e[1]] += 1
+            elif kind == "contradict" and len(e) == 5 \
                     and e[1] in assocs and _label(e[2], "cid") == e[2] \
-                    and _label(e[3], "source") == e[3]:
+                    and _label(e[3], "source") == e[3] \
+                    and _bare_key(e[4]) == e[4] and e[4]:
                 demote_capacity[e[1]] += 1
             elif kind == "demote_margin" and len(e) == 3 \
                     and e[1] in assocs and e[2]:
@@ -1702,15 +1993,17 @@ class Nursery:
             elif kind == "restore_margin" and len(e) == 2 \
                     and e[1] in assocs:
                 pass
-            elif kind == "resolve" and len(e) == 5 and e[1] in assocs \
+            elif kind == "resolve" and len(e) == 6 and e[1] in assocs \
                     and _label(e[2], "cid") == e[2] \
                     and _label(e[3], "source") == e[3] \
-                    and e[4] in ("false_alarm", "sustained"):
+                    and _bare_key(e[4]) == e[4] and e[4] \
+                    and e[5] in ("false_alarm", "sustained"):
                 pass
-            elif kind == "supersede" and len(e) == 5 \
+            elif kind == "supersede" and len(e) == 6 \
                     and e[1] in assocs and e[2] in assocs \
                     and _label(e[3], "source") == e[3] \
-                    and e[4].strip() and len(e[4]) <= 10000:
+                    and _bare_key(e[4]) == e[4] and e[4] \
+                    and e[5].strip() and len(e[5]) <= 10000:
                 if assocs[e[1]]["superseded_by"] != e[2] \
                         and e[1] not in supersede_events:
                     # Chain: direct successor may itself be superseded;
@@ -1755,23 +2048,30 @@ class Nursery:
                 oid: Observation(
                     obs_id=oid, claim_key=o["claim_key"],
                     content=o["content"], source_id=o["source_id"],
+                    source_keys=tuple(o["source_keys"]),
                     parents=None if o["parents"] is None
                     else tuple(o["parents"]),
                     observed_at=float(o["observed_at"]),
                     vector=tuple(float(v) for v in o["vector"]),
-                    cues=tuple(o["cues"]), roots=frozenset(o["roots"]),
+                    cues=tuple(o["cues"]),
+                    roots=frozenset(tuple(p) for p in o["roots"]),
                     independent=o["independent"])
                 for oid, o in obs.items()}
             target.associations = {
                 key: Association(
                     claim_key=key, status=a["status"],
                     observation_ids=list(a["observation_ids"]),
-                    contradictions=dict(a["contradictions"]),
+                    contradictions={
+                        cid: {"reason": v["reason"],
+                              "source_id": v["source_id"],
+                              "source_keys": tuple(v["source_keys"])}
+                        for cid, v in a["contradictions"].items()},
                     promotions=a["promotions"],
                     demotions=a["demotions"],
                     superseded_by=a["superseded_by"],
                     supersedes=list(a["supersedes"]),
-                    consumed_roots=frozenset(a["consumed_roots"]),
+                    consumed_roots=frozenset(
+                        tuple(p) for p in a["consumed_roots"]),
                     disputed_from=a["disputed_from"],
                     margin_demoted=a["margin_demoted"])
                 for key, a in assocs.items()}
@@ -1899,10 +2199,10 @@ def _migrate_legacy_snapshot(snapshot):
         refuse("snapshot hash mismatch: integrity failure, "
                "migration does not launder hashes")
     state = copy.deepcopy(snapshot["state"])
-    if state.get("version") != SNAPSHOT_VERSION:
+    if state.get("version") not in (6, SNAPSHOT_VERSION):
         refuse(f"snapshot version {state.get('version')!r}: repairs "
-               f"are state repairs at version {SNAPSHOT_VERSION} "
-               "only, no version migration path")
+               f"are state repairs at version {SNAPSHOT_VERSION}, "
+               "with a conversion path from version 6 only")
     config = state.get("config")
     if not isinstance(config, dict):
         refuse("config missing")
@@ -1916,6 +2216,59 @@ def _migrate_legacy_snapshot(snapshot):
             not isinstance(state.get("edge_sources"), list):
         refuse("state sections malformed: nothing repairable "
                "can be identified")
+    # Version 6 -> 7 conversion (the one version migration this
+    # helper performs): v6 stored only the full key, so each stored
+    # label gains a key pair. The keys differ only on the iota
+    # subscript, so a stored label with no iota derives its bare key
+    # exactly -- it IS its full key. A stored label containing an
+    # iota is UNTRACEABLE: its full key may have been born from a
+    # mark-dropped spelling (ᾳ -> bare α) or a written-out one
+    # (ΑΙ -> bare αι), and no rule can tell which without guessing.
+    # It is flagged in the action list and keeps only its full key
+    # (bare = full: no new grouping power), never a guessed bare
+    # key. Events gain their actor bare keys the same derived way.
+    pre_actions = []
+    if state.get("version") == 6:
+        flagged = set()
+
+        def _derive(label):
+            if isinstance(label, str) and "\u03b9" in label:
+                flagged.add(label)
+            return [label, label]
+
+        for o in obs.values():
+            if isinstance(o, dict):
+                if isinstance(o.get("source_id"), str):
+                    o["source_keys"] = _derive(o["source_id"])
+                if isinstance(o.get("roots"), list):
+                    o["roots"] = sorted(
+                        _derive(r) for r in o["roots"])
+        for a in assocs.values():
+            if isinstance(a, dict):
+                if isinstance(a.get("consumed_roots"), list):
+                    a["consumed_roots"] = sorted(
+                        _derive(r) for r in a["consumed_roots"])
+                cons = a.get("contradictions")
+                if isinstance(cons, dict):
+                    for v in cons.values():
+                        if isinstance(v, dict) and \
+                                isinstance(v.get("source_id"), str):
+                            v["source_keys"] = _derive(v["source_id"])
+        if isinstance(state.get("events"), list):
+            converted = []
+            for e in state["events"]:
+                if isinstance(e, list) and e:
+                    if e[0] == "contradict" and len(e) == 4:
+                        e = e + [_derive(e[3])[0]]
+                    elif e[0] == "resolve" and len(e) == 5:
+                        e = e[:4] + [_derive(e[3])[0]] + e[4:]
+                    elif e[0] == "supersede" and len(e) == 5:
+                        e = e[:4] + [_derive(e[3])[0]] + e[4:]
+                converted.append(e)
+            state["events"] = converted
+        state["version"] = SNAPSHOT_VERSION
+        pre_actions = [("migrate_version", 6, SNAPSHOT_VERSION)] + [
+            ("untraceable_label", label) for label in sorted(flagged)]
     # (vi): refold stored labels through the current _label. The
     # house fold gained ħ->h, ŧ->t and the written-out iota
     # subscript (fold unification, Dec 21 2026), so a snapshot
@@ -1971,6 +2324,29 @@ def _migrate_legacy_snapshot(snapshot):
         return _reorder(values, [_map(v) for v in values],
                         unique=unique)
 
+    def _map_pairs(values):
+        # Key pairs (roots, consumed roots): each element refolds;
+        # the pair list is re-canonicalised only if it was canonical
+        # before, under the same rule as _reorder -- a list already
+        # out of order or duplicated is left for rollback to refuse.
+        if not all(isinstance(p, list) and len(p) == 2
+                   and all(isinstance(k, str) for k in p)
+                   for p in values):
+            return values
+        new = [[_map(p[0]), _map(p[1])] for p in values]
+        canonical = [list(p) for p in sorted({tuple(p) for p in values})]
+        if values == canonical:
+            return [list(p) for p in sorted({tuple(p) for p in new})]
+        return new
+
+    def _map_key_pair(value):
+        # A stored [bare, full] pair (source_keys): elements refold
+        # in place; order is the pair's own, never sorted.
+        if isinstance(value, list) and len(value) == 2 and \
+                all(isinstance(k, str) for k in value):
+            return [_map(value[0]), _map(value[1])]
+        return value
+
     new_assocs = {}
     for key, a in assocs.items():
         new_key = _map(key)
@@ -1986,10 +2362,11 @@ def _migrate_legacy_snapshot(snapshot):
             # "" is a stored none here, not a label: leave it.
             a["superseded_by"] = _map(a["superseded_by"])
         for field, unique in (("supersedes", False),
-                              ("consumed_roots", True),
                               ("observation_ids", False)):
             if isinstance(a.get(field), list):
                 a[field] = _map_labels(a[field], unique=unique)
+        if isinstance(a.get("consumed_roots"), list):
+            a["consumed_roots"] = _map_pairs(a["consumed_roots"])
         cons = a.get("contradictions")
         if isinstance(cons, dict):
             new_cons = {}
@@ -2003,6 +2380,9 @@ def _migrate_legacy_snapshot(snapshot):
                         isinstance(v.get("source_id"), str):
                     v = dict(v)
                     v["source_id"] = _map(v["source_id"])
+                    if "source_keys" in v:
+                        v["source_keys"] = _map_key_pair(
+                            v["source_keys"])
                 new_cons[new_cid] = v
             a["contradictions"] = new_cons
     state["associations"] = new_assocs
@@ -2021,9 +2401,12 @@ def _migrate_legacy_snapshot(snapshot):
         for field in ("claim_key", "source_id"):
             if isinstance(o.get(field), str):
                 o[field] = _map(o[field])
-        for field in ("cues", "roots"):
-            if isinstance(o.get(field), list):
-                o[field] = _map_labels(o[field], unique=True)
+        if "source_keys" in o:
+            o["source_keys"] = _map_key_pair(o["source_keys"])
+        if isinstance(o.get("cues"), list):
+            o["cues"] = _map_labels(o["cues"], unique=True)
+        if isinstance(o.get("roots"), list):
+            o["roots"] = _map_pairs(o["roots"])
         if isinstance(o.get("parents"), list):
             o["parents"] = _map_labels(o["parents"], unique=False)
     state["observations"] = new_obs
@@ -2059,9 +2442,10 @@ def _migrate_legacy_snapshot(snapshot):
     # dispositions -- are not labels and are never rewritten.
     _EVENT_LABEL_FIELDS = {
         "observe": (1, 2, 3), "promote": (1,),
+        "bridge_merge": (1, 2), "bridge_demote": (1,),
         "demote_margin": (1, 2), "restore_margin": (1,),
-        "contradict": (1, 2, 3), "resolve": (1, 2, 3),
-        "supersede": (1, 2, 3), "consolidate": (1, 2, 3),
+        "contradict": (1, 2, 3, 4), "resolve": (1, 2, 3, 4),
+        "supersede": (1, 2, 3, 4), "consolidate": (1, 2, 3),
         "consolidate_echo": (1, 2, 3), "decay_edges": (2,),
         "retrieve": (),
     }
@@ -2078,8 +2462,8 @@ def _migrate_legacy_snapshot(snapshot):
             new_events.append(e)
         state["events"] = new_events
     min_roots = config.get("min_roots")
-    actions = [("refold_label", old, new)
-               for old, new in sorted(refolds.items())]
+    actions = pre_actions + [("refold_label", old, new)
+                             for old, new in sorted(refolds.items())]
     # (iii) + (i) + (iv): one pass over the edge list.
     tombstones = {key for key, a in assocs.items()
                   if isinstance(a, dict)
@@ -2138,12 +2522,20 @@ def _migrate_legacy_snapshot(snapshot):
         for oid in ids:
             o = obs.get(oid)
             if isinstance(o, dict) and isinstance(o.get("roots"), list):
-                roots |= set(o["roots"])
+                roots |= {tuple(p) for p in o["roots"]
+                          if isinstance(p, list) and len(p) == 2}
         promotions, consumed = a.get("promotions"), \
             a.get("consumed_roots")
+        consumed_pairs = {tuple(p) for p in consumed
+                          if isinstance(p, list) and len(p) == 2} \
+            if isinstance(consumed, list) else set()
+        spent_groups = _group_pairs(roots | consumed_pairs)[1]
+        spent_count = sum(1 for m in spent_groups.values()
+                          if m & consumed_pairs)
         unearned = type(promotions) is not int or promotions < 1 \
             or not isinstance(consumed, list) \
-            or len(consumed) < min_roots or len(roots) < min_roots
+            or spent_count < min_roots \
+            or len(_group_pairs(roots)[1]) < min_roots
         if a.get("contradictions"):
             a["status"] = "disputed"
             if not a.get("disputed_from"):

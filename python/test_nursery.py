@@ -642,7 +642,7 @@ nchain.supersede("a", "b", source_id="keeper", reason="revised")
 nchain.promote("b")
 check("chain consumed union kept",
       nchain.associations["b"].consumed_roots
-      == frozenset({"s1", "s2", "s3", "s4"}))
+      == frozenset({("s1", "s1"), ("s2", "s2"), ("s3", "s3"), ("s4", "s4")}))
 for oid, claim, root in [("c1", "c", "s1"), ("c2", "c", "s2")]:
     nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0), parents=())
 nchain.supersede("b", "c", source_id="keeper", reason="revised")
@@ -704,13 +704,13 @@ ndis.supersede("old", "new", source_id="keeper", reason="revised")
 ndis.promote("new")
 check("disjoint successor carries spent roots",
       ndis.associations["new"].consumed_roots
-      == frozenset({"w1", "w2", "v1", "v2"}))
+      == frozenset({("w1", "w1"), ("w2", "w2"), ("v1", "v1"), ("v2", "v2")}))
 snap_dis = ndis.snapshot()
 ndis_r = Nursery()
 check("disjoint-root snapshot rollbacks exact",
       ndis_r.rollback(snap_dis) == snap_dis["sha256"]
       and ndis_r.associations["new"].consumed_roots
-      == frozenset({"w1", "w2", "v1", "v2"})
+      == frozenset({("w1", "w1"), ("w2", "w2"), ("v1", "v1"), ("v2", "v2")})
       and ndis_r.status("new") == "working")
 # Carry-only successor: never promoted, consumed is purely carried.
 ncarry = Nursery()
@@ -724,7 +724,7 @@ ncarry_r = Nursery()
 check("carry-only disjoint snapshot rollbacks exact",
       ncarry_r.rollback(snap_carry) == snap_carry["sha256"]
       and ncarry_r.associations["new"].consumed_roots
-      == frozenset({"u1", "u2"}))
+      == frozenset({("u1", "u1"), ("u2", "u2")}))
 # Two-level disjoint chain: grandchild carries both ancestors' roots.
 ndeep = Nursery()
 ndeep.observe("h1", "a", "x", "p1", vector=(1.0, 0.0), parents=())
@@ -743,7 +743,7 @@ ndeep_r = Nursery()
 check("two-level disjoint chain rollbacks exact",
       ndeep_r.rollback(snap_deep) == snap_deep["sha256"]
       and ndeep_r.associations["c"].consumed_roots
-      == frozenset({"p1", "p2", "q1", "q2", "r1", "r2"}))
+      == frozenset({("p1", "p1"), ("p2", "p2"), ("q1", "q1"), ("q2", "q2"), ("r1", "r1"), ("r2", "r2")}))
 _dis_forged = copy.deepcopy(snap_dis["state"])
 _dis_forged["associations"]["new"].update(
     consumed_roots=["ghost-root", "v1", "v2", "w1", "w2"])
@@ -765,7 +765,7 @@ check("carried contradiction collision keeps all",
        ncoll.associations["new"].contradictions.values()}
       == {"old doubt", "new doubt", "new prefixed doubt"})
 check("supersede reason logged",
-      any(e[0] == "supersede" and e[4] == "revised"
+      any(e[0] == "supersede" and e[5] == "revised"
           for e in ncoll.events))
 # Rank generator serves every claim; empty rank validates now.
 nrank = seeded()
@@ -972,7 +972,8 @@ for name, fn in [
 np8.contradict("claim", "c1", "genuine doubt", source_id="carol")
 check("contradictor recorded",
       np8.associations["claim"].contradictions["c1"]
-      == {"reason": "genuine doubt", "source_id": "carol"})
+      == {"reason": "genuine doubt", "source_id": "carol",
+          "source_keys": ("carol", "carol")})
 for name, fn in [
         ("owner cannot clear genuine doubt", lambda:
          np8.resolve("claim", "c1", source_id="alice")),
@@ -1181,7 +1182,7 @@ _rt.observe("r1", "x", "x", "root-a", observed_at=0.0,
             vector=(1.0, 0.0), parents=())
 _rt.retrieve((1.0, 0.0))
 _snap_rt = _rt.snapshot()
-check("retrievals snapshot v6", _snap_rt["state"]["version"] == 6
+check("retrievals snapshot v7", _snap_rt["state"]["version"] == 7
       and _snap_rt["state"]["retrievals"] == 2)
 check("retrievals honest rollback exact",
       Nursery().rollback(_copy.deepcopy(_snap_rt))
@@ -1953,12 +1954,14 @@ check("fold controls stay split",
       _flabel("Ħal", "x") != _flabel("Ŧest", "x")
       and _flabel("Hal", "x") != _flabel("Hals", "x")
       and _flabel("ᾳ", "x") != _flabel("α", "x"))
-# The α case above is the labelled residual: NHD groups ᾳ with a
-# dropped-mark α at witness-count time via its bare key, but a
-# stored label is a single string, and the stored string is the
-# full key -- so in Nursery a plain-α source beside a ᾳ source is
-# two roots where NHD counts one witness group. Naming agrees
-# everywhere; grouping is a counting policy, currently NHD-only.
+# The α case above was the labelled residual at v6: NHD grouped
+# ᾳ with a dropped-mark α at witness-count time via its bare key,
+# but a stored label was a single string -- the full key -- so a
+# plain-α source beside a ᾳ source counted two roots in Nursery
+# where NHD counted one witness group. Snapshot v7 stores BOTH
+# keys with every label, and counting groups by either key in
+# every module: the residual is closed (dual-key joint, Dec 21
+# 2026). The pins below now assert the grouped behaviour.
 _fn = Nursery()
 _fn.observe("o1", "sky", "sky is blue", "Ħal", parents=(),
             observed_at=0.0)
@@ -2027,8 +2030,10 @@ check("refolded snapshot is the new-fold twin exactly",
 # Pin 2: the iota frozen spelling. Pre-fold code stored an
 # observation spelled ᾳ under the label "α" -- already a fixed
 # point -- so that snapshot rolls back unchanged, migration logs
-# no refold (it does not guess origins), and the frozen α stays a
-# separate root from a newly written αι (labelled residual).
+# no refold (it does not guess origins). At v6 the frozen α then
+# stayed a separate root from a newly written αι; at v7 the fresh
+# ᾳ carries both keys and groups with the frozen α (bare α), so
+# the two are one root -- the dual-key pin below.
 _frozen = Nursery()
 _frozen.observe("o1", "sky", "sky is blue", "α", parents=(),
                 observed_at=0.0)
@@ -2041,8 +2046,9 @@ check("migration does not guess a frozen α back to αι",
       _acts == [] and _mig["sha256"] == _frozen_snap["sha256"])
 _frozen.observe("o2", "sky", "sky is blue", "ᾳ", parents=(),
                 observed_at=1.0)
-check("frozen α and new αι stay two roots (labelled residual)",
-      _frozen.roots_for("sky") == frozenset({"α", "αι"}))
+check("frozen α and fresh ᾳ group as one root (v7 dual-key)",
+      _frozen.roots_for("sky") == frozenset({"αι"})
+      and _frozen.promotion_check("sky")["eligible"] is False)
 # Pin 3: refolding two distinct claim keys onto one is refused.
 _col = Nursery()
 _col.observe("o1", "Hal", "first claim text", "src-a", parents=(),
