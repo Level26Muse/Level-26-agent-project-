@@ -1300,6 +1300,309 @@ for _pair in (("Y", "y"), ("y", "Y")):
        and "'y'" in _dup[0], True)
     eq(f"both twins refused ({'/'.join(_pair)}): "
        "nothing graded", _r["claims"], [])
+
+# Round 3 (Claude's re-grade of 959e8b9): the marker hash
+# could CLEAR a packet on Python 3.11; a deep title crashed
+# render(); a broken character in the title crashed the
+# print; a text-faulted twin blocked its good twin; some
+# matching ids went unnamed; error lines showed the folded
+# id. Plus her two mutant survivors and the Python-built
+# packet shapes.
+import hashlib as _hashlib  # noqa: E402
+import provenance_gate as _pg3  # noqa: E402
+
+# The marker's value is round 2's fallback string, unchanged;
+# the getattr fallback lets this file run against the parents
+# (which have no such constant) and fail pin by pin there.
+_MARKER = getattr(_pg3, "UNHASHABLE_MARKER", None) or \
+    _hashlib.sha256(
+        b"provenance-gate: packet too deeply nested to hash"
+    ).hexdigest()
+
+
+def _chain(lists):
+    # A chain of nested lists around a leaf. Placed under a
+    # packet key, the outermost list is level 2 and the leaf
+    # sits at level lists + 2 (the packet dict is level 1).
+    v = "leaf"
+    for _ in range(lists):
+        v = [v]
+    return v
+
+
+# Break 1a: the fixed depth limit. A 995-deep extra field
+# -- the depth that slipped through on 3.11 -- refuses.
+_r = check_packet({"packet": "t", "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}],
+    "extra": _chain(993)})
+eq("995-deep extra field: verdict BLOCKED",
+   _r["verdict"], "BLOCKED")
+eq("995-deep extra field: nothing graded", _r["claims"], [])
+eq("995-deep extra field: error names the depth limit",
+   any("nested too deeply" in e and "100" in e
+       for e in _r["shape_errors"]), True)
+# The edge, pinned both sides: a value at exactly level
+# 100 is accepted and grades normally; level 101 refuses.
+_r = check_packet({"packet": "t", "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}],
+    "extra": _chain(98)})
+eq("depth 100 accepted: verdict", _r["verdict"],
+   "CLEAR TO POST")
+eq("depth 100 accepted: claim graded",
+   [row["id"] for row in _r["claims"]], ["ok"])
+eq("depth 100 accepted: no marker on a cleared receipt",
+   _r["packet_sha256"] != _MARKER
+   and _r["receipt_sha256"] != _MARKER, True)
+_r = check_packet({"packet": "t", "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}],
+    "extra": _chain(99)})
+eq("depth 101 refused: verdict BLOCKED",
+   _r["verdict"], "BLOCKED")
+eq("depth 101 refused: nothing graded", _r["claims"], [])
+eq("depth 101 refused: error names the depth limit",
+   any("nested too deeply" in e
+       for e in _r["shape_errors"]), True)
+# Break 1b: the hashing guard. Mixed key types make
+# json's sort_keys raise on every Python: the packet is
+# refused and carries the marker -- never cleared.
+_p = packet([{"id": "ok", "claim": SKY,
+              "drawer": "developing", "sources": [A]}])
+_p[1] = "x"
+_p["z"] = 2
+_r = check_packet(_p)
+eq("unhashable packet (mixed keys): verdict BLOCKED",
+   _r["verdict"], "BLOCKED")
+eq("unhashable packet (mixed keys): marker carried",
+   _r["packet_sha256"], _MARKER)
+eq("unhashable packet (mixed keys): refusal named",
+   any("could not be hashed" in e
+       for e in _r["shape_errors"]), True)
+# Break 2: a title nested 3,000 deep refuses, and the
+# receipt renders -- the title is shown as a placeholder,
+# never as the structure that crashed render() on 3.11.
+_deep_title = _cur = []
+for _ in range(3000):
+    _nxt = []
+    _cur.append(_nxt)
+    _cur = _nxt
+_r = check_packet({"packet": _deep_title, "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}]})
+eq("3000-deep title: verdict BLOCKED",
+   _r["verdict"], "BLOCKED")
+eq("3000-deep title: receipt shows a placeholder",
+   _r["packet"], "(packet title nested too deeply to show)")
+eq("3000-deep title: render does not crash",
+   render(_r).encode("utf-8", "strict") is not None, True)
+# Break 3: rendering escapes ONLY the broken characters.
+# One receipt carrying both: the surrogate is shown
+# escaped, Straße and the emoji raw -- byte-identical to
+# main's rendering everywhere the text is well-formed.
+_r = _one({"id": "ok", "claim": SKY, "drawer": "developing",
+           "sources": [A]}, name="Straße 🐝" + _SUR)
+_out = render(_r)
+eq("mixed title: Straße shown raw", "Straße" in _out, True)
+eq("mixed title: emoji shown raw", "🐝" in _out, True)
+eq("mixed title: surrogate shown escaped",
+   "\\ud800" in _out, True)
+eq("mixed title: raw surrogate absent", _SUR not in _out,
+   True)
+eq("mixed title: title line exact",
+   _out.splitlines()[0],
+   "# Packet check — Straße 🐝\\ud800")
+_r = _one({"id": "ok", "claim": SKY, "drawer": "developing",
+           "sources": [A]}, name="Straße 🐝")
+eq("clean non-ASCII title renders exactly as main",
+   render(_r).splitlines()[0], "# Packet check — Straße 🐝")
+# Every text field render() can touch: a broken character
+# in any of them yields a receipt whose rendering encodes
+# strictly, raw surrogate nowhere in the output.
+_render_fields = [
+    ("claim text",
+     {"id": "ok", "claim": SKY + _SUR,
+      "drawer": "developing", "sources": [A]}),
+    ("drawer",
+     {"id": "ok", "claim": SKY,
+      "drawer": "developing" + _SUR, "sources": [A]}),
+    ("contradiction id",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [A],
+      "contradictions": [{"id": "c" + _SUR, "reason": "r",
+                           "source": "wire"}]}),
+    ("contradiction reason",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [A],
+      "contradictions": [{"id": "c1", "reason": "r" + _SUR,
+                           "source": "wire"}]}),
+    ("contradiction source",
+     {"id": "ok", "claim": SKY, "drawer": "developing",
+      "sources": [A],
+      "contradictions": [{"id": "c1", "reason": "r",
+                           "source": "wire" + _SUR}]}),
+]
+for _label, _claim in _render_fields:
+    _out = render(_one(_claim))
+    eq(f"render safe with surrogate in {_label}",
+       _out.encode("utf-8", "strict") is not None
+       and _SUR not in _out, True)
+# Break 4: a text-faulted twin behaves like an over-limit
+# one. Good claim first: it grades, and the duplicate
+# notice names both spellings -- for both fault kinds.
+_bad_quote = {"root": "a",
+              "quote": "The sky is blue." + _SUR}
+_r = check_packet(packet([
+    {"id": "x", "claim": SKY, "drawer": "developing",
+     "sources": [A]},
+    {"id": "X", "claim": SKY, "drawer": "developing",
+     "sources": [_bad_quote]}]))
+_dup = [e for e in _r["shape_errors"]
+        if "duplicate claim id" in e]
+eq("faulted twin second (broken quote): good twin graded",
+   [row["id"] for row in _r["claims"]], ["x"])
+eq("faulted twin second (broken quote): notice names both",
+   len(_dup) == 1 and "'x'" in _dup[0] and "'X'" in _dup[0],
+   True)
+_r = check_packet(packet([
+    {"id": "x", "claim": SKY, "drawer": "developing",
+     "sources": [A]},
+    {"id": "X", "claim": SKY, "drawer": "developing",
+     "sources": [A],
+     "contradictions": [{"id": "c1", "reason": "y" * 10001,
+                         "source": "wire"}]}]))
+_dup = [e for e in _r["shape_errors"]
+        if "duplicate claim id" in e]
+eq("faulted twin second (long reason): good twin graded",
+   [row["id"] for row in _r["claims"]], ["x"])
+eq("faulted twin second (long reason): notice names both",
+   len(_dup) == 1 and "'x'" in _dup[0] and "'X'" in _dup[0],
+   True)
+# Faulted twin FIRST (this is also mutant pin (b) below):
+# the later clean claim is refused as a duplicate -- a
+# refused claim's id stays taken.
+_r = check_packet(packet([
+    {"id": "X", "claim": SKY, "drawer": "developing",
+     "sources": [_bad_quote]},
+    {"id": "x", "claim": SKY, "drawer": "developing",
+     "sources": [A]}]))
+_dup = [e for e in _r["shape_errors"]
+        if "duplicate claim id" in e]
+eq("faulted twin first: later clean claim not graded",
+   _r["claims"], [])
+eq("faulted twin first: duplicate names both spellings",
+   len(_dup) == 1 and "'x'" in _dup[0] and "'X'" in _dup[0]
+   and "text fault" in _dup[0], True)
+# Break 5: one notice per group, every spelling listed.
+_r = check_packet(packet([
+    {"id": "y", "claim": SKY, "drawer": "developing",
+     "sources": [_bad_quote]},
+    {"id": "Y", "claim": SKY, "drawer": "developing",
+     "sources": [_bad_quote]}]))
+_dup = [e for e in _r["shape_errors"]
+        if "duplicate claim id" in e]
+eq("both twins faulted: one notice names both spellings",
+   len(_dup) == 1 and "'y'" in _dup[0] and "'Y'" in _dup[0],
+   True)
+eq("both twins faulted: nothing graded", _r["claims"], [])
+_r = check_packet(packet([
+    {"id": "X", "claim": SKY, "drawer": "developing",
+     "sources": [A]},
+    {"id": "x", "claim": SKY, "drawer": "developing",
+     "sources": _many(101)},
+    {"id": "X ", "claim": SKY, "drawer": "developing",
+     "sources": [A]}]))
+_dup = [e for e in _r["shape_errors"]
+        if "duplicate claim id" in e]
+eq("three matching claims: one notice lists all three",
+   any("'X'" in e and "'x'" in e and "'X '" in e
+       and e.startswith("duplicate claim id:") for e in _dup),
+   True)
+eq("three matching claims: the first still graded",
+   [row["id"] for row in _r["claims"]], ["X"])
+# Break 6: error lines name the claim as the author filed
+# it -- byte-compared against main's error text.
+_r = _one({"id": "Claim-A", "claim": "",
+           "drawer": "developing", "sources": [A]})
+eq("error line uses the author's spelling (claim text)",
+   _r["shape_errors"],
+   ["Claim-A: claim text missing or empty"])
+_r = _one({"id": "Claim-A", "claim": SKY, "drawer": "bogus",
+           "sources": [A]})
+eq("error line uses the author's spelling (drawer)",
+   _r["shape_errors"],
+   ["Claim-A: unknown drawer 'bogus'"])
+_r = _one({"id": "Claim-A", "claim": SKY,
+           "drawer": "developing", "sources": [A],
+           "contradictions": [{"id": "K1", "reason": "",
+                                "source": "wire"}]})
+eq("error line uses the author's spelling (contradiction)",
+   _r["shape_errors"],
+   ["Claim-A: contradiction 0 reason missing or empty"])
+# Mutant pin (a): the packet's TOP-LEVEL field names are
+# checked -- a mutant skipping them passes every round-2
+# pin. A broken character in a top-level key blocks.
+_p = packet([{"id": "ok", "claim": SKY,
+              "drawer": "developing", "sources": [A]}])
+_p["bad" + _SUR + "key"] = 1
+_r = check_packet(_p)
+eq("surrogate in a top-level field name: BLOCKED",
+   _r["verdict"], "BLOCKED")
+eq("surrogate in a top-level field name: fault named",
+   any("a field name holds the lone surrogate" in e
+       for e in _r["shape_errors"]), True)
+eq("surrogate in a top-level field name: claim graded",
+   [row["id"] for row in _r["claims"]], ["ok"])
+# (Mutant pin (b) is the faulted-twin-first case above:
+# forgetting a text-faulted claim's id would let the later
+# clean claim grade, failing those two checks.)
+# The receipt's own hash is guarded too: a set title can
+# be hashed as a packet (json's default=str) but not as
+# a receipt (no default there) -- the failure is a
+# refusal carrying the marker, never a crash, never a
+# cleared receipt.
+_p = packet([{"id": "ok", "claim": SKY,
+              "drawer": "developing", "sources": [A]}])
+_p["packet"] = {"a", "b"}
+_r = check_packet(_p)
+eq("set title: verdict BLOCKED", _r["verdict"], "BLOCKED")
+eq("set title: packet hash is real (default=str)",
+   _r["packet_sha256"] != _MARKER, True)
+eq("set title: receipt hash is the marker",
+   _r["receipt_sha256"], _MARKER)
+eq("set title: refusal named",
+   any("receipt could not be hashed" in e
+       for e in _r["shape_errors"]), True)
+eq("set title: render does not crash",
+   render(_r).encode("utf-8", "strict") is not None, True)
+# Python-built packets (Claude's list): each now refuses
+# in shape instead of crashing as on main.
+_p = packet([{"id": "ok", "claim": SKY,
+              "drawer": "developing", "sources": [A]}])
+_p[(1, 2)] = "x"
+_r = check_packet(_p)
+eq("tuple key: BLOCKED with the marker",
+   (_r["verdict"], _r["packet_sha256"]),
+   ("BLOCKED", _MARKER))
+_p = packet([{"id": "ok", "claim": SKY,
+              "drawer": "developing", "sources": [A]}])
+_p["big"] = 10 ** 5000
+_r = check_packet(_p)
+eq("integer past the digit limit: BLOCKED with the marker",
+   (_r["verdict"], _r["packet_sha256"]),
+   ("BLOCKED", _MARKER))
+_p = packet([{"id": "ok", "claim": SKY,
+              "drawer": "developing", "sources": [A]}])
+_p["self"] = _p
+_r = check_packet(_p)
+eq("self-containing packet: BLOCKED", _r["verdict"],
+   "BLOCKED")
+eq("self-containing packet: circular named",
+   any("contains itself" in e for e in _r["shape_errors"]),
+   True)
+eq("self-containing packet: nothing graded",
+   _r["claims"], [])
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

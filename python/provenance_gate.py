@@ -107,21 +107,60 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
   title, a parent name, a key, or an extra field. Refusal
   messages show the escaped form ('\\ud800'), never the raw
   character, so the refusal itself is safe to print and to
-  encode strictly. A packet nested too deeply for the walk
-  refuses the same way (RecursionError caught, as in the
-  Nursery's rollback guard). The packet hash is computed
-  with surrogatepass, so a refused packet still carries a
+  encode strictly. The packet hash is computed with
+  surrogatepass, so a refused packet still carries a
   packet_sha256 while every well-formed packet's hash is
   byte-identical to main's; the walk is linear in packet
   size, like the hashing it precedes, so a refusal costs
   one pass, never a rescan per field.
+- The walk is ITERATIVE and the depth limit is the gate's
+  own stated number (round 3, on Claude's re-grade of the
+  round-2 head): a packet may nest at most 100 levels --
+  the packet dict is level 1, stepping into a dict value
+  or a list item adds one level, field names ride at
+  their dict's level -- and a value deeper than that
+  refuses the packet whole, BLOCKED, "nested too deeply".
+  Round 2's recursive walk refused at the INTERPRETER's
+  recursion limit instead, and the encoder's limit differs
+  from the walk's: on Python 3.11 a packet nested 992-995
+  deep passed the walk, failed the hash, and came back
+  CLEAR TO POST carrying the fallback marker hash, a
+  receipt tied to no packet. Two guards close that whole
+  class: the fixed depth limit, identical on every
+  Python; and the hashing guard -- if hashing a packet
+  or its receipt fails for ANY reason, the receipt is
+  BLOCKED and may carry the marker; a CLEARED receipt
+  never carries it. (Stated cost: main on 3.12/3.13
+  accepts nesting to roughly 8,900 levels; this gate
+  refuses past 100. No sensible packet comes close.) A
+  packet that contains itself (a circular reference,
+  buildable only in Python) refuses the same way.
+  Rendering escapes ONLY the characters that cannot be
+  encoded strictly -- a lone surrogate is shown as
+  '\\ud800' -- while accented letters and emoji print
+  raw, so a well-formed receipt renders byte-identically
+  to main's; round 2 copied the packet title into the
+  receipt raw, and a broken character in it crashed the
+  command line at print time. Validation error lines
+  name the claim in the AUTHOR'S spelling, as the
+  receipt does (round 2 fixed the receipt; the error
+  lines still showed the folded id).
 - A refused claim's duplicate notice does not depend on
-  listing order: when an over-limit claim's folded id
-  matches another claim's in the same packet, the receipt
-  names the pair as duplicates whichever claim is listed
-  first and whether both were refused -- round 1 recorded
-  the refused id but said nothing when the graded twin was
+  listing order: when a refused claim's folded id matches
+  another claim's in the same packet, the receipt names
+  the pair as duplicates whichever claim is listed first
+  and whether both were refused -- round 1 recorded the
+  refused id but said nothing when the graded twin was
   listed first, or when both twins were over the limit.
+  A TEXT-FAULTED twin follows the same rule as an
+  over-limit one (round 3): listed after its good twin it
+  leaves the good claim graded; listed before, the good
+  twin is refused as a duplicate and the id stays taken.
+  Round 2's notice named one pair per group, so with
+  three matching claims one spelling went unnamed, and
+  two text-faulted twins got no notice at all; the notice
+  is now one per folded-id group, listing EVERY spelling
+  in the group.
 - The earned drawer is a floor measured from the evidence, never
   the ceiling by default (Qwen withdrawal, Dec 21, 2026): working-
   but-certified only when >=2 effective roots AND Nursery status is
@@ -613,8 +652,8 @@ def packet_sha256(packet):
 # names and unknown fields are walked too: both enter the
 # packet hash exactly as the known values do. Non-text keys
 # and non-text values are not text and are not checked (the
-# walk never crashes on them; json's own refusal of mixed
-# key types at hash time is main's behaviour, unchanged).
+# walk never crashes on them; what hashing then does with
+# them is covered by the hashing guard in check_packet).
 # The pass is linear in packet size -- one visit per string,
 # no per-field rescans -- the same order as the hashing it
 # precedes, so even a 101-source refusal pays one walk.
@@ -623,6 +662,53 @@ NURSERY_REASON_LIMIT = 10000  # Nursery.contradict's own cap:
 # string <= 10000 chars". The gate checks the reason here,
 # at the door, instead of letting contradict()'s ValueError
 # escape check_packet raw, as it did on main.
+
+# The gate's stated depth limit (round 3): a packet may
+# nest at most this many levels. A LEVEL is counted over
+# every value: the packet dict is level 1, a value reached
+# by stepping into a dict value or a list/tuple item sits
+# one level deeper than the container holding it, and
+# field names ride at their dict's level (they add no
+# level of their own). A value deeper than the limit
+# refuses the packet whole. Round 2's walk was recursive
+# and refused at the interpreter's recursion limit, which
+# is not one number: the walk and the JSON encoder stopped
+# at different depths, and on Python 3.11 a packet nested
+# 992-995 deep passed the walk, failed the hash, and was
+# CLEARED carrying the fallback marker hash (Claude's
+# re-grade). The walk below is iterative, so this limit
+# is the same on 3.11, 3.12 and 3.13 by construction.
+# Stated cost: main on 3.12/3.13 accepts nesting to
+# roughly 8,900 levels; this gate refuses past 100. No
+# sensible packet comes close -- a normal claim's deepest
+# value (a parent label) sits at level 7.
+MAX_PACKET_DEPTH = 100
+
+# The marker a receipt carries when a hash cannot be
+# computed at all (round 2's fallback string, kept so the
+# value is unchanged). Round 3's rule: the marker may
+# appear ONLY on a BLOCKED receipt -- a packet or receipt
+# that fails hashing is refused, never cleared under a
+# hash tied to no packet.
+UNHASHABLE_MARKER = hashlib.sha256(
+    b"provenance-gate: packet too deeply nested to hash"
+).hexdigest()
+
+
+def _escape_broken(text):
+    """Escape ONLY the characters that cannot be encoded
+    strictly -- lone surrogates, shown as \\uXXXX -- and
+    leave every other character raw: accented letters and
+    emoji print as themselves, so a well-formed receipt
+    renders byte-identically to main's. Used by render():
+    text the receipt copies raw (the packet title above
+    all) must not crash the command line at print time,
+    as a broken character in the title did in round 2."""
+    if not any("\ud800" <= ch <= "\udfff" for ch in text):
+        return text
+    return "".join(
+        f"\\u{ord(ch):04x}" if "\ud800" <= ch <= "\udfff"
+        else ch for ch in text)
 
 
 def _lone_surrogate(text):
@@ -643,56 +729,46 @@ def _text_pass(packet):
     and showing the broken character ESCAPED (ascii form), so
     every message encodes strictly and prints safely. faulted
     is the set of claim indices carrying a text fault: those
-    claims are not graded. fatal is True when the packet is
-    nested too deeply for the walk itself (RecursionError,
-    caught and refused in the Nursery's rollback idiom):
-    nothing in it is graded."""
+    claims are not graded. fatal is True when the packet
+    itself is refused whole -- nested deeper than
+    MAX_PACKET_DEPTH, or containing itself: nothing in it
+    is graded.
+
+    The walk is iterative (an explicit stack, no recursion),
+    so the depth limit is the gate's own number on every
+    Python. Levels: the packet dict is level 1; stepping
+    into a dict value or a list/tuple item adds one level;
+    field names ride at their dict's level. Containers on
+    the current path are tracked by identity, so a circular
+    reference is refused instead of walking forever (a
+    shared, non-circular substructure is walked once per
+    place it appears, exactly as hashing reads it)."""
     errors = []
     faulted = set()
 
     def segment(key):
         return key if key.isidentifier() else repr(key)
 
-    def visit(node, path, claim_index):
-        if isinstance(node, str):
-            bad = _lone_surrogate(node)
-            if bad is not None:
-                errors.append(
-                    f"text fault at {path}: the string holds "
-                    f"the lone surrogate {ascii(bad)}, half "
-                    "of a broken character -- refused at the "
-                    "door, before hashing")
-                if claim_index is not None:
-                    faulted.add(claim_index)
-            return
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if isinstance(key, str):
-                    bad = _lone_surrogate(key)
-                    if bad is not None:
-                        errors.append(
-                            f"text fault at {path}: a field "
-                            f"name holds the lone surrogate "
-                            f"{ascii(bad)}, half of a broken "
-                            "character -- refused at the "
-                            "door, before hashing")
-                        if claim_index is not None:
-                            faulted.add(claim_index)
-                    visit(value, f"{path}.{segment(key)}",
-                          claim_index)
-                else:
-                    visit(value, path, claim_index)
-            return
-        if isinstance(node, (list, tuple)):
-            for i, value in enumerate(node):
-                visit(value, f"{path}[{i}]", claim_index)
-            return
-        # Any other value (number, bool, None, a set in a
-        # Python-built packet) carries no text: nothing to
-        # check, and the walk does not crash on it.
+    def too_deep(path):
+        return ([f"packet nested too deeply: a value at "
+                 f"{path} sits past the gate's stated limit "
+                 f"of {MAX_PACKET_DEPTH} levels (the packet "
+                 "dict is level 1) -- refused at the door, "
+                 "before hashing"], set(), True)
+
+    def circular(path):
+        return ([f"packet contains itself: a circular "
+                 f"reference at {path} -- refused at the "
+                 "door, before hashing"], set(), True)
 
     try:
+        # Stack entries: (node, path, claim_index, level,
+        # exit_id). exit_id is set on a sentinel entry that
+        # removes a container id from the ancestor set when
+        # its subtree is done. Children are pushed in
+        # reverse so they are visited in packet order.
         if isinstance(packet, dict):
+            roots = []
             for key, value in packet.items():
                 if isinstance(key, str):
                     bad = _lone_surrogate(key)
@@ -705,15 +781,89 @@ def _text_pass(packet):
                             "door, before hashing")
                 if key == "claims" and isinstance(value, list):
                     for i, item in enumerate(value):
-                        visit(item, f"packet.claims[{i}]", i)
+                        # The claims list is level 2; each
+                        # claim, a list item, is level 3.
+                        roots.append(
+                            (item, f"packet.claims[{i}]", i, 3))
                 else:
-                    visit(value,
-                          "packet." + (segment(key)
-                                       if isinstance(key, str)
-                                       else "field"),
-                          None)
+                    roots.append(
+                        (value,
+                         "packet." + (segment(key)
+                                      if isinstance(key, str)
+                                      else "field"),
+                         None, 2))
+            stack = [(node, path, ci, level, None)
+                     for node, path, ci, level
+                     in reversed(roots)]
+            active = {id(packet)}
         else:
-            visit(packet, "packet", None)
+            stack = [(packet, "packet", None, 1, None)]
+            active = set()
+        while stack:
+            node, path, claim_index, level, exit_id = \
+                stack.pop()
+            if exit_id is not None:
+                active.discard(exit_id)
+                continue
+            if level > MAX_PACKET_DEPTH:
+                return too_deep(path)
+            if isinstance(node, str):
+                bad = _lone_surrogate(node)
+                if bad is not None:
+                    errors.append(
+                        f"text fault at {path}: the string "
+                        f"holds the lone surrogate "
+                        f"{ascii(bad)}, half of a broken "
+                        "character -- refused at the door, "
+                        "before hashing")
+                    if claim_index is not None:
+                        faulted.add(claim_index)
+                continue
+            if isinstance(node, dict):
+                if id(node) in active:
+                    return circular(path)
+                active.add(id(node))
+                stack.append(
+                    (None, path, claim_index, level, id(node)))
+                for key, value in reversed(
+                        list(node.items())):
+                    if isinstance(key, str):
+                        bad = _lone_surrogate(key)
+                        if bad is not None:
+                            errors.append(
+                                f"text fault at {path}: a "
+                                f"field name holds the lone "
+                                f"surrogate {ascii(bad)}, "
+                                "half of a broken character "
+                                "-- refused at the door, "
+                                "before hashing")
+                            if claim_index is not None:
+                                faulted.add(claim_index)
+                        stack.append(
+                            (value,
+                             f"{path}.{segment(key)}",
+                             claim_index, level + 1, None))
+                    else:
+                        stack.append(
+                            (value, path, claim_index,
+                             level + 1, None))
+                continue
+            if isinstance(node, (list, tuple)):
+                if id(node) in active:
+                    return circular(path)
+                active.add(id(node))
+                stack.append(
+                    (None, path, claim_index, level, id(node)))
+                for i in range(len(node) - 1, -1, -1):
+                    stack.append(
+                        (node[i], f"{path}[{i}]", claim_index,
+                         level + 1, None))
+                continue
+            # Any other value (number, bool, None, a set in
+            # a Python-built packet) carries no text the
+            # walk checks: nothing to do, and the walk does
+            # not crash on it. (What hashing does with it is
+            # the hashing guard's business, in check_packet.)
         # The one length limit the walk owes: a contradiction
         # reason past the Nursery's own cap crashes in
         # contradict() on main. Navigated directly, not by
@@ -744,14 +894,45 @@ def _text_pass(packet):
                             "door instead of crashing there")
                         faulted.add(i)
     except RecursionError:
+        # The walk itself is iterative now; this catch is
+        # the seatbelt for anything else in the pass that
+        # still recurses (the reason navigation does not).
         return (["packet nested too deeply: the text pass "
                  "cannot walk it -- refused at the door, "
                  "before hashing"], set(), True)
     return errors, faulted, False
 
 
+def _container_depth(value):
+    """The deepest level of a standalone value, counted as
+    _text_pass counts (the value itself is level 1, each
+    step into a dict value or list/tuple item adds one);
+    infinite on a circular reference. Iterative. Used for
+    the receipt's title: a title too deep to show is
+    replaced before render() can trip over it."""
+    best = 0
+    active = set()
+    stack = [(value, 1, None)]
+    while stack:
+        node, level, exit_id = stack.pop()
+        if exit_id is not None:
+            active.discard(exit_id)
+            continue
+        best = max(best, level)
+        if isinstance(node, (dict, list, tuple)):
+            if id(node) in active:
+                return float("inf")
+            active.add(id(node))
+            stack.append((None, level, id(node)))
+            children = node.values() \
+                if isinstance(node, dict) else node
+            for child in children:
+                stack.append((child, level + 1, None))
+    return best
+
+
 def _validate_claim(claim, seen_ids, refused_ids=None,
-                    claim_index=None):
+                    claim_index=None, faulted_ids=None):
     """Return (errors, normalized claim or None).
 
     seen_ids is the packet's claim-id registry, {folded id:
@@ -761,6 +942,12 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
     refused at the source limit, {folded id: (packet index,
     raw spelling)}: an id refused earlier in the packet stays
     taken, exactly as if the refused claim had been validated.
+    faulted_ids is the same registry for claims refused at
+    the door for a text fault: a text-faulted twin follows
+    the over-limit rule -- a good claim listed BEFORE it
+    grades (the registry is only consulted for claims listed
+    after it), and one listed after it is refused as a
+    duplicate, the id taken.
 
     The claim id is normalised ONCE, here, under the house
     fold (the Nursery's full key): the normalised claim
@@ -770,7 +957,10 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
     folded them -- a spacing or case variant of an earlier id
     passed here and then either crashed in the Nursery
     (duplicate observation) or borrowed the earlier claim's
-    roots through the shared association."""
+    roots through the shared association. Error lines name
+    the claim in the AUTHOR'S spelling (label below), as
+    the receipt does: the folded id is for comparing and
+    for the Nursery, never for showing the author."""
     if isinstance(seen_ids, set):
         seen_ids = {key: key for key in seen_ids}
     errors = []
@@ -778,6 +968,7 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
         return ["claim is not an object"], None
     raw_cid = claim.get("id")
     cid = "<unnamed>"
+    label = raw_cid if _is_text(raw_cid) else "<unnamed>"
     folded_cid = None
     if not _is_text(raw_cid):
         errors.append("claim id missing or empty")
@@ -816,54 +1007,64 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
                 "under the house fold; that claim was refused "
                 "at the source limit, and a refused claim's "
                 "id stays taken")
+        elif faulted_ids is not None \
+                and folded_cid in faulted_ids \
+                and claim_index is not None \
+                and faulted_ids[folded_cid][0] < claim_index:
+            errors.append(
+                f"duplicate claim id {raw_cid!r}: the same "
+                f"claim as {faulted_ids[folded_cid][1]!r} "
+                "under the house fold; that claim was refused "
+                "at the door for a text fault, and a refused "
+                "claim's id stays taken")
         seen_ids.setdefault(folded_cid, raw_cid)
     if not _is_text(claim.get("claim")):
-        errors.append(f"{cid}: claim text missing or empty")
+        errors.append(f"{label}: claim text missing or empty")
     drawer = claim.get("drawer", "reported")
     if drawer not in DRAWER_RANK:
-        errors.append(f"{cid}: unknown drawer {drawer!r}")
+        errors.append(f"{label}: unknown drawer {drawer!r}")
     sources = claim.get("sources", [])
     if not isinstance(sources, list):
-        errors.append(f"{cid}: sources is not a list")
+        errors.append(f"{label}: sources is not a list")
         sources = []
     for i, src in enumerate(sources):
         if not isinstance(src, dict):
-            errors.append(f"{cid}: source {i} is not an object")
+            errors.append(f"{label}: source {i} is not an object")
             continue
         if not _is_text(src.get("root")) \
                 or not _identity(src["root"]):
-            errors.append(f"{cid}: source {i} root missing or empty")
+            errors.append(f"{label}: source {i} root missing or empty")
         else:
             fault = _name_fault(src["root"])
             if fault is not None:
                 errors.append(
-                    f"{cid}: source {i} root {src['root']!r} "
+                    f"{label}: source {i} root {src['root']!r} "
                     f"refused: {fault}")
         if not _is_text(src.get("quote")) or not _norm_quote(src["quote"]) \
                 or len(src["quote"]) > 10000:
-            errors.append(f"{cid}: source {i} quote missing, empty, "
+            errors.append(f"{label}: source {i} quote missing, empty, "
                           "or over 10000 chars")
         if "independent" in src and not isinstance(src["independent"], bool):
-            errors.append(f"{cid}: source {i} independent is not a bool")
+            errors.append(f"{label}: source {i} independent is not a bool")
         if "parents" in src and src["parents"] is not None and (
                 not isinstance(src["parents"], list) or
                 any(not _is_text(p) for p in src["parents"])):
-            errors.append(f"{cid}: source {i} parents must be null "
+            errors.append(f"{label}: source {i} parents must be null "
                           "(undeclared) or a list of labels")
     contradictions = claim.get("contradictions", [])
     if not isinstance(contradictions, list):
-        errors.append(f"{cid}: contradictions is not a list")
+        errors.append(f"{label}: contradictions is not a list")
         contradictions = []
     seen_con = {}
     norm_contradictions = []
     for i, con in enumerate(contradictions):
         if not isinstance(con, dict):
-            errors.append(f"{cid}: contradiction {i} is not an object")
+            errors.append(f"{label}: contradiction {i} is not an object")
             continue
         for field in ("id", "reason", "source"):
             if not _is_text(con.get(field)):
                 errors.append(
-                    f"{cid}: contradiction {i} {field} missing or empty")
+                    f"{label}: contradiction {i} {field} missing or empty")
         # Contradiction ids and sources are names the gate
         # passes to the Nursery (contradict), so they are
         # checked and normalised exactly like claim ids:
@@ -878,13 +1079,13 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
             fault = _name_fault(con["id"])
             if fault is not None:
                 errors.append(
-                    f"{cid}: contradiction {i} id {con['id']!r} "
+                    f"{label}: contradiction {i} id {con['id']!r} "
                     f"refused: {fault}")
             else:
                 key = _identity(con["id"])
                 if key in seen_con:
                     errors.append(
-                        f"{cid}: duplicate contradiction id "
+                        f"{label}: duplicate contradiction id "
                         f"{con['id']!r}: the same contradiction "
                         f"as {seen_con[key]!r} under the house "
                         "fold")
@@ -893,10 +1094,10 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
             fault = _name_fault(con["source"])
             if fault is not None:
                 errors.append(
-                    f"{cid}: contradiction {i} source "
+                    f"{label}: contradiction {i} source "
                     f"{con['source']!r} refused: {fault}")
         if "resolved" in con and not isinstance(con["resolved"], bool):
-            errors.append(f"{cid}: contradiction {i} resolved is not a bool")
+            errors.append(f"{label}: contradiction {i} resolved is not a bool")
         if _is_text(con.get("id")) and _is_text(con.get("source")):
             ncon = dict(con)
             ncon["id"] = _identity(con["id"])
@@ -1198,9 +1399,17 @@ def check_packet(packet, anchored_roots=None):
                         refused_ids.setdefault(
                             _identity(raw_cid), (i, raw_cid))
         # A text-faulted claim's id stays taken too, under the
-        # same house rule as a limit refusal -- when the id
-        # itself is clean text the packet can be checked
-        # against, a later twin is refused as a duplicate.
+        # same house rule as a limit refusal -- but in the
+        # refused_ids SHAPE (an index-keyed registry consulted
+        # only for claims listed AFTER it), not in seen_ids:
+        # round 2 registered it in seen_ids before any
+        # validation, so a good claim listed BEFORE its
+        # faulted twin was refused as the duplicate and never
+        # graded (Claude's round-3 break 4). Now the faulted
+        # twin behaves exactly like an over-limit one: the
+        # good twin listed first grades, the one listed after
+        # is refused as a duplicate.
+        faulted_ids = {}
         for i in sorted(text_faulted):
             claim = claims[i]
             if not isinstance(claim, dict):
@@ -1210,28 +1419,31 @@ def check_packet(packet, anchored_roots=None):
                     and _lone_surrogate(raw_cid) is None \
                     and _name_fault(raw_cid) is None \
                     and _identity(raw_cid):
-                seen_ids.setdefault(_identity(raw_cid), raw_cid)
+                faulted_ids.setdefault(
+                    _identity(raw_cid), (i, raw_cid))
         for i, claim in enumerate(claims):
             if i in over_limit or i in text_faulted:
                 continue
             errors, normalized = _validate_claim(
                 claim, seen_ids, refused_ids=refused_ids,
-                claim_index=i)
+                claim_index=i, faulted_ids=faulted_ids)
             if errors:
                 claim_errors[i] = errors
                 shape_errors.extend(errors)
                 continue
             rows.append(check_claim(nursery, normalized, {_identity_keys(r) for r in anchored_roots} if anchored_roots is not None else None))
-        # Duplicate notice for refused twins (round 2): when
-        # an over-limit claim's folded id matches another
-        # claim's in this packet, the pair is named as
-        # duplicates whichever is listed first -- round 1
-        # spoke only when the graded twin was validated after
-        # its refused twin (the _validate_claim branch above)
-        # and stayed silent when the graded twin came first,
-        # or when both twins were over the limit. This pass
-        # speaks for exactly those silent orders, and skips
-        # any pair a validation error already named.
+        # Duplicate notice for refused twins (round 2, widened
+        # round 3): when a REFUSED claim's folded id -- refused
+        # at the source limit or at the door for a text fault --
+        # matches another claim's in this packet, the group is
+        # named as duplicates whichever claim is listed first
+        # and whether both were refused. Round 2 spoke only
+        # for over-limit groups and named one pair, so two
+        # text-faulted twins got no notice and a three-claim
+        # group lost a spelling. The notice is now ONE per
+        # folded-id group, listing EVERY distinct spelling in
+        # the group, and it is skipped only when validation's
+        # own duplicate errors already named every spelling.
         groups = {}
         for i, claim in enumerate(claims):
             if not isinstance(claim, dict):
@@ -1242,35 +1454,59 @@ def check_packet(packet, anchored_roots=None):
                     or not _identity(raw_cid):
                 continue
             groups.setdefault(_identity(raw_cid), []).append(
-                (i, raw_cid, i in over_limit))
+                (i, raw_cid,
+                 i in over_limit or i in text_faulted))
         for members in groups.values():
             refused = [m for m in members if m[2]]
             if not refused or len(members) < 2:
                 continue
-            if any("duplicate claim id" in e
-                   for i, _raw, _r in members
-                   for e in claim_errors.get(i, [])):
+            spellings = []
+            for _i, raw, _r in members:
+                if raw not in spellings:
+                    spellings.append(raw)
+            named = [e for i, _raw, _r in members
+                     for e in claim_errors.get(i, [])
+                     if "duplicate claim id" in e]
+            if all(any(f"{s!r}" in e for e in named)
+                   for s in spellings):
                 continue
-            _ri, refused_raw, _ = refused[0]
-            other_raw = next(raw for i, raw, _r in members
-                             if i != _ri)
             shape_errors.append(
-                f"duplicate claim id {other_raw!r}: the same "
-                f"claim as {refused_raw!r} under the house "
-                "fold; that claim was refused at the source "
-                "limit, and a refused claim's id stays taken")
+                "duplicate claim id: "
+                + ", ".join(f"{s!r}" for s in spellings)
+                + " are the same claim under the house "
+                "fold; a refused claim's id stays taken")
     blocked = bool(shape_errors) or any(r["blocked"] for r in rows)
     try:
         packet_hash = packet_sha256(packet)
-    except RecursionError:
-        # A packet the walk refused for depth can still be
-        # too deep for the JSON encoder: the receipt carries
-        # the hash of this fixed marker instead of a hash it
-        # cannot compute -- stated plainly, never a crash.
-        packet_hash = hashlib.sha256(
-            b"provenance-gate: packet too deeply nested to hash"
-        ).hexdigest()
-    receipt = {"packet": packet.get("packet", "unnamed"),
+    except Exception as exc:
+        # The hashing guard (round 3): hashing can fail for
+        # reasons beyond depth -- mixed key types under
+        # sort_keys, a tuple key, an integer past the str
+        # digit limit, in packets built in Python. Whatever
+        # the reason, the packet is REFUSED and the receipt
+        # carries the marker; round 2's fallback substituted
+        # the marker on RecursionError alone and left the
+        # verdict as computed, so a packet could be CLEARED
+        # under a hash tied to no packet (the 3.11 window).
+        # A cleared receipt never carries the marker.
+        packet_hash = UNHASHABLE_MARKER
+        shape_errors.append(
+            f"packet could not be hashed "
+            f"({type(exc).__name__}) -- refused at the door; "
+            "the receipt carries a marker, not a hash of "
+            "this packet")
+        blocked = True
+    title = packet.get("packet", "unnamed")
+    if not isinstance(title, str) \
+            and _container_depth(title) >= MAX_PACKET_DEPTH:
+        # The title is copied into the receipt and render()
+        # prints it: a title nested thousands deep crashed
+        # render on 3.11 (round 3, break 2). The packet is
+        # already refused for depth by the text pass; the
+        # receipt shows this placeholder instead of the
+        # structure itself.
+        title = "(packet title nested too deeply to show)"
+    receipt = {"packet": title,
                "roots_declared_only": anchored_roots is None,
                "parents_all_explicit": bool(rows) and all(
                    r["parents_all_explicit"] for r in rows),
@@ -1279,9 +1515,23 @@ def check_packet(packet, anchored_roots=None):
                "packet_sha256": packet_hash,
                "verdict": "BLOCKED" if blocked else "CLEAR TO POST",
                "shape_errors": shape_errors, "claims": rows}
-    canon = json.dumps(receipt, sort_keys=True, ensure_ascii=False)
-    receipt["receipt_sha256"] = hashlib.sha256(
-        canon.encode(errors="surrogatepass")).hexdigest()
+    try:
+        canon = json.dumps(receipt, sort_keys=True,
+                           ensure_ascii=False)
+        receipt["receipt_sha256"] = hashlib.sha256(
+            canon.encode(errors="surrogatepass")).hexdigest()
+    except Exception as exc:
+        # The receipt's own hash is guarded the same way
+        # (round 3): a title that cannot be written as JSON
+        # (a set, say) fails HERE, after the packet's hash
+        # succeeded. That failure is a refusal too -- never
+        # a crash, never a cleared receipt.
+        receipt["shape_errors"].append(
+            f"receipt could not be hashed "
+            f"({type(exc).__name__}) -- refused; the receipt "
+            "carries a marker, not a hash of this receipt")
+        receipt["verdict"] = "BLOCKED"
+        receipt["receipt_sha256"] = UNHASHABLE_MARKER
     return receipt
 
 
@@ -1314,7 +1564,14 @@ def render(receipt):
                   for d in row["deduped_sources"]]
         lines += [f"- {why}" for why in row["reasons"]]
         lines.append("")
-    return "\n".join(lines)
+    # Only the broken characters are escaped (round 3):
+    # _escape_broken rewrites lone surrogates as \uXXXX and
+    # leaves everything else -- Straße, emoji -- raw, so a
+    # well-formed receipt renders byte-identically to
+    # main's while a broken character copied into the
+    # receipt (the packet title, round 2) can no longer
+    # crash the print.
+    return _escape_broken("\n".join(lines))
 
 
 def correction_scan(report_path, terms):
