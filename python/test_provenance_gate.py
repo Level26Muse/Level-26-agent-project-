@@ -807,6 +807,303 @@ except ValueError as e:
     _direct = str(e)
 eq("check_claim itself refuses 101 sources",
    _direct is not None, True)
+
+# Grade fixes (Claude's grade of the limit build, Dec 22,
+# 2026): a refused claim's id was forgotten, and claim ids
+# were compared as typed while the Nursery folded them.
+# Plus the widened name audit: every name the gate passes
+# on is checked with the Nursery's own folding and limits,
+# counted or not, resolved or not.
+
+
+def _good_pair():
+    return [{"root": "a", "quote": "The sky is blue."},
+            {"root": "b", "quote": "The sky is blue today."}]
+
+
+def _contra(cid_, source, resolved=None):
+    con = {"id": cid_, "reason": "another report disagrees",
+           "source": source}
+    if resolved is not None:
+        con["resolved"] = resolved
+    return con
+
+
+# Fix 1, packet surface: refuse id "Big" at 101 sources,
+# then an under-limit claim reusing the id (another spelling
+# of it) is refused as a duplicate naming both spellings;
+# a different id in the same packet still counts.
+_r = check_packet(packet([
+    {"id": "Big", "claim": SKY, "drawer": "developing",
+     "sources": _many(101)},
+    {"id": "big", "claim": SKY, "drawer": "developing",
+     "sources": _good_pair()},
+    {"id": "other", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "d",
+                  "quote": "The sky is blue over the hills."},
+                 {"root": "e",
+                  "quote": "The sky is blue at dawn."}]},
+]))
+_dup = [e for e in _r["shape_errors"] if "duplicate claim id" in e]
+eq("refused id stays taken: verdict", _r["verdict"], "BLOCKED")
+eq("refused id stays taken: dup names both spellings",
+   len(_dup) == 1 and "'Big'" in _dup[0] and "'big'" in _dup[0],
+   True)
+eq("refused id stays taken: only the clean claim graded",
+   [row["id"] for row in _r["claims"]], ["other"])
+# Other order: the good claim is listed first and grades;
+# the over-limit twin is refused at the limit, not as a dup.
+_r = check_packet(packet([
+    {"id": "big", "claim": SKY, "drawer": "developing",
+     "sources": _good_pair()},
+    {"id": "Big", "claim": SKY, "drawer": "developing",
+     "sources": _many(101)},
+]))
+eq("good claim first: still graded",
+   [row["id"] for row in _r["claims"]], ["big"])
+eq("good claim first: packet blocked by the limit refusal",
+   _r["verdict"], "BLOCKED")
+eq("good claim first: no duplicate error",
+   any("duplicate claim id" in e for e in _r["shape_errors"]),
+   False)
+# Fix 1, check_claim surface (separately reachable): refuse
+# on a Nursery, then an under-limit claim with the same id
+# on the SAME Nursery is refused as a duplicate.
+_nur = _Nur()
+_, _cbig = _pg._validate_claim({
+    "id": "big", "claim": SKY, "drawer": "developing",
+    "sources": [{"root": f"r{i}",
+                 "quote": f"The sky is blue over place {i}",
+                 "parents": [], "independent": True}
+                for i in range(101)]}, set())
+try:
+    _pg.check_claim(_nur, _cbig)
+    _first = None
+except ValueError as e:
+    _first = str(e)
+eq("backstop refuses 101 (fix-1 pin setup)",
+   _first is not None and "exceeds the gate limit" in _first,
+   True)
+_, _csmall = _pg._validate_claim({
+    "id": "big", "claim": SKY, "drawer": "developing",
+    "sources": [{"root": "a", "quote": "The sky is blue.",
+                 "parents": [], "independent": True},
+                {"root": "b", "quote": "The sky is blue today.",
+                 "parents": [], "independent": True}]}, set())
+try:
+    _pg.check_claim(_nur, _csmall)
+    _second = None
+except ValueError as e:
+    _second = str(e)
+eq("refused id stays taken at check_claim",
+   _second is not None and "duplicate claim id" in _second,
+   True)
+
+# Fix 2: ids are normalised once, under the house fold, so
+# the duplicate check and the Nursery lookup agree. Claim 1
+# under a spacing variant ("a ") is accepted; claim 2 under
+# the plain spelling is the SAME claim -- on main it was
+# graded with claim 1's roots borrowed through the shared
+# Nursery association (root_count 3 on one witness of its
+# own, packet CLEAR TO POST).
+_C2 = {"root": "c", "quote": "The sky is blue over the hills."}
+_r = check_packet(packet([
+    {"id": "a ", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [A, B]},
+    {"id": "a", "claim": SKY, "drawer": "developing",
+     "sources": [_C2]},
+]), anchored_roots={"a", "b", "c"})
+_dup = [e for e in _r["shape_errors"] if "duplicate claim id" in e]
+eq("spacing variant is the same claim: verdict",
+   _r["verdict"], "BLOCKED")
+eq("spacing variant dup names both spellings",
+   len(_dup) == 1 and "claim id 'a'" in _dup[0]
+   and "'a '" in _dup[0], True)
+eq("spacing variant: first claim graded on its own roots",
+   [(row["id"], row["root_count"]) for row in _r["claims"]],
+   [("a", 2)])
+# The mirror order crashed on main (duplicate observation
+# 'a-obs0' out of the Nursery); in shape now.
+_r = check_packet(packet([
+    {"id": "a", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [A, B]},
+    {"id": " a", "claim": SKY, "drawer": "developing",
+     "sources": [_C2]},
+]), anchored_roots={"a", "b", "c"})
+eq("leading-space variant refused in shape, no crash",
+   _r["verdict"], "BLOCKED")
+eq("leading-space variant: only the first claim graded",
+   [(row["id"], row["root_count"]) for row in _r["claims"]],
+   [("a", 2)])
+# A genuinely distinct near id is unaffected (regression pin:
+# this one also passes on main).
+_r = check_packet(packet([
+    {"id": "a", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [A, B]},
+    {"id": "a-b", "claim": SKY, "drawer": "developing",
+     "sources": [_C2]},
+]), anchored_roots={"a", "b", "c"})
+eq("distinct near id graded on its own sources only",
+   [(row["id"], row["root_count"], row["witness_count"])
+    for row in _r["claims"]],
+   [("a", 2, 2), ("a-b", 1, 1)])
+
+# Amendment 3: the duplicate message names BOTH ids, in
+# either listing order; the first of the pair still grades.
+for _pair in (("Dup", "dup"), ("dup", "Dup")):
+    _r = check_packet(packet([
+        {"id": _pair[0], "claim": SKY, "drawer": "developing",
+         "sources": [{"root": "a", "quote": "The sky is blue."}]},
+        {"id": _pair[1], "claim": SKY, "drawer": "developing",
+         "sources": [{"root": "b",
+                      "quote": "The sky is blue today."}]},
+    ]))
+    _dup = [e for e in _r["shape_errors"]
+            if "duplicate claim id" in e]
+    eq(f"fold-duplicate ids block ({'/'.join(_pair)})",
+       _r["verdict"], "BLOCKED")
+    eq(f"dup message names both ids ({'/'.join(_pair)})",
+       len(_dup) == 1 and "'Dup'" in _dup[0]
+       and "'dup'" in _dup[0], True)
+    eq(f"first of the pair still graded ({'/'.join(_pair)})",
+       [row["id"] for row in _r["claims"]], ["dup"])
+
+# Widened name audit, row 1 + boundary: a claim id may fold
+# to at most 122 chars, so the observation labels built from
+# it ("<id>-obs99" at the 100-source cap) stay within the
+# Nursery's 128. The boundary pin exercises the LONGEST safe
+# id at the LAST observation index, not only at obs0.
+_r = check_packet(
+    packet([{"id": "x" * 122, "claim": SKY,
+             "drawer": "working-but-certified",
+             "sources": _many(100)}]),
+    anchored_roots={f"r{i}" for i in range(100)})
+eq("122-char claim id at the cap counts: roots",
+   _r["claims"][0]["root_count"], 100)
+eq("122-char claim id at the cap counts: witnesses",
+   _r["claims"][0]["witness_count"], 100)
+eq("122-char claim id at the cap: verdict",
+   _r["verdict"], "CLEAR TO POST")
+for _n in (123, 124, 128):
+    _bad_id = "x" * _n
+    _r = check_packet(packet([
+        {"id": _bad_id, "claim": SKY, "drawer": "developing",
+         "sources": _good_pair()}]))
+    eq(f"{_n}-char claim id refused in shape",
+       _r["verdict"], "BLOCKED")
+    eq(f"{_n}-char claim id not graded", _r["claims"], [])
+    eq(f"{_n}-char refusal names the safe length",
+       any("122" in e and _bad_id in e
+           for e in _r["shape_errors"]), True)
+# Row 2: names that GROW when folded (U+FDF A unfolds ~18x).
+_r = check_packet(packet([
+    {"id": "\ufdfa" * 8, "claim": SKY, "drawer": "developing",
+     "sources": _good_pair()}]))
+eq("fold-growing claim id refused in shape",
+   _r["verdict"], "BLOCKED")
+eq("fold-growing claim id not graded", _r["claims"], [])
+eq("fold-growing refusal names the folded length",
+   any("folds to 144" in e for e in _r["shape_errors"]), True)
+_r = check_packet(packet([
+    {"id": "growroot", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "\ufdfa" * 100,
+                  "quote": "The sky is blue."}]}]))
+eq("fold-growing root refused in shape",
+   _r["verdict"], "BLOCKED")
+eq("fold-growing root not graded", _r["claims"], [])
+eq("fold-growing root refusal names the folded length",
+   any("folds to 1800" in e for e in _r["shape_errors"]), True)
+# Row 3: contradiction ids the gate compared as typed while
+# the Nursery folded them (k beside K crashed in contradict).
+_r = check_packet(packet([
+    {"id": "kc", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "a", "quote": "The sky is blue."}],
+     "contradictions": [_contra("k", "wire"),
+                        _contra("K", "wire")]}]))
+_dupc = [e for e in _r["shape_errors"]
+         if "duplicate contradiction id" in e]
+eq("case-variant contradiction ids refused in shape",
+   _r["verdict"], "BLOCKED")
+eq("case-variant contradiction dup names both",
+   len(_dupc) == 1 and "'k'" in _dupc[0] and "'K'" in _dupc[0],
+   True)
+eq("case-variant contradiction claim not graded",
+   _r["claims"], [])
+# Row 4: contradiction id / source over the label limit --
+# the gate checked neither length at all.
+_r = check_packet(packet([
+    {"id": "kc", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "a", "quote": "The sky is blue."}],
+     "contradictions": [_contra("y" * 129, "wire")]}]))
+eq("over-long contradiction id refused in shape",
+   _r["verdict"], "BLOCKED")
+eq("over-long contradiction id names the limit",
+   any("129 chars as typed" in e for e in _r["shape_errors"]),
+   True)
+_r = check_packet(packet([
+    {"id": "kc", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "a", "quote": "The sky is blue."}],
+     "contradictions": [_contra("c1", "z" * 129)]}]))
+eq("over-long contradiction source refused in shape",
+   _r["verdict"], "BLOCKED")
+eq("over-long contradiction source names the limit",
+   any("129 chars as typed" in e for e in _r["shape_errors"]),
+   True)
+# Row 5: a contradiction id made only of accent marks --
+# nothing is left of it after folding.
+_r = check_packet(packet([
+    {"id": "kc", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "a", "quote": "The sky is blue."}],
+     "contradictions": [_contra("́́", "wire")]}]))
+eq("accent-only contradiction id refused in shape",
+   _r["verdict"], "BLOCKED")
+eq("accent-only refusal gives the reason",
+   any("nothing is left of it after folding" in e
+       for e in _r["shape_errors"]), True)
+# Combination (her least-sure, carried): a too-long claim id
+# AND a fold-growing root in one claim -- both faults named,
+# still no crash.
+_r = check_packet(packet([
+    {"id": "x" * 123, "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "\ufdfa" * 100,
+                  "quote": "The sky is blue."}]}]))
+eq("combined bad names refused in shape",
+   _r["verdict"], "BLOCKED")
+eq("combined bad names: claim not graded", _r["claims"], [])
+eq("combined bad names: both faults named",
+   any("122" in e for e in _r["shape_errors"])
+   and any("1800" in e for e in _r["shape_errors"]), True)
+# Amendment 2's deliberate-change pin: packet-level name
+# validation checks EVERY contradiction, resolved included.
+# On main this packet grades normally -- the resolved "K"
+# never reaches the Nursery, so nothing trips there. It
+# refuses now, at the door: which names are checked must not
+# depend on which findings end up counted.
+_r = check_packet(packet([
+    {"id": "kc2", "claim": SKY, "drawer": "developing",
+     "sources": [{"root": "a", "quote": "The sky is blue."}],
+     "contradictions": [_contra("k", "wire"),
+                        _contra("K", "wire", resolved=True)]}]))
+_dupc = [e for e in _r["shape_errors"]
+         if "duplicate contradiction id" in e]
+eq("resolved near-duplicate contradiction now refused "
+   "(deliberate change)", _r["verdict"], "BLOCKED")
+eq("resolved near-duplicate: dup message present",
+   len(_dupc) == 1, True)
+eq("resolved near-duplicate: claim not graded",
+   _r["claims"], [])
+# The mirror pin: the gate's fold IS the Nursery's fold on
+# every name the Nursery accepts, so validation (Nursery's
+# _label_keys) and normalisation (gate's _identity) cannot
+# drift apart unnoticed.
+from nursery import _label_keys as _nursery_keys  # noqa: E402
+
+for _name in ["a", " A ", "ᾳ", "ΑΙ", "α", "Ħal", "Ŧest",
+              "smørrebrød", "Root-A", "root-a​", "café",
+              "é", "  x  y ", "ß", "ﬀ", "ı",
+              "Œuvre", "k", "K"]:
+    eq(f"gate fold mirrors nursery fold: {_name!r}",
+       _pg._identity_keys(_name), _nursery_keys(_name, "name"))
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

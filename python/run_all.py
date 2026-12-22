@@ -62,7 +62,7 @@ ENTRIES = [
     ("provenance_gate.py --help", ["provenance_gate.py", "--help"], 0,
      "packet gate CLI; one ladder, proven not mintable", {}),
     ("test_provenance_gate.py", ["test_provenance_gate.py"], 0,
-     "295 checks; floor/echo/root fold unified/registry cap/absent parents held/parents audit all sources/shape/packet-hash, dual-key roots + group-counted anchoring, item 3: skipped repeat keeps its quote, best pairing: order-free counting (size, anchored groups, fixed source rule -- spelling and parents positions pinned by name), source limit: >100 sources per claim refused in shape at the packet head (raw list, any order, split does not recombine)", {}),
+     "367 checks; floor/echo/root fold unified/registry cap/absent parents held/parents audit all sources/shape/packet-hash, dual-key roots + group-counted anchoring, item 3: skipped repeat keeps its quote, best pairing: order-free counting (size, anchored groups, fixed source rule -- spelling and parents positions pinned by name), source limit: >100 sources per claim refused in shape at the packet head (raw list, any order, split does not recombine), refused ids stay taken + ids normalised once under the house fold (duplicate check and Nursery lookup agree; both spellings named), name audit: every name checked with the Nursery's own fold and limits (claim id folds to <=122 for the observation suffix; fold-growing, over-long, and accent-only names block in shape)", {}),
     ("test_resident_round.py", ["test_resident_round.py"], 0,
      "19 checks; process-split gate/bees/birds files+pids, no synthetic votes, absent parents held, mixed fidelity", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,

@@ -55,7 +55,36 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
   does not recombine -- each part is graded on its own.
   check_claim, the inner API, raises ValueError with the same
   message for direct callers. An honest claim over the limit
-  is split or trimmed by its author.
+  is split or trimmed by its author. A refused claim's id
+  stays taken: the packet pre-scan records it in the same
+  registry the duplicate check reads, and the check_claim
+  backstop records it against the Nursery it was refused on,
+  so a later claim reusing the id is refused as a duplicate
+  instead of counting as usual.
+- Every name the gate passes on -- claim ids, roots,
+  contradiction ids, contradiction sources -- is checked at
+  the door with the Nursery's own folding and limits (its
+  _label_keys, imported, not mirrored by hand): a name that
+  folds to nothing, or past the Nursery's 128-char label
+  limit as typed or after folding, blocks in shape with the
+  name and the reason, never a raw Nursery ValueError out of
+  check_packet. EVERY name in the packet is checked, counted
+  or not, resolved or not: refusing only the names that
+  reach the Nursery would make refusal depend on the pairing
+  outcome. (Deliberate cost: a packet main once graded
+  because a malformed name sat in an unused position -- a
+  resolved contradiction whose id folds onto an open one's --
+  now blocks.) Claim ids are held to a shorter folded limit,
+  122, so the observation labels built from them
+  ("<id>-obs99" at the 100-source cap) stay within 128.
+  Claim and contradiction ids are normalised ONCE, under the
+  house fold, before any comparison: the duplicate check and
+  the Nursery lookup read the same folded id, so two
+  spellings of one name ("a" / " a" / "A") are one claim --
+  on main the gate compared ids as typed while the Nursery
+  folded them, and a spacing variant either crashed the
+  packet (duplicate observation) or silently borrowed the
+  earlier claim's roots through the shared association.
 - The earned drawer is a floor measured from the evidence, never
   the ceiling by default (Qwen withdrawal, Dec 21, 2026): working-
   but-certified only when >=2 effective roots AND Nursery status is
@@ -100,10 +129,12 @@ import json
 import sys
 import unicodedata
 from pathlib import Path
+from weakref import WeakKeyDictionary
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from grade_ledger import support_assessment, CORROBORATING  # noqa: E402
 from nursery import Nursery  # noqa: E402
+from nursery import _label_keys as _nursery_label_keys  # noqa: E402
 
 # One ladder: proven is claimable in a packet only to be refused
 # by the ceiling below; nothing this gate earns reaches it.
@@ -140,6 +171,64 @@ def _source_limit_message(cid, count):
             "split or trim the claim; splitting the claim "
             "does not recombine its sources -- each part is "
             "graded on its own")
+
+
+# Name limits are the Nursery's, not the gate's own invention:
+# every name handed to the Nursery is labelled there under the
+# house fold with a 128-char cap, measured AFTER folding (its
+# _label_keys refuses a name that is over 128 chars as typed,
+# folds to nothing, or folds past 128). The gate used to
+# measure raw length with its own fold and pass the name on,
+# so names the Nursery refuses -- a 124-char claim id once the
+# "-obs0" suffix lands, a root that GROWS when folded (the
+# U+FDF A ligature unfolds ~18x), an over-long or
+# accent-only contradiction id -- reached the Nursery and
+# escaped check_packet as raw ValueErrors. Validation below
+# runs the Nursery's own _label_keys (imported, not mirrored:
+# the gate's _identity_keys agrees with it on every name the
+# Nursery accepts, pinned in the tests), so a bad name blocks
+# in shape, naming the name and the reason.
+NURSERY_LABEL_LIMIT = 128
+
+# A claim id gets a shorter folded budget: check_claim labels
+# each witness observation f"{cid}-obs{i}", and with at most
+# MAX_SOURCES_PER_CLAIM sources the largest index is 99, so
+# the longest suffix is "-obs99" (6 chars). A claim id may
+# fold to at most 122 chars, so even the 100th witness's
+# observation label stays within the Nursery's 128.
+MAX_CLAIM_ID_FOLDED_LEN = NURSERY_LABEL_LIMIT - len("-obs99")
+
+
+def _name_fault(value):
+    """Why the Nursery would refuse this name, or None. Runs the
+    Nursery's own _label_keys; the reason is spelled out from
+    the gate's fold (the same fold wherever the Nursery accepts
+    a name, so the numbers agree)."""
+    try:
+        _nursery_label_keys(value, "name")
+    except ValueError:
+        if not _identity(value):
+            return "nothing is left of it after folding"
+        if len(value) > NURSERY_LABEL_LIMIT:
+            return (f"{len(value)} chars as typed, over the "
+                    f"Nursery's {NURSERY_LABEL_LIMIT}-char "
+                    "label limit")
+        bare, full = _identity_keys(value)
+        if max(len(bare), len(full)) > NURSERY_LABEL_LIMIT:
+            return (f"it folds to {max(len(bare), len(full))} "
+                    f"chars, over the Nursery's "
+                    f"{NURSERY_LABEL_LIMIT}-char label limit")
+        return "the Nursery refuses it as a label"
+    return None
+
+
+# Claim ids refused at the check_claim source-limit backstop,
+# per Nursery, so the refusal is not forgotten: a later
+# check_claim on the same Nursery reusing the id is refused
+# as a duplicate. (The packet road keeps its own registry --
+# check_packet's seen_ids, fed by its pre-scan.) Weak keys:
+# the registry dies with the Nursery it guards.
+_REFUSED_AT_LIMIT = WeakKeyDictionary()
 
 
 def _is_text(value):
@@ -470,18 +559,73 @@ def packet_sha256(packet):
     return hashlib.sha256(canon.encode()).hexdigest()
 
 
-def _validate_claim(claim, seen_ids):
-    """Return (errors, normalized claim or None)."""
+def _validate_claim(claim, seen_ids, refused_ids=None,
+                    claim_index=None):
+    """Return (errors, normalized claim or None).
+
+    seen_ids is the packet's claim-id registry, {folded id:
+    first raw spelling}; a plain set of folded ids is accepted
+    and converted (registrations then stay local). refused_ids,
+    when given, is check_packet's pre-scan registry of claims
+    refused at the source limit, {folded id: (packet index,
+    raw spelling)}: an id refused earlier in the packet stays
+    taken, exactly as if the refused claim had been validated.
+
+    The claim id is normalised ONCE, here, under the house
+    fold (the Nursery's full key): the normalised claim
+    carries the folded id, so the duplicate check above and
+    every Nursery lookup downstream read the same string.
+    On main the check compared ids as typed while the Nursery
+    folded them -- a spacing or case variant of an earlier id
+    passed here and then either crashed in the Nursery
+    (duplicate observation) or borrowed the earlier claim's
+    roots through the shared association."""
+    if isinstance(seen_ids, set):
+        seen_ids = {key: key for key in seen_ids}
     errors = []
     if not isinstance(claim, dict):
         return ["claim is not an object"], None
-    cid = claim.get("id")
-    if not _is_text(cid) or not _identity(cid) or len(cid) > 128:
-        errors.append("claim id missing, empty, or over 128 chars")
-        cid = "<unnamed>"
-    elif cid in seen_ids:
-        errors.append(f"duplicate claim id {cid!r}")
-    seen_ids.add(cid)
+    raw_cid = claim.get("id")
+    cid = "<unnamed>"
+    folded_cid = None
+    if not _is_text(raw_cid):
+        errors.append("claim id missing or empty")
+    else:
+        fault = _name_fault(raw_cid)
+        if fault is not None:
+            errors.append(
+                f"claim id {raw_cid!r} refused: {fault}")
+        else:
+            folded_cid = _identity(raw_cid)
+            if len(folded_cid) > MAX_CLAIM_ID_FOLDED_LEN:
+                errors.append(
+                    f"claim id {raw_cid!r} folds to "
+                    f"{len(folded_cid)} chars: a claim id may "
+                    f"fold to at most {MAX_CLAIM_ID_FOLDED_LEN} "
+                    "chars, so the observation labels built "
+                    "from it stay within the Nursery's "
+                    f"{NURSERY_LABEL_LIMIT}-char label limit "
+                    "at the 100-source cap")
+                folded_cid = None
+            else:
+                cid = folded_cid
+    if folded_cid is not None:
+        if folded_cid in seen_ids:
+            errors.append(
+                f"duplicate claim id {raw_cid!r}: the same "
+                f"claim as {seen_ids[folded_cid]!r} under the "
+                "house fold")
+        elif refused_ids is not None \
+                and folded_cid in refused_ids \
+                and claim_index is not None \
+                and refused_ids[folded_cid][0] < claim_index:
+            errors.append(
+                f"duplicate claim id {raw_cid!r}: the same "
+                f"claim as {refused_ids[folded_cid][1]!r} "
+                "under the house fold; that claim was refused "
+                "at the source limit, and a refused claim's "
+                "id stays taken")
+        seen_ids.setdefault(folded_cid, raw_cid)
     if not _is_text(claim.get("claim")):
         errors.append(f"{cid}: claim text missing or empty")
     drawer = claim.get("drawer", "reported")
@@ -495,10 +639,15 @@ def _validate_claim(claim, seen_ids):
         if not isinstance(src, dict):
             errors.append(f"{cid}: source {i} is not an object")
             continue
-        if not _is_text(src.get("root")) or not _identity(src["root"]) \
-                or len(src["root"]) > 128:
-            errors.append(f"{cid}: source {i} root missing, empty, "
-                          "or over 128 chars")
+        if not _is_text(src.get("root")) \
+                or not _identity(src["root"]):
+            errors.append(f"{cid}: source {i} root missing or empty")
+        else:
+            fault = _name_fault(src["root"])
+            if fault is not None:
+                errors.append(
+                    f"{cid}: source {i} root {src['root']!r} "
+                    f"refused: {fault}")
         if not _is_text(src.get("quote")) or not _norm_quote(src["quote"]) \
                 or len(src["quote"]) > 10000:
             errors.append(f"{cid}: source {i} quote missing, empty, "
@@ -514,7 +663,8 @@ def _validate_claim(claim, seen_ids):
     if not isinstance(contradictions, list):
         errors.append(f"{cid}: contradictions is not a list")
         contradictions = []
-    seen_con = set()
+    seen_con = {}
+    norm_contradictions = []
     for i, con in enumerate(contradictions):
         if not isinstance(con, dict):
             errors.append(f"{cid}: contradiction {i} is not an object")
@@ -523,17 +673,49 @@ def _validate_claim(claim, seen_ids):
             if not _is_text(con.get(field)):
                 errors.append(
                     f"{cid}: contradiction {i} {field} missing or empty")
+        # Contradiction ids and sources are names the gate
+        # passes to the Nursery (contradict), so they are
+        # checked and normalised exactly like claim ids:
+        # EVERY contradiction is checked, open or resolved --
+        # refusing only the ones that reach the Nursery would
+        # make refusal depend on the pairing outcome. On main
+        # the duplicate check compared ids as typed while the
+        # Nursery folded them, so "k" beside "K" passed here
+        # and crashed in contradict; and an over-long or
+        # accent-only id or source crashed the same way.
         if _is_text(con.get("id")):
-            if con["id"] in seen_con:
-                errors.append(f"{cid}: duplicate contradiction id "
-                              f"{con['id']!r}")
-            seen_con.add(con["id"])
+            fault = _name_fault(con["id"])
+            if fault is not None:
+                errors.append(
+                    f"{cid}: contradiction {i} id {con['id']!r} "
+                    f"refused: {fault}")
+            else:
+                key = _identity(con["id"])
+                if key in seen_con:
+                    errors.append(
+                        f"{cid}: duplicate contradiction id "
+                        f"{con['id']!r}: the same contradiction "
+                        f"as {seen_con[key]!r} under the house "
+                        "fold")
+                seen_con.setdefault(key, con["id"])
+        if _is_text(con.get("source")):
+            fault = _name_fault(con["source"])
+            if fault is not None:
+                errors.append(
+                    f"{cid}: contradiction {i} source "
+                    f"{con['source']!r} refused: {fault}")
         if "resolved" in con and not isinstance(con["resolved"], bool):
             errors.append(f"{cid}: contradiction {i} resolved is not a bool")
+        if _is_text(con.get("id")) and _is_text(con.get("source")):
+            ncon = dict(con)
+            ncon["id"] = _identity(con["id"])
+            ncon["source"] = _identity(con["source"])
+            norm_contradictions.append(ncon)
     if errors:
         return errors, None
     return [], {"id": cid, "claim": claim["claim"], "drawer": drawer,
-                "sources": sources, "contradictions": contradictions}
+                "sources": sources,
+                "contradictions": norm_contradictions}
 
 
 def check_claim(nursery, claim, anchored_roots=None):
@@ -545,7 +727,23 @@ def check_claim(nursery, claim, anchored_roots=None):
     # is for callers who build a claim themselves. The count is
     # the raw list length, before folding or dedup, so no
     # listing order and no relabelling reaches around it.
+    # The refusal is RECORDED against this Nursery (the
+    # duplicate guard below): a refused claim's id stays
+    # taken, so a later under-limit claim reusing the id on
+    # the same Nursery is refused as a duplicate instead of
+    # counting as usual -- the hole Claude's grade found,
+    # where the gate never rejected a claim twice on one id.
+    folded_id = _identity(claim["id"])
+    refused_here = _REFUSED_AT_LIMIT.get(nursery) or {}
+    if folded_id in refused_here:
+        raise ValueError(
+            f"duplicate claim id {claim['id']!r}: the same "
+            f"claim as {refused_here[folded_id]!r} under the "
+            "house fold; that claim was refused at the source "
+            "limit, and a refused claim's id stays taken")
     if len(claim["sources"]) > MAX_SOURCES_PER_CLAIM:
+        _REFUSED_AT_LIMIT.setdefault(nursery, {})[folded_id] \
+            = claim["id"]
         raise ValueError(_source_limit_message(
             claim["id"], len(claim["sources"])))
     cid, text = claim["id"], claim["claim"]
@@ -743,7 +941,7 @@ def check_packet(packet, anchored_roots=None):
         shape_errors.append("packet claims missing, not a list, or empty")
         claims = []
     nursery = Nursery()
-    seen_ids, rows = set(), []
+    seen_ids, rows = {}, []
     # Source limit at the entry point's head, on the raw lists,
     # before any validation or counting anywhere in the packet:
     # no slow work precedes this refusal. It surfaces in the
@@ -751,6 +949,7 @@ def check_packet(packet, anchored_roots=None):
     # like every claim-level refusal this module makes -- and
     # the refused claim is skipped below, never counted.
     over_limit = set()
+    refused_ids = {}
     for i, claim in enumerate(claims):
         if not isinstance(claim, dict):
             continue
@@ -764,10 +963,28 @@ def check_packet(packet, anchored_roots=None):
             shape_errors.append(
                 _source_limit_message(cid, len(srcs)))
             over_limit.add(i)
+            # A refused claim's id stays taken (Claude's
+            # grade): record it in the registry the duplicate
+            # check reads, so a later claim reusing the id is
+            # refused as a duplicate instead of counting as
+            # usual. The refused claim's own name is checked
+            # here too -- every name in the packet is checked,
+            # counted or not.
+            raw_cid = claim.get("id")
+            if _is_text(raw_cid):
+                fault = _name_fault(raw_cid)
+                if fault is not None:
+                    shape_errors.append(
+                        f"claim id {raw_cid!r} refused: {fault}")
+                else:
+                    refused_ids.setdefault(
+                        _identity(raw_cid), (i, raw_cid))
     for i, claim in enumerate(claims):
         if i in over_limit:
             continue
-        errors, normalized = _validate_claim(claim, seen_ids)
+        errors, normalized = _validate_claim(
+            claim, seen_ids, refused_ids=refused_ids,
+            claim_index=i)
         if errors:
             shape_errors.extend(errors)
             continue
