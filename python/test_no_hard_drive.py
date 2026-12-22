@@ -32,6 +32,7 @@ ZWJ (U+200D) watch: deleted like all Cf; meaning-bearing ZWJ
 quotes -- abstain direction, labelled, distinct arm below is
 lexical English and does not cover it."""
 import sys
+from itertools import permutations
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from no_hard_drive import (NoHardDrive, Receipt, Source, _norm_identity,
@@ -155,6 +156,25 @@ cases = [
     ("source id barred-t variant (ŧ/t), two families",
      [Source("ŧ", "weather", "The sky is blue today"),
       Source("t", "optics", "The sky is blue on clear days")]),
+    # Seamfix (Claude grade of the foldfix head): the foldfix made
+    # ᾳ/ΑΙ one source by splitting ᾳ/α, which had been one. Each
+    # id carries both keys; the first three DECIDED at 3cb5692c.
+    ("source id dropped-iota variant (ᾳ/α), two families",
+     [Source("ᾳ", "weather", "The sky is blue today"),
+      Source("α", "optics", "The sky is blue on clear days")]),
+    ("source id dropped-iota word (σοφίᾳ/σοφία), two families",
+     [Source("σοφίᾳ", "weather", "The sky is blue today"),
+      Source("σοφία", "optics", "The sky is blue on clear days")]),
+    ("family dropped-iota variant (ᾳ/α) is echo",
+     [Source("a", "ᾳ", "The sky is blue today"),
+      Source("b", "α", "The sky is blue on clear days")]),
+    ("family iota-subscript variant (ᾳ/ΑΙ) is echo",
+     [Source("a", "ᾳ", "The sky is blue today"),
+      Source("b", "ΑΙ", "The sky is blue on clear days")]),
+    ("iota-mark-only family (U+0345) is no witness",
+     [Source("a", "\u0345", "The sky is blue today"), GOOD[1]]),
+    ("spacing iota-mark-only family (U+037A) is no witness",
+     [Source("a", "\u037a", "The sky is blue today"), GOOD[1]]),
     ("empty family is no witness",
      [Source("a", "", "The sky is blue today"), GOOD[1]]),
     ("whitespace-only family is no witness",
@@ -425,5 +445,37 @@ for attr in ("_min_families", "_min_support", "_max_age_days",
 r = m.decide(CLAIM)
 check("instance intact after deletion attempts",
       r.decision == "decide" and r.families == ("optics", "weather"))
+
+# Seamfix controls: the dual key must not over-merge. "α" and "αι"
+# share no key, so alone they stay two sources; and matching on
+# either key is not transitive pair by pair, so ids are grouped
+# before counting -- the verdict cannot depend on search order.
+_Q = ("The sky is blue today", "The sky is blue on clear days",
+      "The sky is blue this morning")
+
+
+def _decision(ids, fams):
+    m, _ = mind([Source(i, f, q) for i, f, q in zip(ids, fams, _Q)])
+    return m.decide(CLAIM)
+
+
+check("dual key: α and ΑΙ alone stay two sources",
+      _decision(("α", "ΑΙ"), ("f1", "f2")).decision == "decide")
+check("dual key: α and ΑΙ alone stay two families",
+      _decision(("a", "b"), ("α", "ΑΙ")).decision == "decide")
+check("dual key: bridged ids abstain in every search order",
+      {_decision(ids, ("f1", "f2", "f3")).decision
+       for ids in permutations(("α", "ᾳ", "ΑΙ"))} == {"abstain"})
+check("dual key: bridged families are one in every search order",
+      {_decision(("a", "b", "c"), fams).families
+       for fams in permutations(("α", "ᾳ", "ΑΙ"))} == {("αι",)})
+r = _decision(("ᾳ", "α"), ("f1", "f2"))
+check("dual key: receipt keeps original spellings",
+      [e[0] for e in r.entries] == ["ᾳ", "α"])
+# An iota-mark-only family consumes nothing, like any empty family.
+m, _ = mind([Source("a", "\u0345", _Q[0]), Source("a", "weather", _Q[0]),
+             GOOD[1]])
+check("iota-mark-only family consumes neither quote nor id",
+      m.decide(CLAIM).families == ("optics", "weather"))
 
 print("no-hard-drive tests ALL PASS")

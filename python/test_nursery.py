@@ -1826,5 +1826,104 @@ check("margin fsum: honest snapshots roll back exact "
       == _snap_live_c["sha256"]
       and Nursery().rollback(_copy.deepcopy(_snap_sorted_c))
       == _snap_sorted_c["sha256"])
+# Seamfix arm 1: the cancellation set above passes on the pre-fsum
+# code too, so it is a fidelity line, not a regression test. These
+# are cases that failed: three observations, not inserted in id
+# order, threshold equal to the naive margin. Rollback reloads them
+# in id order, and under naive summation the honest working
+# snapshot was refused. The first is Claude's original case; exact
+# summation puts its margin just under the threshold, so the claim
+# is demoted live and rollback agrees. In the second the claim
+# stays working. sum() is naive before Python 3.12 and compensated
+# after, so each case also runs with a naive sum() shadowed into
+# the module: these tests can fail on every Python.
+import nursery as _nmod
+
+
+def _naive_sum(values, start=0):
+    for _v in values:
+        start = start + _v
+    return start
+
+
+def _tuned_round_trip(threshold, rows, rival):
+    _n = Nursery(margin_threshold=threshold)
+    for _oid, _v in rows:
+        _n.observe(_oid, "work", "x", "src-" + _oid, parents=(), vector=_v)
+    _n.promote("work")
+    _n.observe("b1", "rival", "y", "src-b", parents=(), vector=rival)
+    _s = _n.snapshot()
+    try:
+        _ok = Nursery(margin_threshold=threshold).rollback(
+            _copy.deepcopy(_s)) == _s["sha256"]
+    except ValueError:
+        _ok = False
+    return _n.status("work"), _ok
+
+
+for _name, _want, _case in (
+        ("original case", "quarantine",
+         (0.009202080707983229,
+          (("a0", (0.5420600787413863, 0.35015682548393656)),
+           ("a2", (0.5898162087837199, 0.30259733867585303)),
+           ("a1", (0.6134688135464221, 0.20450315705214972))),
+          (0.7704071930775712, 0.5183524548838261))),
+        ("claim stays working", "working",
+         (0.7596463641466474,
+          (("a2", (0.51, -0.08)), ("a0", (0.95, -0.39)),
+           ("a1", (0.8, -0.38))),
+          (0.58, 0.9)))):
+    check(f"margin regression, {_name}: rolls back",
+          _tuned_round_trip(*_case)[1])
+    _nmod.sum = _naive_sum
+    try:
+        _got = _tuned_round_trip(*_case)
+    finally:
+        del _nmod.sum
+    check(f"margin regression, {_name}: rolls back under naive sum()",
+          _got == (_want, True))
+# Seamfix arm 2: no malformed snapshot may leak a raw exception from
+# migration. Every shape here is hash-consistent JSON; each raised
+# TypeError at 3cb5692c.
+_mw = Nursery()
+_mw.observe("a1", "alpha", "x", "src-a", parents=())
+_mw.observe("a2", "alpha", "x", "src-b", parents=())
+_mw.observe("b1", "beta", "y", "src-c", parents=())
+_mw.promote("alpha")
+_mw.consolidate("alpha", "beta", source_id="src-a")
+_snap_mw = _mw.snapshot()
+_MALFORMED = {
+    "duplicate edge with string weight":
+        lambda s: s["edges"].append(["alpha", "beta", "x"]),
+    "duplicate edge with null weight":
+        lambda s: s["edges"].append(["alpha", "beta", None]),
+    "config without min_roots":
+        lambda s: s["config"].pop("min_roots"),
+    "list inside roots":
+        lambda s: s["observations"]["a1"].update(roots=[["q"]]),
+    "list inside parents":
+        lambda s: s["observations"]["a1"].update(parents=[["q"]]),
+    "list as claim_key":
+        lambda s: s["observations"]["a1"].update(claim_key=["q"]),
+    "integer supersedes":
+        lambda s: s["associations"]["alpha"].update(supersedes=3),
+    "list as edge_source endpoint":
+        lambda s: s["edge_sources"].insert(
+            0, [["alpha"], "beta", [["src-a", 1]]]),
+}
+for _name, _break in _MALFORMED.items():
+    _bad = _copy.deepcopy(_snap_mw)
+    _break(_bad["state"])
+    _bad = _rehashed(_bad)
+    _before = _copy.deepcopy(_bad)
+    try:
+        _migrate(_bad)
+        _exc = None
+    except Exception as _e:  # noqa: BLE001 - the type IS the check
+        _exc = _e
+    check(f"migration refuses as ValueError: {_name}",
+          type(_exc) is ValueError
+          and str(_exc).startswith("migration refused: ")
+          and _bad == _before)
 
 print(f"nursery suite ALL PASS ({PASS} checks)")

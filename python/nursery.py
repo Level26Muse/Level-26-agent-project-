@@ -1794,12 +1794,9 @@ def migrate_legacy_snapshot(snapshot):
     left pointing at superseded tombstones, duplicate edge
     entries from a supersede migration that appended instead of
     merging -- is refused there forever unless someone chooses
-    to run it through here. The repairs are exactly four, each
-    logged in the returned action list; one further log line is
-    not a repair: the rebuild writes the edge list in canonical
-    sorted order, and when that sort changes the stored order a
-    "resort_edges" action is logged for it, so an empty action
-    list means the migration changed nothing at all:
+    to run it through here. There are five repairs, each logged
+    in the returned action list, so an empty list means the
+    migration changed nothing at all:
 
     (i)   a negative edge weight is clamped to 0.0 (the current
           decay rule's floor for that history: replay of a
@@ -1815,20 +1812,38 @@ def migrate_legacy_snapshot(snapshot):
     (iii) an edge (and its edge_sources entry) touching a
           superseded tombstone is dropped;
     (iv)  duplicate entries for one edge are deduplicated,
-          keeping the minimum weight.
+          keeping the minimum weight;
+    (v)   an edge list out of canonical order is re-sorted.
+          Rollback refuses the unsorted list and accepts the
+          sorted one, so this is a repair like the others.
 
     Integrity failures are refused, not repaired: a snapshot
     whose hash does not match its own state, a version this
     helper has no repair path for, non-finite JSON, or any
-    state the four repairs cannot make exact -- the repaired
+    state the repairs cannot make exact -- the repaired
     snapshot is validated by actually rolling it back into a
     scratch Nursery built from the snapshot's own config, and
-    any refusal there refuses the migration. The hash is
+    any refusal there refuses the migration. Every refusal is
+    a ValueError starting "migration refused: ": a malformed
+    shape that trips some other exception on the way is refused
+    in that form, with the original kept as its cause. The hash is
     recomputed over the repaired state; the input snapshot is
     never mutated. Returns (migrated_snapshot, actions); a
     snapshot needing no repair returns unchanged with an
     empty action list.
     """
+    try:
+        return _migrate_legacy_snapshot(snapshot)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(
+            "migration refused: malformed snapshot "
+            f"({type(exc).__name__}: {exc})") from exc
+
+
+def _migrate_legacy_snapshot(snapshot):
+    """Body of migrate_legacy_snapshot, which guards and documents it."""
     def refuse(msg):
         raise ValueError(f"migration refused: {msg}")
     if not isinstance(snapshot, dict) or \
@@ -1901,12 +1916,8 @@ def migrate_legacy_snapshot(snapshot):
             kept_order.append((a, b))
     state["edges"] = [[a, b, w] for (a, b), w in sorted(kept.items())]
     if kept_order != sorted(kept):
-        # The rebuild writes edges in canonical sorted order. That
-        # sort is structural, but when it changes the stored order
-        # it is a change to the snapshot, so it is logged like every
-        # other change (Claude blind grade, claim 2 break,
-        # reproduced): an empty action list again means the
-        # migration changed nothing at all.
+        # Repair (v). Logged like every other change (Claude blind
+        # grade, claim 2 break, reproduced).
         actions.append(("resort_edges",
                         tuple(sorted(kept))))
     sources = []
