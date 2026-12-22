@@ -367,17 +367,28 @@ def check_claim(nursery, claim, anchored_roots=None):
         reasons = list(promo["reasons"])
         status = nursery.status(cid)
     root_count = len(roots)
-    # Anchoring compares KEYS, never labels (v7): a root group is
-    # anchored when any of its key pairs shares either key with a
-    # keeper-registry pair -- ᾳ filed in the packet anchors against
-    # α registered by the keeper, and against ΑΙ.
+    # Anchoring compares KEYS, never labels (v7): packet root pairs
+    # and keeper-registry pairs are grouped TOGETHER first, and a
+    # merged group counts once as anchored when it holds at least
+    # one pair of each kind -- one registry entry anchors one group
+    # only. (Claude's double-anchor break of the v7 joint: sources
+    # α + ΑΙ with only ᾳ registered counted 2 anchored, because
+    # ᾳ's pair shares its bare key with α and its full key with
+    # ΑΙ; grouped together, all three pairs are ONE group, the
+    # single registered entry anchors that one group, and the
+    # ceiling stays shut.)
     anchored_count = 0
     if anchored_roots is not None:
         group_keys = promo["root_groups"] if effective else {}
-        for plist in group_keys.values():
-            if any(set(p) & set(reg)
-                   for p in plist for reg in anchored_roots):
-                anchored_count += 1
+        packet_pairs = {tuple(p) for plist in group_keys.values()
+                        for p in plist}
+        registry_pairs = {tuple(r) for r in anchored_roots}
+        if packet_pairs:
+            _, merged = _pair_groups(packet_pairs | registry_pairs)
+            anchored_count = sum(
+                1 for members in merged.values()
+                if members & packet_pairs
+                and members & registry_pairs)
     # Earned drawer: floor from evidence, ceiling only on proof of
     # the gate's own terms (>=2 effective roots + Nursery working).
     if not claim["sources"]:

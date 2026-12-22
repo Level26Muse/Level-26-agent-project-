@@ -408,6 +408,52 @@ r = check_packet(packet([{"id": "dk", "claim": SKY,
                  anchored_roots={"ᾳ", "b"})
 eq("dual-key α anchors under registered ᾳ",
    r["claims"][0]["anchored_root_count"], 2)
+# Claude's double-anchor break (v7 fix joint): sources α + ΑΙ with
+# ONLY ᾳ in the registry counted 2 anchored at 212ffee -- ᾳ's pair
+# shares its bare key with α and its full key with ΑΙ, and the gate
+# credited the one registered entry to both packet groups. Grouped
+# together first, the three pairs are one group: one anchored
+# group, developing. (At parent 22f63f3 this packet counted 1
+# anchored, developing.)
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I2, _I3]}]),
+                 anchored_roots={"ᾳ"})
+eq("double-anchor ᾳ alone anchors one group",
+   r["claims"][0]["anchored_root_count"], 1)
+eq("double-anchor earns floor only", r["claims"][0]["earned_drawer"],
+   "developing")
+# A second registry entry landing in the same merged group changes
+# nothing: α + ΑΙ with ᾳ AND ΑΙ registered is still one group.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I2, _I3]}]),
+                 anchored_roots={"ᾳ", "ΑΙ"})
+eq("double-anchor two entries one group",
+   r["claims"][0]["anchored_root_count"], 1)
+eq("double-anchor two entries floor only",
+   r["claims"][0]["earned_drawer"], "developing")
+# Control: two genuinely distinct registered sources still anchor
+# two groups and earn the ceiling.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I2, _src(
+                              "β", "The sky is blue over the field.")]}]),
+                 anchored_roots={"α", "β"})
+eq("anchoring control distinct sources two groups",
+   r["claims"][0]["anchored_root_count"], 2)
+eq("anchoring control distinct sources ceiling",
+   r["claims"][0]["earned_drawer"], "working-but-certified")
+# Control: a registry entry matching nothing anchors none.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I2, _src(
+                              "β", "The sky is blue over the field.")]}]),
+                 anchored_roots={"γ"})
+eq("anchoring control no-match anchors none",
+   r["claims"][0]["anchored_root_count"], 0)
+eq("anchoring control no-match floor only",
+   r["claims"][0]["earned_drawer"], "developing")
 
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
