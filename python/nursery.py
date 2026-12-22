@@ -478,9 +478,15 @@ class Nursery:
             dim = len(vectors[0]); dims.add(dim)
             if any(len(v) != dim for v in vectors):
                 raise ValueError("vector dimensions must agree")
-            mean = [sum(v[d] for v in vectors) / len(vectors)
+            # fsum, not sum: the centroid must be the same float
+            # whatever order the observations were inserted in.
+            # fsum is exactly rounded, so live order and rollback's
+            # replay order cannot drift apart by summation order
+            # (the margin float-order class: under naive summation
+            # the two orders can straddle a margin threshold).
+            mean = [math.fsum(v[d] for v in vectors) / len(vectors)
                     for d in range(dim)]
-            if math.sqrt(sum(v * v for v in mean)) < 1e-12:
+            if math.sqrt(math.fsum(v * v for v in mean)) < 1e-12:
                 degenerate.add(key)
             else:
                 centroids[key] = _finite_vector(mean)
@@ -515,7 +521,7 @@ class Nursery:
             return {"margin": None, "self_mass": 1.0, "rival": None,
                     "margin_status": "no_rival"}
         cue = centroids[claim_key]
-        scores = {k: sum(a * b for a, b in zip(cue, c))
+        scores = {k: math.fsum(a * b for a, b in zip(cue, c))
                   for k, c in centroids.items()}
         rival = max((k for k in scores if k != claim_key),
                     key=lambda k: scores[k])
@@ -1049,9 +1055,10 @@ class Nursery:
                            if obs[i]["vector"]]
                 if not vectors:
                     continue
-                mean = [sum(v[d] for v in vectors) / len(vectors)
+                mean = [math.fsum(v[d] for v in vectors)
+                        / len(vectors)
                         for d in range(len(vectors[0]))]
-                if math.sqrt(sum(v * v for v in mean)) < 1e-12:
+                if math.sqrt(math.fsum(v * v for v in mean)) < 1e-12:
                     degenerate.add(k)
                 else:
                     centroids[k] = _finite_vector(mean)
@@ -1060,8 +1067,8 @@ class Nursery:
             if key not in centroids or len(centroids) < 2:
                 return False
             cue = centroids[key]
-            self_score = sum(x * x for x in cue)
-            rival = max(sum(x * y for x, y in zip(cue, c))
+            self_score = math.fsum(x * x for x in cue)
+            rival = max(math.fsum(x * y for x, y in zip(cue, c))
                         for k, c in centroids.items() if k != key)
             return self_score - rival < self.margin_threshold
 
@@ -1788,7 +1795,11 @@ def migrate_legacy_snapshot(snapshot):
     entries from a supersede migration that appended instead of
     merging -- is refused there forever unless someone chooses
     to run it through here. The repairs are exactly four, each
-    logged in the returned action list:
+    logged in the returned action list; one further log line is
+    not a repair: the rebuild writes the edge list in canonical
+    sorted order, and when that sort changes the stored order a
+    "resort_edges" action is logged for it, so an empty action
+    list means the migration changed nothing at all:
 
     (i)   a negative edge weight is clamped to 0.0 (the current
           decay rule's floor for that history: replay of a
@@ -1859,10 +1870,20 @@ def migrate_legacy_snapshot(snapshot):
                   if isinstance(a, dict)
                   and a.get("status") == "superseded"}
     kept, dropped_tombstone_keys = {}, set()
+    kept_order = []
     for edge in state["edges"]:
         if not isinstance(edge, list) or len(edge) != 3:
             refuse("edge entry malformed: not a repairable shape")
         a, b, w = edge
+        if not isinstance(a, str) or not isinstance(b, str):
+            # Malformed endpoints refuse here, in the helper's own
+            # ValueError shape: left to the rebuild below, a None
+            # endpoint beside a normal edge escaped as a raw
+            # TypeError from sorted() (Claude blind grade, claim 3
+            # caveat, reproduced). Rollback names the same shape
+            # "edge endpoints".
+            refuse(f"edge endpoints: {a!r} and {b!r} are not claim "
+                   "labels -- malformed, not a repairable shape")
         if a in tombstones or b in tombstones:
             actions.append(("drop_tombstone_edge", a, b, w))
             dropped_tombstone_keys.add((a, b))
@@ -1877,7 +1898,17 @@ def migrate_legacy_snapshot(snapshot):
             kept[(a, b)] = merged
         else:
             kept[(a, b)] = w
+            kept_order.append((a, b))
     state["edges"] = [[a, b, w] for (a, b), w in sorted(kept.items())]
+    if kept_order != sorted(kept):
+        # The rebuild writes edges in canonical sorted order. That
+        # sort is structural, but when it changes the stored order
+        # it is a change to the snapshot, so it is logged like every
+        # other change (Claude blind grade, claim 2 break,
+        # reproduced): an empty action list again means the
+        # migration changed nothing at all.
+        actions.append(("resort_edges",
+                        tuple(sorted(kept))))
     sources = []
     for entry in state["edge_sources"]:
         if isinstance(entry, list) and len(entry) == 3 and \

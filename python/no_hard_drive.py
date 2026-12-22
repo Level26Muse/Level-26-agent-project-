@@ -146,21 +146,31 @@ def _key_bytes(key):
 
 
 _IDENTITY_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss",
-                  "đ": "d", "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+                  "đ": "d", "ł": "l", "þ": "th", "ð": "d", "ı": "i",
+                  "ħ": "h", "ŧ": "t"}
 
 
 def _norm_identity(value):
     """Canonical source/family identity, the house fold (the
     Nursery's _label shape): NFKD, every Cf format and Mn
-    combining character removed, the ø/æ/œ/ß/đ/ł/þ/ð fold applied,
-    casefolded, whitespace collapsed. "a", "a " and "A" are one
-    source; "søren" and "soren" are one source. Non-strings and
-    labels that fold to nothing return "" -- an empty identity is
-    no identity, and an empty family is no witness."""
+    combining character removed, the ø/æ/œ/ß/đ/ł/þ/ð/ħ/ŧ fold
+    applied, casefolded, whitespace collapsed. "a", "a " and "A"
+    are one source; "søren" and "soren" are one source. One
+    Mn character is not removed but rewritten first: U+0345
+    (combining ypogegrammeni, the Greek iota subscript) becomes
+    a full iota, because the same letter written uppercase
+    ("ᾳ".upper() == "ΑΙ") casefolds to "αι" -- stripping the
+    subscript folded "ᾳ" to "α" and counted one source as two
+    witnesses (Claude blind grade, claim 7 break, reproduced).
+    Non-strings and labels that fold to nothing return "" -- an
+    empty identity is no identity, and an empty family is no
+    witness."""
     if not isinstance(value, str):
         return ""
+    decomposed = unicodedata.normalize("NFKD", value).replace(
+        "\u0345", "\u03b9")
     cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKD", value)
+        ch for ch in decomposed
         if unicodedata.category(ch) not in ("Cf", "Mn"))
     return " ".join("".join(_IDENTITY_FOLD.get(ch, ch)
                              for ch in cleaned.casefold()).split())
