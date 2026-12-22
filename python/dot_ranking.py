@@ -61,7 +61,7 @@ admission receipt rows, and beside corroboration() itself
 (corroboration_exact()) -- because an inexact pass can undercount,
 and a bare number would not say which kind it is.
 
-Three stated costs ride with this joint, named rather than hidden.
+Four stated costs ride with this joint, named rather than hidden.
 (1) Echo refusal is first-come-first-served: when two findings
 share a quote (or a source hash, or a source URI), arrival order
 can decide which of them is refused as the echo. Keeping refused
@@ -82,7 +82,17 @@ per-root limit set to 1, between 1 family and 2, working either
 way. So under a tight per-bee limit the limits can change a
 claim's status, not only its tally. This joint does not fix
 that; the measurement is priced here so the effect is not later
-mistaken for a reading error. Dissent is preserved, not
+mistaken for a reading error.
+(4) Admission is not free: every admission reruns the fresh
+reading for its receipt row, including an admission that cannot
+itself count. A batch of non-counting findings therefore re-pays
+the claim's search once per finding -- measured with 100 hearsay
+findings (attribution quotes: guard-failing, never eligible,
+never counted) added to the hub claim at roughly 5.3-7.3 s on
+this branch against roughly 2.3-2.7 s on main, machine-dependent.
+Slower, not a stall -- the per-admission search is step-capped --
+but the cost is real: it grows with the claim's eligible set and
+with every non-counting admission. Dissent is preserved, not
 outvoted: a contradicting finding demotes through the Nursery and
 stays rankable, and ranking always surfaces at least one disputed
 claim when one exists, so a hot consensus cannot bury it. Every
@@ -442,14 +452,17 @@ def _row_canonical_key(row):
 # 480-instance sweep of ordinary shapes (the cap-table shapes
 # included) the counts ran median ~200 steps, the binding named
 # shapes (matching-shaped rows; family-by-column grids) ~2,700,
-# and one sparse multi-root tail instance ~7,100; realistic
-# packets take tens to hundreds. The limit sits at 3,000, from
-# those step counts. What a stop means, re-measured with the
-# matching bound in the pruning (round-2 grade fixes, Dec 22,
-# 2026; 300 random claims per shape from this builder's
-# generator, parameters in measure_stops.py beside the diff
-# note): at 20 findings nothing stopped; at 30 findings, one
-# root per finding, 1 of 300 stopped and none came up short;
+# and one sparse multi-root tail instance ~7,100; the claims
+# in that sweep took tens to hundreds of steps (how step
+# counts on generated shapes transfer to real claims is
+# unmeasured -- see the end of this comment). The limit sits
+# at 3,000, from those step counts. What a stop means,
+# re-measured with the matching bound in the pruning (round-2
+# grade fixes, Dec 22, 2026; 300 random claims per shape from
+# this builder's generator, parameters in the measurement
+# scripts kept with the build note, outside this repository):
+# at 20 findings nothing stopped; at 30 findings, one root
+# per finding, 1 of 300 stopped and none came up short;
 # at 40 findings, one root per finding, none of 300 stopped;
 # at 40 findings, one to three roots per finding, 59 of 300
 # stopped (20%) and 12 (4%) came up short on families, the

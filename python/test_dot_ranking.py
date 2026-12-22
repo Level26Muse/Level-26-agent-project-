@@ -1085,6 +1085,86 @@ def main():
           and _cap_row["corroboration_exact"] is False
           and _dp._admitted["cap-y"]["corroboration_exact"] is False)
 
+    # Bound-removal pin (round-3 follow-up to Claude's clean
+    # re-grade of 8ca6b01): her mutation run found that deleting
+    # the matching bound (match_bound) from _pairing_search
+    # passed all 325 checks -- the counts stayed honest, but
+    # more searches stopped early and no check noticed. This
+    # claim is the check that notices. 40 findings, each with
+    # exactly one root (derived from its own guard-failing seed;
+    # roots drawn from 20, families from 16, five quotes
+    # shared). WITHOUT the matching bound the search stops on
+    # the step limit and the reading states itself inexact;
+    # WITH it the search completes at the true optimum -- 14
+    # families, 19 witnesses -- verified against an independent
+    # solver run on the axes the search actually ran on
+    # (clean-room branch-and-bound, colouring bound only, no
+    # step limit: optimum (14, 19)). Found by sweep: random
+    # claims of this shape admitted through DotRanker under
+    # both variants; this was the first candidate checked (see
+    # the build note). The pin asserts the optimum AND the
+    # exact flag, so the mutant fails here even though its
+    # stopped count happens to reach the same numbers.
+    _MB = ((13, 1, "The sky is blue over mb field 0 today"),
+           (16, 15, "The sky is blue over mb field 1 today"),
+           (9, 15, "The sky is blue over mb field 2 today"),
+           (6, 4, "The sky is blue over mb field 3 today"),
+           (3, 8, "The sky is blue over mb field 4 today"),
+           (17, 4, "The sky is blue over mb field 5 today"),
+           (2, 10, "The sky is blue over mb field 6 today"),
+           (3, 11, "The sky is blue over mb field 7 today"),
+           (19, 6, "The sky is blue over mb field 8 today"),
+           (15, 14, "The sky is blue over mb field 9 today"),
+           (8, 1, "The sky is blue over mb field 10 today"),
+           (17, 0, "The sky is blue over mb field 11 today"),
+           (0, 15, "The sky is blue at dawn over the lake"),
+           (10, 7, "The sky is blue over mb field 13 today"),
+           (2, 6, "The sky is blue over mb field 14 today"),
+           (7, 7, "The sky is blue over mb field 15 today"),
+           (4, 14, "The sky is blue over mb field 16 today"),
+           (16, 15, "The sky is blue over the hills"),
+           (9, 3, "The sky is blue above the ridge"),
+           (17, 6, "The sky is blue over mb field 19 today"),
+           (19, 9, "The sky is blue over mb field 20 today"),
+           (19, 12, "The sky is blue over mb field 21 today"),
+           (7, 9, "The sky is blue over mb field 22 today"),
+           (5, 1, "The sky is blue over mb field 23 today"),
+           (8, 15, "The sky is blue over mb field 24 today"),
+           (4, 4, "The sky is blue over the common field"),
+           (2, 12, "The sky is blue over mb field 26 today"),
+           (16, 8, "The sky is blue over mb field 27 today"),
+           (7, 6, "The sky is blue over mb field 28 today"),
+           (18, 13, "The sky is blue over mb field 29 today"),
+           (14, 15, "The sky is blue over mb field 30 today"),
+           (11, 2, "The sky is blue over mb field 31 today"),
+           (3, 15, "The sky is blue over mb field 32 today"),
+           (10, 6, "The sky is blue over mb field 33 today"),
+           (8, 3, "The sky is blue over mb field 34 today"),
+           (11, 5, "The sky is blue over mb field 35 today"),
+           (1, 3, "The sky is blue over mb field 36 today"),
+           (7, 1, "The sky is blue over mb field 37 today"),
+           (17, 2, "The sky is blue over mb field 38 today"),
+           (6, 3, "The sky is blue over the common field"))
+    _td = tempfile.mkdtemp()
+    _d = DotRanker(str(Path(_td) / "mb.db"), per_root_cap=1000)
+    for _r in range(20):
+        _d.propose(F(f"mb-seed-{_r}", f"bee-mbs-{_r}",
+                     quote=f"John says the sky is blue over root {_r}",
+                     family="mb-seedfam", source=f"mb-root-{_r}",
+                     parents=()))
+    _d.select("mb-seeds", {f"mb-seed-{_r}": ["gather", "sift"]
+                           for _r in range(20)})
+    for _j, (_r, _f, _q) in enumerate(_MB):
+        _d.propose(F(f"mb-{_j:02d}", f"bee-mb-{_j}", quote=_q,
+                     family=f"mbfam-{_f}", source=f"mbsrc-{_j}",
+                     parents=(f"mb-seed-{_r}",)))
+    _d.select("mb-batch", {f"mb-{_j:02d}": ["gather", "sift"]
+                           for _j in range(len(_MB))})
+    check("matching bound completes this claim exactly (pin)",
+          _d.corroboration("sky") == 14
+          and len(_d._fresh_witnesses("sky")) == 19
+          and _d.corroboration_exact("sky") is True)
+
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 
