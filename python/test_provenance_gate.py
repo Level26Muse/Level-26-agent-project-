@@ -331,6 +331,16 @@ live["claims"][0]["sources"][0]["parents"]=["wire"]
 r=check_packet(live)
 eq("all explicit after declare",r["parents_all_explicit"],True)
 eq("held count zero after declare",r["parents_held_count"],0)
+# Fold unification (Dec 21, 2026): gate _identity and _norm_quote
+# carry the house fold -- ħ/ŧ/iota spellings of one root are one
+# root, and the same quote under those spellings is one witness.
+from provenance_gate import _identity as _pident, _norm_quote as _pnq
+for _a, _b in [("Ħal", "Hal"), ("Ŧest", "Test"), ("ᾳ", "ΑΙ"),
+               ("ῃ", "ΗΙ"), ("ῳ", "ΩΙ"), ("Søren", "Soren")]:
+    eq(f"gate identity unified {_a!r}/{_b!r}", _pident(_a), _pident(_b))
+    eq(f"gate quote unified {_a!r}/{_b!r}", _pnq(_a), _pnq(_b))
+eq("gate identity controls stay split", _pident("Ħal") != _pident("Ŧest")
+   and _pident("ᾳ") != _pident("α"), True)
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

@@ -53,4 +53,16 @@ _rx=many_wrongs_measured([(0,_good,"x"),(0,[],"y")])
 check("mixed fidelity labelled mixed", _rx["fidelity_basis"]=="mixed:measured-history+prior-only" and _rx["fidelity_basis_detail"]==["measured-history","prior-only"] and _rx["fidelity_n"]==20)
 _rp=many_wrongs_measured([(0,[],"x"),(1,[],"y")])
 check("all empty history prior-only not measured", _rp["fidelity_basis"]=="prior-only" and _rp["fidelity_n"]==0)
+# Fold unification (Dec 21, 2026): _root_id is the house fold --
+# ħ/ŧ/iota spellings of one root are one root at quorum time.
+from swarm_math import _root_id as _sroot
+for _a,_b in [("Ħal","Hal"),("Ŧest","Test"),("ᾳ","ΑΙ"),("ῃ","ΗΙ"),("ῳ","ΩΙ"),("Søren","Soren")]:
+    check(f"swarm root unified {_a!r}/{_b!r}", _sroot(_a)==_sroot(_b))
+check("swarm root controls stay split", _sroot("Ħal")!=_sroot("Ŧest") and _sroot("ᾳ")!=_sroot("α"))
+_qr=quorum_by_root(["Ħal","Hal"])
+check("quorum counts ħ/h spellings as one root", _qr["supporter_roots"]==["hal"] and _qr["copies_collapsed"]==1 and _qr["state"]=="gathering")
+_qr2=quorum_by_root(["Ħal","Ŧest"])
+check("quorum still commits on two genuine roots", _qr2["state"]=="committed" and _qr2["supporters"]==2)
+_rmr=many_wrongs_rooted([(10.0,1.0,"Ħal"),(0.0,1.0,"Hal"),(0.0,1.0,"Ŧest")])
+check("rooted many-wrongs collapses ħ/h copies", _rmr["root_count"]==2 and _rmr["copies_collapsed"]==1)
 print(f"measured fidelity checks PASS ({C} total)")
