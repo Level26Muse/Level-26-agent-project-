@@ -555,7 +555,7 @@ for _o in _it.permutations(_T1):
        f"{[r for r, _q in _o]}",
        _gate(list(_o), ["a", "c"]), (2, 2, "working-but-certified"))
 # Tie-break, trap form (Claude's counter-construction): the
-# registry holds alpha, a-macron-alpha, alpha-iota and z -- the
+# registry holds alpha, alpha-with-iota-subscript, alpha-iota and z -- the
 # first three anchor as ONE merged group. alpha/lake, capital
 # alpha-iota/hill, z/hill: the sets {alpha, alpha-iota} and
 # {alpha, z} both carry 2 roots and 2 registered roots, but
@@ -598,7 +598,7 @@ def _named(sources, registry):
                       for row in _r["guard"] if row["counted"]))
 
 
-# (i) alpha and a-macron-alpha on the same quote are one pair;
+# (i) alpha and alpha-with-iota-subscript on the same quote are one pair;
 # the canonical key's original spelling names alpha in every
 # order. Without the spelling in the key the two tie and the
 # listing position names whichever came first.
@@ -636,7 +636,7 @@ for _o in _it.permutations(_M2):
 # pairing certifies nothing the best honest ordering did not
 # already yield, and never less than any ordering got. The
 # generated shapes include registries holding multi-spelling
-# anchor groups (alpha / a-macron-alpha / alpha-iota drawn into
+# anchor groups (alpha / alpha-with-iota-subscript / alpha-iota drawn into
 # the same registry) and bridged quotes (sofia with and without
 # the iota subscript are one quote group).
 import random as _rnd

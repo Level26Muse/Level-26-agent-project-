@@ -230,7 +230,7 @@ def _canonical_key(src):
     """The fixed source rule: the source's ORIGINAL id spelling,
     then its quote, then its family, then observed_at. Original
     spellings, never folded group names alone -- alpha and
-    a-macron-alpha share a group, and a group-led key would tie
+    alpha-with-iota-subscript share a group, and a group-led key would tie
     them and fall back to position, the disease this joint
     removes. observed_at rides last: it is read only by the
     staleness filter (candidacy, already decided before the

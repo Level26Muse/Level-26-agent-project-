@@ -513,7 +513,7 @@ check("skipped repeat does not use up its quote",
 # independent set maximising families, then sources -- not
 # first-come-first-served, so search order cannot decide the
 # decision. Claude's construction is the item 3 packet above:
-# returned a-macron-first, the old pass spent the shared id
+# returned iota-subscript-first, the old pass spent the shared id
 # group and the shared quote on it and starved b -- abstain on
 # f2 alone in two of six orders. Every order now decides on
 # (f1, f3).

@@ -306,7 +306,7 @@ def _best_pairing(candidates, root_of, root_groups, quote_of,
        its normalised value is always true, so a tie surviving
        the whole key is between sources the receipt cannot
        tell apart). Folded group names never lead the key:
-       two spellings of one group (alpha, a-macron-alpha)
+       two spellings of one group (alpha, alpha-with-iota-subscript)
        share a group, and a group-led key would tie them and
        fall back to position -- the disease this joint removes.
 
