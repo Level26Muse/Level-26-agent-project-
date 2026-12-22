@@ -942,6 +942,143 @@ def main():
     check("past-cap greedy undercount is the stated one",
           _dp.corroboration("sky") < _CAP)
 
+    # --- Grade fixes on the fresh reading (Claude's grade of
+    # 34dd9e3, Dec 22, 2026) ------------------------------------
+    import time as _time
+
+    # Break 2's missing pin, her packet: three findings with
+    # families alpha, AI and alpha-with-iota-subscript, the
+    # third sharing a source with the first. Grouped over ALL
+    # eligible rows, the iota-subscript spelling bridges alpha
+    # and AI into ONE family, so the count is 1 in every arrival
+    # order. (Main read 2 in three of the six orders: its family
+    # tally ignored the link from the uncounted bridging
+    # finding. A mutant of _fresh that groups families over the
+    # counted rows only also reads 2 here -- this pin kills it;
+    # it passes all 312 pre-fix checks.)
+    _BR = (("src-a", "α", "The sky is blue over the field"),
+           ("src-b", "ΑΙ", "The sky is blue over the harbour"),
+           ("src-a", "ᾳ", "The sky is blue over the hills"))
+    for _order in _it.permutations(range(3)):
+        _td = tempfile.mkdtemp()
+        _d = DotRanker(str(Path(_td) / "br.db"))
+        for _pos, _idx in enumerate(_order):
+            _src, _fam, _quote = _BR[_idx]
+            _d.propose(F(f"br-{_idx}", f"bee-br-{_idx}", quote=_quote,
+                         family=_fam, source=_src,
+                         at=float(_pos + 1)))
+        for _b, _idx in enumerate(_order):
+            _d.select(f"br-b{_b}", {f"br-{_idx}": ["gather", "sift"]})
+        check(f"bridging spelling merges families, order {_order}",
+              _d.corroboration("sky") == 1
+              and _d.corroboration_exact("sky") is True)
+
+    # Break 1's shape, hers: several findings per family, where
+    # covering every family is almost possible but not quite.
+    # Ten families of four findings; the last two families'
+    # findings all share one quote, so at most one of those two
+    # families can ever be covered -- the true count is 9
+    # families (33 witnesses), but the uncapped search must
+    # exhaust the tree to prove the tenth family unreachable:
+    # 4-12 s for one search at grading, and the batch below did
+    # not finish in 240 s on the parent code. Every finding's
+    # root is distinct (one guard-failing seed parent each), so
+    # the shared hub quote is the only conflict web. With the
+    # step limit, the whole 40-finding batch admission -- every
+    # admission reruns the search -- stays fast, the count is
+    # still the true 9, the reading states itself inexact on
+    # every surface, and the counted set is identical in every
+    # admission order even though the search stopped.
+    def _hub_ranker():
+        td = tempfile.mkdtemp()
+        d = DotRanker(str(Path(td) / "hub.db"), per_root_cap=1000)
+        for i in range(40):
+            d.propose(F(f"h-seed-{i:02d}", f"bee-hs-{i}",
+                        quote=f"John says the sky is blue over place {i}",
+                        family="hub-seed", source=f"hroot-{i}"))
+        d.select("hub-seeds", {f"h-seed-{i:02d}": ["gather", "sift"]
+                               for i in range(40)})
+        return d
+
+    def _hub_finding(idx):
+        fam, _j = divmod(idx, 4)
+        quote = ("The sky is blue over the hub field" if fam >= 8
+                 else f"The sky is blue over field {idx} today")
+        return F(f"h-d-{idx:02d}", f"bee-hd-{idx}", quote=quote,
+                 family=f"hubfam-{fam}", source=f"hsrc-{idx}",
+                 parents=(f"h-seed-{idx:02d}",), at=2.0)
+
+    _hubd = _hub_ranker()
+    for _i in range(40):
+        _hubd.propose(_hub_finding(_i))
+    _t0 = _time.perf_counter()
+    _hub_rc = _hubd.select("hub-batch",
+                           {f"h-d-{_i:02d}": ["gather", "sift"]
+                            for _i in range(40)})
+    _hub_secs = _time.perf_counter() - _t0
+    check("hub batch admission bounded by the step limit",
+          _hub_secs < 3.0)
+    _hub_keys = tuple(sorted(_rck(r)
+                             for r in _hubd._fresh_witnesses("sky")))
+    check("hub count is the true 9 from a stopped search",
+          _hubd.corroboration("sky") == 9
+          and _hubd.corroboration_exact("sky") is False
+          and len(_hub_keys) == 33)
+    _hub_row = [r for r in _hubd.rank(("sky",), now=9.0)
+                if r["claim_key"] == "sky"][0]
+    check("hub rank + last receipt rows state the stopped search",
+          _hub_row["corroboration_families"] == 9
+          and _hub_row["corroboration_exact"] is False
+          and _hub_rc["rows"][-1]["corroboration"] == 9
+          and _hub_rc["rows"][-1]["corroboration_exact"] is False)
+
+    def _hub_reordered(seq):
+        d = _hub_ranker()
+        for i in range(40):
+            d.propose(_hub_finding(i))
+        for b, idx in enumerate(seq):
+            d.select(f"hx-{b}", {f"h-d-{idx:02d}": ["gather", "sift"]})
+        return d
+
+    for _name, _seq in (("hub families first",
+                         list(range(32, 40)) + list(range(32))),
+                        ("reversed", list(reversed(range(40))))):
+        _d = _hub_reordered(_seq)
+        check(f"stopped search is order-free ({_name})",
+              _d.corroboration("sky") == 9
+              and _d.corroboration_exact("sky") is False
+              and tuple(sorted(_rck(r)
+                               for r in _d._fresh_witnesses("sky")))
+              == _hub_keys)
+
+    # Break 3: the exact flag rides every surface that shows
+    # the count -- corroboration_exact() beside corroboration(),
+    # the rank row, and the admission receipt row -- in the
+    # exact regime and in both inexact ones (the step-stopped
+    # search above; the past-cap greedy below, reusing the
+    # past-cap ranker built earlier).
+    _td = tempfile.mkdtemp()
+    _d = DotRanker(str(Path(_td) / "surf.db"))
+    _d.propose(F("s-0", "bee-s0",
+                 quote="The sky is blue over the field",
+                 family="fam-x", source="src-a"))
+    _d.propose(F("s-1", "bee-s1",
+                 quote="The sky is blue over the harbour",
+                 family="fam-y", source="src-b"))
+    _src_rc = _d.select("surf-b", {"s-0": ["gather", "sift"],
+                                   "s-1": ["gather", "sift"]})
+    _srow = [r for r in _d.rank(("sky",), now=9.0)
+             if r["claim_key"] == "sky"][0]
+    check("exact regime stated on all three surfaces",
+          _d.corroboration_exact("sky") is True
+          and _srow["corroboration_exact"] is True
+          and all(r["corroboration_exact"] is True
+                  for r in _src_rc["rows"]))
+    check("past-cap regime stated on all three surfaces",
+          _dp.corroboration_exact("sky") is False
+          and _cap_row["corroboration_exact"] is False
+          and _dp._admitted["cap-y"]["corroboration_exact"] is False)
+
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

@@ -54,7 +54,7 @@ ENTRIES = [
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,
-     "312 falsifiable checks; quorum, echo/caps, dissent floor, stop symmetry, measured/mixed fidelity, fold unification, dual-key witness grouping, per-root cap per key pair, order-free fresh reading: best-pairing corroboration count and rank witness set (exact to a measured cap, canonical-greedy fallback stated in rank), case-2 packet in every arrival order x batch split x id renaming, case-1 echo refusal pinned as a stated cost", {}),
+     "325 falsifiable checks; quorum, echo/caps, dissent floor, stop symmetry, measured/mixed fidelity, fold unification, dual-key witness grouping, per-root cap per key pair, order-free fresh reading: best-pairing corroboration count and rank witness set (exact to a measured cap, canonical-greedy fallback stated in rank), case-2 packet in every arrival order x batch split x id renaming, case-1 echo refusal pinned as a stated cost, grade fixes: step-limited exact search (hub near-miss shape bounded, stopped search states itself on corroboration/receipt/rank), bridging-spelling family merge pin", {}),
     ("swarm_math.py", ["swarm_math.py"], 0,
      "bee quorum/stop + bird many-wrongs self-test", {}),
     ("test_swarm_math.py", ["test_swarm_math.py"], 0,

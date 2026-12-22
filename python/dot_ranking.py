@@ -51,8 +51,15 @@ is never rewritten by the reading, and the raw ledger family count
 is not used for ranking, because the ledger cannot see lineage
 overlap. The pairing is exact up to a measured cap on eligible
 findings per claim (EXACT_WITNESS_CAP); past it the reading falls
-back to a canonical-order greedy pass and says so wherever the
-count is surfaced, because a greedy pass can undercount.
+back to a canonical-order greedy pass. Within the cap the exact
+search itself runs under a measured step limit
+(EXACT_SEARCH_STEP_LIMIT): a search that stops on the limit keeps
+the best set found -- never worse than the greedy pass -- and the
+reading states that it stopped. Either way the count's regime is
+stated wherever the count is surfaced: in rank() rows, in
+admission receipt rows, and beside corroboration() itself
+(corroboration_exact()) -- because an inexact pass can undercount,
+and a bare number would not say which kind it is.
 
 Three stated costs ride with this joint, named rather than hidden.
 (1) Echo refusal is first-come-first-served: when two findings
@@ -66,10 +73,16 @@ admission-time corroboration flag, so a finding can stand recorded
 as disputed in the ledger while counting as a witness in the fresh
 reading above. The ledger is not rewritten to reconcile the two.
 (3) The per-bee and per-root admission limits also work
-first-come-first-served, and their order effects are untested:
-arrival order may decide which findings reach the ledger at all
-under those limits, and no measurement of that effect is claimed
-here. Dissent is preserved, not
+first-come-first-served, so arrival order can decide which
+findings reach the ledger at all under those limits. Measured at
+grading (Claude, Dec 22, 2026), the effect is larger than a
+count: with the per-bee limit set to 1, arrival order decided
+between 1 family in quarantine and 2 families working; with the
+per-root limit set to 1, between 1 family and 2, working either
+way. So under a tight per-bee limit the limits can change a
+claim's status, not only its tally. This joint does not fix
+that; the measurement is priced here so the effect is not later
+mistaken for a reading error. Dissent is preserved, not
 outvoted: a contradicting finding demotes through the Nursery and
 stays rankable, and ranking always surfaces at least one disputed
 claim when one exists, so a hot consensus cannot bury it. Every
@@ -395,69 +408,111 @@ def _row_canonical_key(row):
     typed. The finding id is NEVER part of the key: ids are
     assigned by whoever names the finding, and a count that moved
     when ids were permuted would be arrival order wearing a name
-    tag. Two rows equal on the whole key differ only in id (and
-    fields the reading never shows), so either may be chosen --
-    nothing the reading surfaces can depend on which."""
+    tag. Two rows tying on the whole key would share the claim
+    and the source hash exactly as typed, and the ledger refuses
+    a second row for a claim with the same source hash -- so no
+    such tie can occur among admitted rows today. That refusal,
+    not invisibility, is what makes the choice safe: the key
+    does NOT cover a row's estimate or fidelity, and the reading
+    DOES show those (rank()'s combined estimate is computed over
+    the counted rows). If the ledger's duplicate refusal ever
+    changed, this key would have to grow those fields before the
+    tie it cannot currently produce could move a shown number."""
     return (tuple(sorted(tuple(p) for p in row["witness_root_keys"])),
             row["quote_norm"], row["source_hash"], row["source_uri"],
             row["evidence_family"])
 
 
-# Exact-search cap, in eligible findings entering one claim's
-# pairing. Set from MEASURED worst-case timing of _pairing_search
-# on adversarial generated packets in this environment (Dec 22,
-# 2026; the full table rides in the joint's diff note): sparse
-# multi-root findings (four lineage roots each over a wide pool,
-# every family distinct -- the shape that binds), rows arranged
-# as random-graph edges (a maximum-matching structure), quote-
-# conflicting pairs and triples, chains and crossing blocks,
-# 15-30 instances per size. The worst measured time at 40
-# eligible findings was ~23 ms; the curve turns steep after
-# that (at 64 the sparse multi-root shape's worst was ~1 s), so
-# the cap sits at 40, where even a ten-times-worse unmeasured
-# shape stays inside a fraction of a second. Past it, _fresh()
-# falls back to the canonical greedy and the reading states
-# that it did, rather than risk a stall on a pathological
-# claim. (Not copied from NoHardDrive's cap: a Dot finding can
-# carry several roots and conflicts on quote, hash or URI, so
-# the shape is Dot's own and was measured as such.)
+# Exact-search limits: a cap on eligible findings entering one
+# claim's pairing (EXACT_WITNESS_CAP) and a step limit on the
+# branch-and-bound within it (EXACT_SEARCH_STEP_LIMIT). The cap
+# bounds the search's INPUT; the step limit bounds its WORK,
+# because input size alone does not. The shape that binds is
+# several findings per family where covering every family is
+# almost possible but not quite: the incumbent sits one family
+# short while every family stays on the table, the family bound
+# never bites, and the search must exhaust the tree to prove
+# the last family unreachable. That shape class (found by
+# Claude at grading of the order-free joint, Dec 22, 2026) took
+# 4-12 s at 40 eligible findings through the uncapped search --
+# a class the cap's original timing table missed entirely (its
+# ~23 ms "worst at 40" was the worst of the shapes it happened
+# to generate, not of the shape space). The step limit is set
+# from measured step counts in this environment: across a
+# 480-instance sweep of ordinary shapes (the cap-table shapes
+# included) the counts ran median ~200 steps, the binding named
+# shapes (matching-shaped rows; family-by-column grids) ~2,700,
+# and one sparse multi-root tail instance ~7,100; realistic
+# packets take tens to hundreds. The limit sits at 3,000: every
+# named ordinary shape stays exact, realistic packets stay
+# exact with orders of magnitude to spare, the rare tail past
+# it is cut and states itself inexact instead of passing as
+# exact, and a stopped search on the hard class returns in
+# ~0.16 s worst measured (its best-found set is never worse
+# than the canonical greedy's, which seeds the incumbent).
+# Past the findings cap, _fresh() falls back to the canonical
+# greedy outright and states that instead. (Not copied from
+# NoHardDrive's limits: a Dot finding can carry several roots
+# and conflicts on quote, hash or URI, so the shape is Dot's
+# own and was measured as such.)
 EXACT_WITNESS_CAP = 40
+EXACT_SEARCH_STEP_LIMIT = 3000
+
+
+class _SearchStopped(Exception):
+    """The pairing search spent its step budget: the caller
+    keeps the best set found and states the reading inexact."""
 
 
 def _pairing_search(axes):
-    """Indices of the counted witnesses, exactly: a set of rows
+    """(Indices of the counted witnesses, exact?): a set of rows
     pairwise sharing no root group and no mark group, maximising
     (distinct families, then set size), canonical by the fixed
     rule in _row_canonical_key. axes[i] is (root groups, mark
-    groups, family group, canonical key).
+    groups, family group, canonical key). exact? is False when
+    the search stopped on EXACT_SEARCH_STEP_LIMIT: the returned
+    set is then the best found within the budget -- possibly
+    short of the optimum, never worse than the canonical
+    greedy's -- and the caller states the regime wherever the
+    count is surfaced.
 
-    Why this equals the best the old admission-order pass could
-    do: the old counted set was always one such independent set,
-    so its family count never beats the maximum here; and some
-    arrival order (a maximising set admitted first, each member
-    disjoint from the ones before it) made the old pass count
-    exactly a maximising set, so the best order already reached
-    this count. The pairing certifies nothing the best honest
-    ordering did not already yield -- it only stops an unlucky
-    arrival order from spending a shared root or quote on one
-    witness and starving another (keeper's ruling, Dec 22, 2026,
-    on Claude's finding; the same ruling as the gate's and
-    NoHardDrive's best pairing, fitted to Dot's multi-root,
-    three-mark conflict shape).
+    What the old admission-order reading did against this
+    pairing, measured on Claude's grading samples (Dec 22,
+    2026): of 1,213 random sets it undercounted on 228, matched
+    on 972, and overcounted on 13. Main's witness set is always
+    independent, but its family tally ignores links from
+    uncounted findings, so it can overcount. The mechanism: the
+    old tally grouped family names over the counted findings
+    only, so a bridging spelling carried by a finding the old
+    pass did not count never merged the families it bridges,
+    and two counted findings could tally as two families where
+    the grouping over all eligible rows -- this reading's
+    grouping -- sees one. This pairing is the reference; the
+    old pass deviated in both directions (the same ruling as
+    the gate's and NoHardDrive's best pairing, fitted to Dot's
+    multi-root, three-mark conflict shape).
 
     The search is a branch-and-bound over the conflict graph.
     Rows are visited in canonical key order, include-branch
     before exclude-branch, and the incumbent is replaced only on
     a strict (families, size) improvement: the first set to reach
     the optimum in that order is the canonical optimum, and
-    later ties are pruned unseen. The pruning bound is a
+    later ties are pruned unseen. The incumbent starts as the
+    canonical greedy set, which is also the first leaf this
+    walk would reach; seeding it changes no completed result
+    (verified against the unseeded search on generated packets)
+    and means a stopped search still holds a set at least as
+    good as the greedy pass. The pruning bound is a
     greedy-colouring bound on the compatibility graph (a witness
     set is a clique there, and a proper colouring bounds any
     clique by its colour count): it caps both how many more
     witnesses the remaining rows could add and, at one new
     family per added witness, how many more families. The kept
     set is therefore a function of the admitted findings'
-    content alone, never of their order or ids."""
+    content alone, never of their order or ids -- a stopped
+    search included, since the walk's order and the step limit
+    are both fixed by content; only the stopped set's optimality
+    is unproven, and the False flag says so."""
     n = len(axes)
     order = sorted(range(n), key=lambda i: axes[i][3])
     conflicts = [set() for _ in range(n)]
@@ -478,10 +533,15 @@ def _pairing_search(axes):
             placed.append(v)
         return len(set(colour.values()))
 
-    best = [(-1, -1)]
-    best_set = [frozenset()]
+    seed = _pairing_greedy(axes)
+    best = [(len({axes[i][2] for i in seed}), len(seed))]
+    best_set = [frozenset(seed)]
+    steps = [0]
 
     def search(avail, chosen, fams):
+        steps[0] += 1
+        if steps[0] > EXACT_SEARCH_STEP_LIMIT:
+            raise _SearchStopped
         # Two family bounds, the tighter wins: the distinct
         # families still on the table, and the families already
         # held plus one per witness the colouring bound says the
@@ -508,8 +568,12 @@ def _pairing_search(axes):
                chosen + [v], fams | {axes[v][2]})
         search(rest, chosen, fams)
 
-    search(order, [], frozenset())
-    return [i for i in order if i in best_set[0]]
+    exact = True
+    try:
+        search(order, [], frozenset())
+    except _SearchStopped:
+        exact = False
+    return [i for i in order if i in best_set[0]], exact
 
 
 def _pairing_greedy(axes):
@@ -732,10 +796,13 @@ class DotRanker:
         ends up counted, so the partition is a property of the
         admitted set, not of the order it arrived in. The counted
         set is the best pairing over that partition (see
-        _pairing_search), exact at or under EXACT_WITNESS_CAP
-        eligible rows and canonical-greedy past it; the second
-        return value says which, so no reader mistakes a greedy
-        count for an exact one. The rows come back in canonical
+        _pairing_search): exact at or under EXACT_WITNESS_CAP
+        eligible rows when the search completes within
+        EXACT_SEARCH_STEP_LIMIT steps, best-found (and stated)
+        when the search stops on the step limit, canonical-greedy
+        past the findings cap; the second return value says
+        which, so no reader mistakes an inexact count for an
+        exact one. The rows come back in canonical
         key order, so a reader summing their estimates sums the
         same values in the same order whatever order they were
         admitted in -- bit-identical aggregates for identical
@@ -761,7 +828,7 @@ class DotRanker:
                 fam_of[_identity_keys(row["evidence_family"])],
                 _row_canonical_key(row)))
         if len(rows) <= EXACT_WITNESS_CAP:
-            chosen, exact = _pairing_search(axes), True
+            chosen, exact = _pairing_search(axes)
         else:
             chosen, exact = _pairing_greedy(axes), False
         counted = [rows[i] for i in chosen]
@@ -784,8 +851,23 @@ class DotRanker:
         a family being one under any spelling sharing either key.
         Counted under the fresh reading (see _fresh): the same
         admitted findings give the same count in every arrival
-        order, batch split and finding-id naming."""
+        order, batch split and finding-id naming. Whether this
+        count is the exact pairing or a stated fallback (past-cap
+        greedy, or the best set a step-limited search had found
+        when it stopped) is stated by corroboration_exact()."""
         return self._fresh(claim_key)[2]
+
+    def corroboration_exact(self, claim_key):
+        """Whether corroboration()'s count for a claim is the
+        exact best pairing (True) or a stated fallback (False):
+        the past-cap canonical greedy, or a search stopped on
+        EXACT_SEARCH_STEP_LIMIT keeping its best-found set.
+        Every surface that shows the count states this beside
+        it -- rank() rows and admission receipt rows carry it as
+        their corroboration_exact field, and this accessor
+        states it for the bare corroboration() count, so no
+        surface gives a bare number whose regime is unstated."""
+        return self._fresh(claim_key)[1]
 
     def _roots_of(self, finding, nursery):
         """The finding's roots as (bare, full) key PAIRS, both keys
@@ -1050,7 +1132,9 @@ class DotRanker:
                "nursery_status": self.nursery.status(finding.claim_key),
                "roots": sorted(self.nursery.roots_for(finding.claim_key))}
         self._admitted[finding.finding_id] = row
-        row["corroboration"] = self.corroboration(finding.claim_key)
+        _counted, _exact, _families = self._fresh(finding.claim_key)
+        row["corroboration"] = _families
+        row["corroboration_exact"] = _exact
         return row
 
     def promote(self, claim_key):
