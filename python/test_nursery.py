@@ -2651,6 +2651,27 @@ finally:
 check("rollback type guard: deeply nested value refused with "
       "ValueError",
       _refused(lambda: Nursery().rollback(_tg_snap)))
+# Second nesting pin, at ~600 (Claude's re-grade note on 7223640):
+# which catch fires depends on the interpreter -- at depth 1,000
+# Python 3.11 stops in the hash gate's json.dumps, while 3.12/3.13
+# stop in the _negative_zero walk, so with only the deep pin each
+# catch is untested on one of the CI interpreters. At ~600 the
+# _negative_zero walk is the path that trips (measured on 3.12:
+# depths >= ~500 refuse as "state nested too deeply", shallower
+# nests pass both recursions and refuse at the content type check),
+# so this pin makes the _negative_zero catch load-bearing on 3.11
+# too, and the pair covers both catches on both CI interpreters.
+_tg_snap600 = _copy.deepcopy(_tg_base)
+_tg_snap600["state"]["observations"]["a1"].update(
+    content=_tg_nest(600))
+sys.setrecursionlimit(100000)
+try:
+    _tg_snap600 = _rehashed(_tg_snap600)
+finally:
+    sys.setrecursionlimit(_tg_limit)
+check("rollback type guard: value nested 600 deep refused with "
+      "ValueError",
+      _refused(lambda: Nursery().rollback(_tg_snap600)))
 # The second half of Claude's test, pinned separately because it
 # matters more: a refused rollback -- here the worst shape, tried
 # against a Nursery holding real state -- leaves the Nursery
