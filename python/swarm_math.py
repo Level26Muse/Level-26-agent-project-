@@ -154,13 +154,17 @@ def many_wrongs_measured(rows, *, ballast=0, bound=MAX_ESTIMATE, scale=1.0):
     is measured from history, never taken from a declared number.
     Same-root copies collapse first, as many_wrongs_rooted."""
     prepared=[]; detail={}
+    staged=[]
     for item in rows:
         try: value,history,root=item
         except Exception: raise ValueError("measured rows must be (value, history, root) triples") from None
         m=measured_fidelity(history,scale=scale)
-        rid=_root_id(root)
+        _root_keys(root)  # validate before grouping (ValueError shape)
+        staged.append((value,m,root))
         prepared.append((value,m["fidelity"],root))
-        detail.setdefault(rid,[]).append(m)
+    names=_root_groups([root for _v,_m,root in staged])
+    for _value,m,root in staged:
+        detail.setdefault(names[root],[]).append(m)
     out=many_wrongs_rooted(prepared,ballast=ballast,bound=bound)
     bases=sorted({m["basis"] for rows_ in detail.values() for m in rows_})
     # A blend is labelled a blend: one empty history among measured
@@ -185,7 +189,13 @@ def self_test():
 if __name__ == "__main__":
     self_test()
 
-def _root_id(root):
+def _root_keys(root):
+    """The two canonical keys of a root, (bare, full), as in
+    NoHardDrive._identity_keys: the house fold (NFKD, Cf/Mn removed,
+    fold letters mapped, casefolded, whitespace collapsed) -- bare
+    drops the Greek iota subscript (U+0345), full rewrites it to a
+    whole iota. "ᾳ" is (α, αι): it shares its bare key with "α" and
+    its full key with "ΑΙ", which share neither with each other."""
     if not isinstance(root, str) or not root.strip():
         raise ValueError("root must be non-empty text")
     import unicodedata
@@ -196,18 +206,62 @@ def _root_id(root):
     # Only marks or format characters: no root, never a supporter.
     if not clean(decomposed).strip():
         raise ValueError("root must be non-empty text")
-    cleaned = clean(decomposed.replace("\u0345", "\u03b9"))
     fold = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
             "ł": "l", "þ": "th", "ð": "d", "ı": "i",
             "ħ": "h", "ŧ": "t"}
-    return " ".join("".join(fold.get(ch, ch) for ch in cleaned.casefold()).split())
+    def folded(text):
+        return " ".join("".join(fold.get(ch, ch)
+                                for ch in clean(text).casefold()).split())
+    return folded(decomposed), folded(decomposed.replace("\u0345", "\u03b9"))
+
+def _root_id(root):
+    """The full key: the one spelling used to name a root alone."""
+    return _root_keys(root)[1]
+
+def _root_groups(roots):
+    """Group raw roots by EITHER key, transitively closed (dual-key
+    counting, v7 joint): two spellings are one root iff they share
+    the bare key or the full key, and a spelling that shares one key
+    with each of two others bridges all three into one root. The
+    group name is the max full key in the group, as NoHardDrive
+    names its witness groups. Returns {raw root: group name}."""
+    pairs = {}
+    for root in roots:
+        pairs.setdefault(root, _root_keys(root))
+    parent = {r: r for r in pairs}
+    def find(r):
+        while parent[r] != r:
+            parent[r] = parent[parent[r]]
+            r = parent[r]
+        return r
+    by_key = {}
+    for root, keys in pairs.items():
+        for key in keys:
+            if key in by_key:
+                a, b = find(root), find(by_key[key])
+                if a != b:
+                    parent[a] = b
+            else:
+                by_key[key] = root
+    groups = {}
+    for root in pairs:
+        groups.setdefault(find(root), []).append(root)
+    names = {}
+    for members in groups.values():
+        name = max(pairs[m][1] for m in members)
+        for m in members:
+            names[m] = name
+    return names
 
 def quorum_by_root(supporter_roots, stop_roots=(), *, threshold=2):
     """Quorum over distinct roots: copies under one root are one bee.
-    A root on both sides is dissent, never support."""
+    A root on both sides is dissent, never support. Roots are
+    counted by dual-key group (v7 joint): "ᾳ" and "α" are one
+    supporter, and a bridging spelling merges groups."""
     supporter_roots = list(supporter_roots); stop_roots = list(stop_roots)
-    sup = {_root_id(r) for r in supporter_roots}
-    stop = {_root_id(r) for r in stop_roots}
+    names = _root_groups(supporter_roots + stop_roots)
+    sup = {names[r] for r in supporter_roots}
+    stop = {names[r] for r in stop_roots}
     both = sup & stop
     sup -= both
     out = quorum_sensing(len(sup), len(stop), threshold=threshold)
@@ -222,8 +276,7 @@ def many_wrongs_rooted(estimates, *, ballast=0, bound=MAX_ESTIMATE):
     before aggregation, so correlated copies cannot outvote roots.
     Roots are declared, not proven: invented roots still game it,
     which is why provenance anchoring sits upstream."""
-    by_root = {}
-    n_in = 0
+    staged = []
     for item in estimates:
         try:
             value, fidelity, root = item
@@ -231,7 +284,13 @@ def many_wrongs_rooted(estimates, *, ballast=0, bound=MAX_ESTIMATE):
             raise ValueError("estimates must be (value, fidelity, root) triples")
         # validate via many_wrongs rules
         many_wrongs([(value, fidelity)], bound=bound)
-        rid = _root_id(root); n_in += 1
+        _root_keys(root)  # validate before grouping (ValueError shape)
+        staged.append((value, fidelity, root))
+    names = _root_groups([root for _v, _f, root in staged])
+    by_root = {}
+    n_in = 0
+    for value, fidelity, root in staged:
+        rid = names[root]; n_in += 1
         by_root.setdefault(rid, []).append((float(value), float(fidelity)))
     collapsed = []
     for rid in sorted(by_root):
