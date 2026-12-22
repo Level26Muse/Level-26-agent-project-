@@ -1796,7 +1796,7 @@ class Nursery:
         try:
             blob = json.dumps(state, sort_keys=True,
                               allow_nan=False).encode()
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             bad("state is not finite JSON")
         if hashlib.sha256(blob).hexdigest() != snapshot["sha256"]:
             raise ValueError("snapshot hash mismatch: refusing rollback")
@@ -1809,8 +1809,13 @@ class Nursery:
             if isinstance(value, list):
                 return any(_negative_zero(v) for v in value)
             return False
-        if _negative_zero(state):
-            bad("negative zero is not canonical")
+        try:
+            if _negative_zero(state):
+                bad("negative zero is not canonical")
+        except RecursionError:
+            # A value nested past the recursion limit is malformed
+            # like any other: refuse it, never leak the raw error.
+            bad("state nested too deeply")
         if set(state) != {"version", "config", "observations",
                           "associations", "edges", "edge_sources",
                           "events", "retrievals"}:
@@ -2283,7 +2288,12 @@ class Nursery:
         def _load(target):
             # Build everything first, assign last: the apply step
             # itself can then never leave a half-loaded Nursery
-            # behind if it ever faulted midway.
+            # behind if it ever faulted midway. Untested safety
+            # layer: no known snapshot passes validation and then
+            # faults inside this build (oversized ints in
+            # observed_at/vector/edge weight all refuse at
+            # validation), so no pin covers it -- defence in
+            # depth, not a graded guarantee.
             observations = {
                 oid: Observation(
                     obs_id=oid, claim_key=o["claim_key"],

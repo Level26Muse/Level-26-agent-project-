@@ -2548,8 +2548,14 @@ check("control: honest odd spellings roll back",
 # refused rollback leaves the Nursery exactly as it was. Migration
 # wrapped these shapes; rollback did not. Each shape below is a
 # rehashed snapshot, so the hash gate passes and the deep validation
-# is what must refuse. On the parent head every one of these pins
-# fails: the rollback raised TypeError, not ValueError.
+# is what must refuse. On the parent head 14 of these 17 pins fail
+# (the rollback raised TypeError, not ValueError). The exceptions,
+# per GUARD-DIFF.md's accounting: the observation-roots pin passes
+# there -- that shape was already refused cleanly, so it is kept as
+# a regression pin -- the honest-snapshot control passes on both
+# heads, as a control should, and the state-unchanged pin passes
+# there too in isolation; its discriminating half is the
+# ValueError sibling beside it, exactly as Claude weighted it.
 def _tg_rich():
     n = Nursery()
     n.observe("a1", "alpha", "alpha", "root-a", observed_at=0.0,
@@ -2616,6 +2622,35 @@ for _tg_name, _tg_fn in _tg_shapes:
     _tg_snap = _rehashed(_tg_snap)
     check(f"rollback type guard: {_tg_name} refused with ValueError",
           _refused(lambda: Nursery().rollback(_tg_snap)))
+# Nesting depth is malformed too (keeper's ruling, Dec 22: the
+# promise was ANY malformed snapshot gets a ValueError). A value
+# nested ~1,000 deep meets the hash gate's json.dumps and the
+# _negative_zero walk before the type pass, and both recurse --
+# on the parent head a raw RecursionError escapes rollback
+# instead of a ValueError. The snapshot's hash is computed under
+# a temporarily raised recursion limit so the test can build the
+# snapshot at all; rollback itself runs under the normal limit.
+def _tg_nest(depth):
+    out = []
+    cur = out
+    for _ in range(depth):
+        nxt = []
+        cur.append(nxt)
+        cur = nxt
+    return out
+
+
+_tg_snap = _copy.deepcopy(_tg_base)
+_tg_snap["state"]["observations"]["a1"].update(content=_tg_nest(1000))
+_tg_limit = sys.getrecursionlimit()
+sys.setrecursionlimit(100000)
+try:
+    _tg_snap = _rehashed(_tg_snap)
+finally:
+    sys.setrecursionlimit(_tg_limit)
+check("rollback type guard: deeply nested value refused with "
+      "ValueError",
+      _refused(lambda: Nursery().rollback(_tg_snap)))
 # The second half of Claude's test, pinned separately because it
 # matters more: a refused rollback -- here the worst shape, tried
 # against a Nursery holding real state -- leaves the Nursery
