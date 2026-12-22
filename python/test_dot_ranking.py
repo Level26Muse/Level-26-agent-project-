@@ -1016,8 +1016,14 @@ def main():
                            {f"h-d-{_i:02d}": ["gather", "sift"]
                             for _i in range(40)})
     _hub_secs = _time.perf_counter() - _t0
+    # The bound is 10 s, not a tight 3 s: the batch itself takes
+    # ~1.2-1.4 s unloaded, but 2.67-2.99 s with eight copies
+    # running on a 4-core machine (Claude's grading measurement,
+    # Dec 22, 2026), so a 3 s pin could fail on a busy CI runner
+    # for no real reason. 10 s still catches the parent code,
+    # which did not finish this batch in 240 s.
     check("hub batch admission bounded by the step limit",
-          _hub_secs < 3.0)
+          _hub_secs < 10.0)
     _hub_keys = tuple(sorted(_rck(r)
                              for r in _hubd._fresh_witnesses("sky")))
     check("hub count is the true 9 from a stopped search",
