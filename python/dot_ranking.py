@@ -98,14 +98,19 @@ def _label(value, name):
     return value.strip()
 
 
-def _identity(value):
-    """One identity everywhere: the house fold (Nursery/provenance/
-    NoHardDrive canonicalisation) -- NFKD, the iota subscript
-    (U+0345) rewritten to a whole iota before the mark strip,
-    format and combining chars removed, _FOLD letters mapped,
-    whitespace collapsed, case folded. 'wire-a', 'wire-a<ZWSP>',
-    fullwidth and case variants are one; so are 'Ħal'/'Hal',
-    'Ŧest'/'Test' and 'ᾳ'/'ΑΙ' (fold unification, Dec 21 2026)."""
+def _identity_keys(value):
+    """The two canonical keys of a label, (bare, full): the house
+    fold (NFKD, format and combining chars removed, _FOLD letters
+    mapped, whitespace collapsed, case folded) -- bare drops the
+    Greek iota subscript (U+0345), full rewrites it to a whole iota
+    before the mark strip. "ᾳ" is (α, αι): one source with "α" by
+    the bare key and with "ΑΙ" by the full key. Dual-key counting
+    (v7 joint): roots are compared as key PAIRS and grouped by
+    either key, never as a folded label against a typed one --
+    comparing only full keys counted ᾳ and α as two sources
+    (erring loose); comparing only a Nursery's stored roots
+    against a keeper's typed registry missed ᾳ filed under α
+    (erring strict)."""
     decomposed = unicodedata.normalize("NFKD", value)
 
     def clean(text):
@@ -113,9 +118,55 @@ def _identity(value):
                        if unicodedata.category(ch) not in ("Cf", "Mn"))
     # No letter under the iota mark: a bare mark is no identity.
     if not clean(decomposed).strip():
-        return ""
-    cleaned = clean(decomposed.replace("\u0345", "\u03b9"))
-    return " ".join(_fold(cleaned).split())
+        return "", ""
+    bare = " ".join(_fold(clean(decomposed)).split())
+    if not bare:
+        return "", ""
+    return bare, " ".join(_fold(clean(
+        decomposed.replace("\u0345", "\u03b9"))).split())
+
+
+def _identity(value):
+    """One identity everywhere: the FULL key of _identity_keys --
+    'wire-a', 'wire-a<ZWSP>', fullwidth and case variants are one;
+    so are 'Ħal'/'Hal', 'Ŧest'/'Test' and 'ᾳ'/'ΑΙ' (fold
+    unification, Dec 21 2026). Naming uses the full key; COUNTING
+    uses both keys (see _pair_groups)."""
+    return _identity_keys(value)[1]
+
+
+def _pair_groups(pairs):
+    """Group (bare, full) key pairs by EITHER key, transitively
+    closed; a group's name is the max full key among its pairs.
+    Returns (name_of, groups) as in Nursery._group_pairs."""
+    pairs = frozenset(pairs)
+    parent = {p: p for p in pairs}
+
+    def find(p):
+        while parent[p] != p:
+            parent[p] = parent[parent[p]]
+            p = parent[p]
+        return p
+
+    by_key = {}
+    for pair in pairs:
+        for key in pair:
+            if key in by_key:
+                a, b = find(pair), find(by_key[key])
+                if a != b:
+                    parent[a] = b
+            else:
+                by_key[key] = pair
+    members = {}
+    for pair in pairs:
+        members.setdefault(find(pair), []).append(pair)
+    name_of, groups = {}, {}
+    for group in members.values():
+        name = max(p[1] for p in group)
+        groups[name] = frozenset(group)
+        for p in group:
+            name_of[p] = name
+    return name_of, groups
 
 
 _FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
@@ -329,6 +380,17 @@ class DotRanker:
                 self._batches[rubric.split(":", 1)[1]] = None
         self._bee_counts = {}
         self._root_counts = {}
+        # Every root key pair ever admitted, so a later spelling is
+        # grouped against the whole pool (bridging included) when
+        # its per-root cap name is computed.
+        self._root_pairs_seen = set()
+
+    def _root_names(self, pairs, pool):
+        """Group names of `pairs`, grouped over pool ∪ pairs: a
+        spelling that bridges two pooled roots takes the merged
+        group's name, not a name of its own."""
+        name_of, _ = _pair_groups(set(pool) | set(pairs))
+        return {name_of[p] for p in pairs}
 
     # -- swarm surface: propose and read, never admit --------------------
     def propose(self, finding):
@@ -373,20 +435,35 @@ class DotRanker:
         """Counted corroboration witnesses for a claim, in admission
         order: a finding counts only if it corroborates, its roots are
         disjoint from every counted witness, and its quote/hash/URI
-        are new. Copies and relabels add no family."""
-        counted, roots_seen, marks = [], set(), set()
+        are new. Copies and relabels add no family. Root disjointness
+        is dual-key (v7): roots are key pairs grouped over the union
+        of counted and candidate pairs, so a spelling sharing either
+        key with a counted root -- or bridging two of them -- is the
+        same source, never a second witness."""
+        # Grouping runs over ALL corroborating rows' pairs first:
+        # a bridging row admitted later merges roots counted before
+        # it, so the witness partition is order-independent -- the
+        # first row of each group counts, later rows of the merged
+        # group do not, whichever spelling arrived first.
         rows = [r for r in self._admitted.values()
                 if r["claim_key"] == claim_key] + list(extra)
+        universe = set()
+        for row in rows:
+            if row.get("corroborates"):
+                universe |= {tuple(p) for p in row["witness_root_keys"]}
+        name_of, _ = _pair_groups(universe)
+        counted, groups_seen, marks = [], set(), set()
         for row in rows:
             if not row.get("corroborates"):
                 continue
-            roots = {_identity(r) for r in row["witness_roots"]}
+            pairs = {tuple(p) for p in row["witness_root_keys"]}
             mark = (row["quote_norm"], _identity(row["source_hash"]),
                     _identity(row["source_uri"]))
-            if roots & roots_seen or any(m in marks for m in mark):
+            if {name_of[p] for p in pairs} & groups_seen \
+                    or any(m in marks for m in mark):
                 continue
             counted.append(row)
-            roots_seen |= roots
+            groups_seen |= {name_of[p] for p in pairs}
             marks |= set(mark)
         return counted
 
@@ -396,11 +473,17 @@ class DotRanker:
                     for r in self._witnesses(claim_key)})
 
     def _roots_of(self, finding, nursery):
+        """The finding's roots as (bare, full) key PAIRS, both keys
+        always: an origin finding's pair is computed from its source
+        as TYPED; a derived finding inherits the pairs the Nursery
+        stored for its parents. The v6 fault was comparing the typed
+        string on one side with the Nursery's folded label on the
+        other; pairs on both sides close it."""
         roots = set()
         for parent in finding.parents:
             roots |= nursery.observations[parent].roots
         if not finding.parents:
-            roots = {finding.source_id}
+            roots = {_identity_keys(finding.source_id)}
         return roots
 
     def _corroborates(self, finding, roots, extra=()):
@@ -410,13 +493,15 @@ class DotRanker:
                 and finding.relation == "supports"):
             return False
         counted = self._witnesses(finding.claim_key, extra)
-        roots_seen = set()
+        pairs_seen = set()
         marks = set()
         for row in counted:
-            roots_seen |= {_identity(r) for r in row["witness_roots"]}
+            pairs_seen |= {tuple(p) for p in row["witness_root_keys"]}
             marks |= {row["quote_norm"], _identity(row["source_hash"]),
                       _identity(row["source_uri"])}
-        if {_identity(r) for r in roots} & roots_seen:
+        name_of, _ = _pair_groups(pairs_seen | set(roots))
+        if {name_of[p] for p in roots} \
+                & {name_of[p] for p in pairs_seen}:
             return False  # copy / shared lineage: investigation only
         if _norm_text(finding.quote) in marks or \
                 _identity(finding.source_hash) in marks or \
@@ -498,6 +583,7 @@ class DotRanker:
                        and f.parents is not None}
         sim_nursery = copy.deepcopy(self.nursery)
         sim_root_counts = dict(self._root_counts)
+        sim_pool = set(self._root_pairs_seen)
         sim_rows, sim_ledger_keys = [], set()
         decisions = []
         for finding, voters in plan:
@@ -512,9 +598,9 @@ class DotRanker:
                 decisions.append(("stop", finding, voters, None))
                 continue
             roots = self._roots_of(finding, sim_nursery)
-            capped = [r for r in sorted(roots, key=_identity)
-                      if sim_root_counts.get(_identity(r), 0)
-                      >= self.per_root_cap]
+            root_names = self._root_names(roots, sim_pool)
+            capped = [n for n in sorted(root_names)
+                      if sim_root_counts.get(n, 0) >= self.per_root_cap]
             if capped:
                 decisions.append(("capped", finding, voters, capped[0]))
                 continue
@@ -540,13 +626,14 @@ class DotRanker:
                     finding.claim_key, f"contra-{finding.finding_id}",
                     f"bee {finding.bee_id} via {finding.source_uri}",
                     source_id=finding.source_id)
-            for root in roots:
-                key = _identity(root)
-                sim_root_counts[key] = sim_root_counts.get(key, 0) + 1
+            for name in root_names:
+                sim_root_counts[name] = sim_root_counts.get(name, 0) + 1
+            sim_pool |= roots
             sim_rows.append({
                 "claim_key": finding.claim_key,
                 "corroborates": corroborates,
-                "witness_roots": sorted(roots),
+                "witness_roots": sorted(root_names),
+                "witness_root_keys": [list(p) for p in sorted(roots)],
                 "evidence_family": finding.evidence_family,
                 "quote_norm": _norm_text(finding.quote),
                 "source_hash": finding.source_hash,
@@ -616,9 +703,10 @@ class DotRanker:
             grader=",".join(voters), rubric=f"dot-choke-v1:{batch_id}",
             verdict=verdict, quote=finding.quote,
             relation=finding.relation)
-        for root in roots:
-            key = _identity(root)
-            self._root_counts[key] = self._root_counts.get(key, 0) + 1
+        root_names = self._root_names(roots, self._root_pairs_seen)
+        for name in root_names:
+            self._root_counts[name] = self._root_counts.get(name, 0) + 1
+        self._root_pairs_seen |= roots
         del self._pending[finding.finding_id]
         row = {"finding_id": finding.finding_id, "admitted": True,
                "claim_key": finding.claim_key, "voters": voters,
@@ -627,7 +715,8 @@ class DotRanker:
                "verdict": entry["verdict"],
                "corroborates": corroborates,
                "evidence_family": finding.evidence_family,
-               "witness_roots": sorted(roots),
+               "witness_roots": sorted(root_names),
+               "witness_root_keys": [list(p) for p in sorted(roots)],
                "quote_norm": _norm_text(finding.quote),
                "source_hash": finding.source_hash,
                "source_uri": finding.source_uri, "relation": finding.relation,
@@ -668,12 +757,14 @@ class DotRanker:
             roots = len(self.nursery.roots_for(key))
             salience = nrow["score"]
             counted = self._witnesses(key)
-            # Stops counted by distinct root, like supporters are
-            # gated by disjoint roots -- copies cannot flood dissent.
-            stops = len({_identity(root) for r in self._admitted.values()
-                         if r["claim_key"] == key
-                         and r.get("relation") == "contradicts"
-                         for root in r.get("witness_roots", [])})
+            # Stops counted by distinct root GROUP (dual-key), like
+            # supporters are gated by disjoint roots -- copies and
+            # respellings cannot flood dissent.
+            stop_pairs = {tuple(p) for r in self._admitted.values()
+                          if r["claim_key"] == key
+                          and r.get("relation") == "contradicts"
+                          for p in r.get("witness_root_keys", [])}
+            stops = len(_pair_groups(stop_pairs)[1]) if stop_pairs else 0
             ballast = sum(1 for r in counted if r.get("estimate") is None)
             rows.append({
                 "claim_key": key, "status": nrow["status"],
