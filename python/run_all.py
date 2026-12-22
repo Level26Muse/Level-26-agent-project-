@@ -62,7 +62,7 @@ ENTRIES = [
     ("provenance_gate.py --help", ["provenance_gate.py", "--help"], 0,
      "packet gate CLI; one ladder, proven not mintable", {}),
     ("test_provenance_gate.py", ["test_provenance_gate.py"], 0,
-     "275 checks; floor/echo/root fold unified/registry cap/absent parents held/parents audit all sources/shape/packet-hash, dual-key roots + group-counted anchoring, item 3: skipped repeat keeps its quote, best pairing: order-free counting (size, anchored groups, fixed source rule -- spelling and parents positions pinned by name)", {}),
+     "295 checks; floor/echo/root fold unified/registry cap/absent parents held/parents audit all sources/shape/packet-hash, dual-key roots + group-counted anchoring, item 3: skipped repeat keeps its quote, best pairing: order-free counting (size, anchored groups, fixed source rule -- spelling and parents positions pinned by name), source limit: >100 sources per claim refused in shape at the packet head (raw list, any order, split does not recombine)", {}),
     ("test_resident_round.py", ["test_resident_round.py"], 0,
      "19 checks; process-split gate/bees/birds files+pids, no synthetic votes, absent parents held, mixed fidelity", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,

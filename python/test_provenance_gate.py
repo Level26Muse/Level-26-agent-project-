@@ -707,6 +707,106 @@ for _t in range(40):
     eq(f"brute size == best first-come order, packet {_t}",
        _bs, max(_greedy_count(list(_o))
                 for _o in _it.permutations(_srcs)))
+
+# Source limit (keeper's ruling, Dec 22, 2026, on Claude's
+# slow-shape hunt: 400 crossed sources ~19.9 s, ~4 min expected
+# at 1,000). The refusal surfaces in the gate's own contract:
+# check_packet returns a BLOCKED receipt whose shape_errors
+# carry the message (limit, count, split warning) and no
+# exception escapes; the check runs at check_packet's head,
+# before any validation or counting. check_claim, the inner
+# API, raises ValueError for direct callers. Exactly 100
+# sources count normally; the limit is on the RAW list, so
+# 101 copies of one source refuse too, while 100 guard-flagged
+# sources are graded, not refused -- no silent trim, no
+# unbounded stall.
+
+
+def _many(n, dup=False):
+    if dup:
+        return [{"root": "a", "quote": "The sky is blue."}
+                for _ in range(n)]
+    return [{"root": f"r{i}",
+             "quote": f"The sky is blue over place {i}"}
+            for i in range(n)]
+
+
+def _limit_msg(sources):
+    """(receipt, limit message or None) for a one-claim packet
+    graded through the packet surface."""
+    r = check_packet(packet([{"id": "big", "claim": SKY,
+                              "drawer": "developing",
+                              "sources": sources}]))
+    for e in r["shape_errors"]:
+        if "exceeds the gate limit" in e:
+            return r, e
+    return r, None
+
+
+_r100 = check_packet(
+    packet([{"id": "big", "claim": SKY,
+             "drawer": "working-but-certified",
+             "sources": _many(100)}]),
+    anchored_roots={f"r{i}" for i in range(100)})
+eq("100 sources count normally: source_count",
+   _r100["claims"][0]["source_count"], 100)
+eq("100 sources count normally: witnesses",
+   _r100["claims"][0]["witness_count"], 100)
+eq("100 sources count normally: roots",
+   _r100["claims"][0]["root_count"], 100)
+_r99 = check_packet(
+    packet([{"id": "big", "claim": SKY,
+             "drawer": "working-but-certified",
+             "sources": _many(99)}]),
+    anchored_roots={f"r{i}" for i in range(99)})
+eq("99 sources count normally: roots",
+   _r99["claims"][0]["root_count"], 99)
+_r101, _msg = _limit_msg(_many(101))
+eq("101 sources refused in shape, no exception escapes",
+   _msg is not None, True)
+eq("101 sources verdict is BLOCKED", _r101["verdict"], "BLOCKED")
+eq("101 sources claim not counted", _r101["claims"], [])
+eq("refusal names the limit", "100" in (_msg or ""), True)
+eq("refusal names the count", "101" in (_msg or ""), True)
+eq("refusal warns split does not recombine",
+   "does not recombine its" in (_msg or ""), True)
+eq("refusal warns each part graded on its own",
+   "each part is graded on its own" in (_msg or ""), True)
+_101 = _many(101)
+_orders = [list(reversed(_101)), _101[37:] + _101[:37],
+           _rnd.Random(7).sample(_101, len(_101))]
+for _i, _o in enumerate(_orders):
+    eq(f"101 sources refuses in order {_i}",
+       _limit_msg(_o)[1] is not None, True)
+eq("101 repeats of one source refuse (raw list)",
+   _limit_msg(_many(101, dup=True))[1] is not None, True)
+_flag100 = check_packet(
+    packet([{"id": "flagged", "claim": SKY, "drawer": "developing",
+             "sources": [{"root": f"r{i}",
+                          "quote": f"Suppose the sky were blue, "
+                                   f"case {i}."}
+                         for i in range(100)]}]))
+eq("100 flagged sources not limit-refused: no shape errors",
+   _flag100["shape_errors"], [])
+eq("100 flagged sources graded: source_count",
+   _flag100["claims"][0]["source_count"], 100)
+eq("100 flagged sources graded: witnesses",
+   _flag100["claims"][0]["witness_count"], 0)
+eq("100 flagged sources graded: earned floor",
+   _flag100["claims"][0]["earned_drawer"], "developing")
+_, _c101 = _pg._validate_claim({
+    "id": "big", "claim": SKY, "drawer": "developing",
+    "sources": [{"root": f"r{i}",
+                 "quote": f"The sky is blue over place {i}",
+                 "parents": [], "independent": True}
+                for i in range(101)]}, set())
+try:
+    _pg.check_claim(_Nur(), _c101)
+    _direct = None
+except ValueError as e:
+    _direct = str(e)
+eq("check_claim itself refuses 101 sources",
+   _direct is not None, True)
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

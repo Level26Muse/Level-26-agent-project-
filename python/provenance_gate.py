@@ -43,6 +43,19 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
   spending a root and a quote on one witness and starving
   another (a ᾳ listed first once spent both the lake root group
   and the lake quote, and a distinct b starved at one root).
+- One claim carries at most 100 sources (keeper's ruling,
+  Dec 22, 2026): past the limit the claim is refused at
+  check_packet's head, before any validation or counting, on
+  the raw list, repeats included -- never a silent trim, which
+  would resurrect listing order, and never an unbounded stall
+  (Claude's hunted worst shape: ~19.9 s at 400 crossed sources,
+  ~4 min expected at 1,000). The refusal surfaces in this
+  gate's own contract: a BLOCKED receipt whose shape errors
+  name the limit, the count, and the warning that splitting
+  does not recombine -- each part is graded on its own.
+  check_claim, the inner API, raises ValueError with the same
+  message for direct callers. An honest claim over the limit
+  is split or trimmed by its author.
 - The earned drawer is a floor measured from the evidence, never
   the ceiling by default (Qwen withdrawal, Dec 21, 2026): working-
   but-certified only when >=2 effective roots AND Nursery status is
@@ -103,6 +116,30 @@ DRAWER_RANK = {"refused": 0, "disputed": 1, "rumour": 1,
                "reported": 4, "proven": 5}
 EARNED_CEILING = "working-but-certified"
 EARNED_FLOOR = "developing"
+
+# Source limit per claim (keeper's ruling, Dec 22, 2026, on
+# Claude's slow-shape hunt): the best-pairing canonical walk's
+# worst crossed shape grows steeply -- 400 crossed sources
+# measured ~19.9 s, ~4 min expected at 1,000. Past this limit
+# the gate refuses with a named reason instead of stalling,
+# and instead of silently trimming the extras, which would
+# resurrect listing order. The limit is on the RAW source
+# list, before any folding or dedup: the stall risk lives in
+# the raw list, repeats included. An honest claim over the
+# limit is split or trimmed by its author. The refusal
+# surfaces two ways, one message: check_packet refuses in
+# shape (a BLOCKED receipt carrying the message, this
+# module's contract for claim-level refusals), and
+# check_claim raises ValueError for direct callers.
+MAX_SOURCES_PER_CLAIM = 100
+
+
+def _source_limit_message(cid, count):
+    return (f"{cid}: {count} sources exceeds the gate limit "
+            f"of {MAX_SOURCES_PER_CLAIM} sources per claim: "
+            "split or trim the claim; splitting the claim "
+            "does not recombine its sources -- each part is "
+            "graded on its own")
 
 
 def _is_text(value):
@@ -500,6 +537,17 @@ def _validate_claim(claim, seen_ids):
 
 
 def check_claim(nursery, claim, anchored_roots=None):
+    # Source limit backstop, on the raw list, before any
+    # counting: _best_pairing is reached only from here, so no
+    # direct caller reaches around it. On the packet road
+    # check_packet has already refused an over-limit claim in
+    # shape (BLOCKED receipt) before this is called; this raise
+    # is for callers who build a claim themselves. The count is
+    # the raw list length, before folding or dedup, so no
+    # listing order and no relabelling reaches around it.
+    if len(claim["sources"]) > MAX_SOURCES_PER_CLAIM:
+        raise ValueError(_source_limit_message(
+            claim["id"], len(claim["sources"])))
     cid, text = claim["id"], claim["claim"]
     guard_rows, effective, deduped = [], [], []
     # Parents audit first, for every source: explicit [] origin or
@@ -696,7 +744,29 @@ def check_packet(packet, anchored_roots=None):
         claims = []
     nursery = Nursery()
     seen_ids, rows = set(), []
-    for claim in claims:
+    # Source limit at the entry point's head, on the raw lists,
+    # before any validation or counting anywhere in the packet:
+    # no slow work precedes this refusal. It surfaces in the
+    # gate's own contract -- a shape error in a BLOCKED receipt,
+    # like every claim-level refusal this module makes -- and
+    # the refused claim is skipped below, never counted.
+    over_limit = set()
+    for i, claim in enumerate(claims):
+        if not isinstance(claim, dict):
+            continue
+        srcs = claim.get("sources")
+        if isinstance(srcs, list) \
+                and len(srcs) > MAX_SOURCES_PER_CLAIM:
+            cid = claim.get("id")
+            if not _is_text(cid) or not _identity(cid) \
+                    or len(cid) > 128:
+                cid = "<unnamed>"
+            shape_errors.append(
+                _source_limit_message(cid, len(srcs)))
+            over_limit.add(i)
+    for i, claim in enumerate(claims):
+        if i in over_limit:
+            continue
         errors, normalized = _validate_claim(claim, seen_ids)
         if errors:
             shape_errors.extend(errors)
