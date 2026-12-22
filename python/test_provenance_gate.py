@@ -572,6 +572,62 @@ for _o in _it.permutations(_T2):
        (2, 2, "working-but-certified"))
 
 
+# Grade fix (Claude's grade of the best-pairing joint, Dec 22,
+# 2026): the fixed source rule itself was unpinned -- two
+# mutants survived all 263 checks while the sources NAMED
+# changed with order: (i) the original spelling and quote
+# dropped from the canonical key, (ii) parents dropped from
+# it. Her two catching packets, each with z on hill added.
+# The pins assert the full result INCLUDING which sources the
+# pairing named (the counted guard rows, by original spelling
+# and parents), in every order.
+def _named(sources, registry):
+    """((roots, anchored, drawer), the counted sources named)
+    for (root, quote, parents) triples."""
+    _, _c = _pg._validate_claim({
+        "id": "c", "claim": "The sky is blue",
+        "drawer": "working-but-certified",
+        "sources": [{"root": r, "quote": q, "parents": p,
+                     "independent": True} for r, q, p in sources]},
+        set())
+    _r = _pg.check_claim(_Nur(), _c,
+                         {_pg._identity_keys(x) for x in registry})
+    return ((_r["root_count"], _r["anchored_root_count"],
+             _r["earned_drawer"]),
+            frozenset((row["root"], tuple(row["parents"] or ()))
+                      for row in _r["guard"] if row["counted"]))
+
+
+# (i) alpha and a-macron-alpha on the same quote are one pair;
+# the canonical key's original spelling names alpha in every
+# order. Without the spelling in the key the two tie and the
+# listing position names whichever came first.
+_M1 = [("α", _sky + "over the lake", []),
+       ("ᾳ", _sky + "over the lake", []),
+       ("z", _sky + "over the hill", [])]
+for _o in _it.permutations(_M1):
+    eq(f"fixed source rule: spelling names the counted source "
+       f"in any order {[r for r, _q, _p in _o]}",
+       _named(list(_o), ["α", "ᾳ", "z"]),
+       ((2, 2, "working-but-certified"),
+        frozenset({("α", ()), ("z", ())})))
+# (ii) the same root on the same quote twice, once a declared
+# copy (parents ['p'], independent) and once an origin
+# (parents []): the key's parents position names the origin
+# in every order -- () sorts before ('p',). Without parents
+# in the key the two tie and position names the copy whenever
+# it is listed first.
+_M2 = [("a", _sky + "over the lake", ["p"]),
+       ("a", _sky + "over the lake", []),
+       ("z", _sky + "over the hill", [])]
+for _o in _it.permutations(_M2):
+    eq(f"fixed source rule: parents names the counted source "
+       f"in any order {[p for _r, _q, p in _o]}",
+       _named(list(_o), ["a", "z"]),
+       ((2, 2, "working-but-certified"),
+        frozenset({("a", ()), ("z", ())})))
+
+
 # Property, brute-forced on generated packets: the pairing's
 # (size, anchored groups) equals the lexicographic best over
 # EVERY subset of the packet's sources, computed here from the

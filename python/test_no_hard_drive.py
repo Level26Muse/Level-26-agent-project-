@@ -524,6 +524,22 @@ check("best pairing: Claude's packet decides in every order",
       {(lambda r: (r.decision, r.families))(
           mind(list(_o))[0].decide(CLAIM))
        for _o in permutations(_BP3)} == {("decide", ("f1", "f3"))})
+# Grade fix (Claude's grade of the best-pairing joint, Dec 22,
+# 2026): a search returning the same source twice, once with no
+# timestamp and once with one, crashed decide() with TypeError
+# -- the canonical key compared a raw None beside a timestamp
+# string in the pairing sort. A missing timestamp is legitimate
+# here (the staleness check already treats one without
+# failing), so the key compares observed_at by repr. The two
+# copies are one witness either way: the packet decides
+# normally -- abstain on the single family -- in both orders.
+_TS = [Source("s1", "f1", "The sky is blue today", None),
+       Source("s1", "f1", "The sky is blue today",
+              "2026-12-22T00:00:00Z")]
+check("missing timestamp beside a timestamp decides, both orders",
+      {(lambda r: (r.decision, r.families))(
+          mind(list(_o))[0].decide(CLAIM))
+       for _o in permutations(_TS)} == {("abstain", ("f1",))})
 # A six-source packet where first-come could strand a family
 # three ways (shared ids id1/id2, shared quotes, families
 # repeated across the conflict graph): the pairing reaches

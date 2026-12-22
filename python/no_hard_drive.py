@@ -237,8 +237,17 @@ def _canonical_key(src):
     pairing) and is not recorded in the receipt, so it can only
     separate sources that are otherwise interchangeable; every
     field the count or the receipt reads (id, quote, family) is
-    ahead of it."""
-    return (src.source_id, src.quote, src.family, src.observed_at)
+    ahead of it. It is compared by repr, never raw: a missing
+    timestamp (None) is a legitimate value here -- the staleness
+    check already treats one without failing -- and a raw None
+    compared beside a timestamp string crashed the pairing sort
+    with TypeError when a search returned the same source twice,
+    once with no timestamp and once with one (Claude's grade of
+    the best-pairing joint, Dec 22, 2026). repr is a total order
+    over every value the field can carry, so the key stays a
+    function of content alone."""
+    return (src.source_id, src.quote, src.family,
+            repr(src.observed_at))
 
 
 # Exact-search cap, in candidates entering the pairing. Set from

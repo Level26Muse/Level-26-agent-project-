@@ -45,7 +45,8 @@ ENTRIES = [
      "source/family identity, frozen against deletion, item 3: "
      "skipped repeat keeps its quote, best pairing: order-free "
      "family count (exact to a measured cap, canonical-greedy "
-     "fallback, pair-exact decision past it)", {}),
+     "fallback, pair-exact decision past it), missing timestamp "
+     "beside a timestamp decides (canonical key compares repr)", {}),
     ("nursery.py", ["nursery.py"], 0,
      "memory quarantine self-test; lineage gates promotion", {}),
     ("test_nursery.py", ["test_nursery.py"], 0,
@@ -61,7 +62,7 @@ ENTRIES = [
     ("provenance_gate.py --help", ["provenance_gate.py", "--help"], 0,
      "packet gate CLI; one ladder, proven not mintable", {}),
     ("test_provenance_gate.py", ["test_provenance_gate.py"], 0,
-     "263 checks; floor/echo/root fold unified/registry cap/absent parents held/parents audit all sources/shape/packet-hash, dual-key roots + group-counted anchoring, item 3: skipped repeat keeps its quote, best pairing: order-free counting (size, anchored groups, fixed source rule)", {}),
+     "275 checks; floor/echo/root fold unified/registry cap/absent parents held/parents audit all sources/shape/packet-hash, dual-key roots + group-counted anchoring, item 3: skipped repeat keeps its quote, best pairing: order-free counting (size, anchored groups, fixed source rule -- spelling and parents positions pinned by name)", {}),
     ("test_resident_round.py", ["test_resident_round.py"], 0,
      "19 checks; process-split gate/bees/birds files+pids, no synthetic votes, absent parents held, mixed fidelity", {}),
     ("grok/feeding_system.py", ["grok/feeding_system.py"], 0,
