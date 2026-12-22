@@ -132,13 +132,14 @@ from datetime import datetime
 
 try:  # same-dir import when run as a script / from python/
     from grade_ledger import guard_fired, support_assessment
-    from fold_bounds import (FoldBudget, MAX_CLAIM_FOLDED,
+    from fold_bounds import (CharBoundedCache, FoldBudget,
+                             MAX_CLAIM_FOLDED,
                              check_claim_text as _check_claim_text_folded,
                              check_quote as _check_quote_folded)
 except ImportError:  # package-style import
     from python.grade_ledger import guard_fired, support_assessment
     from python.fold_bounds import (
-        FoldBudget, MAX_CLAIM_FOLDED,
+        CharBoundedCache, FoldBudget, MAX_CLAIM_FOLDED,
         check_claim_text as _check_claim_text_folded,
         check_quote as _check_quote_folded)
 from functools import lru_cache
@@ -234,9 +235,9 @@ def _group_keys(key_pairs):
     return {key: max(group) for key, group in group_of.items()}
 
 
-def _canonical_key(src):
+def _canonical_key(src, quote_rank):
     """The fixed source rule: the source's ORIGINAL id spelling,
-    then its quote's folded key, then its family, then observed_at. Original
+    then its quote, then its family, then observed_at. Original
     spellings, never folded group names alone -- alpha and
     alpha-with-iota-subscript share a group, and a group-led key would tie
     them and fall back to position, the disease this joint
@@ -253,10 +254,18 @@ def _canonical_key(src):
     once with no timestamp and once with one (Claude's grade of
     the best-pairing joint, Dec 22, 2026). repr is a total order
     over every value the field can carry, so the key stays a
-    function of content alone."""
-    # Foldquote joint (Dec 22 2026): the quote rides as its
-    # FOLDED KEY, a stable reference, never the raw quote string.
-    return (src.source_id, _norm_quote(src.quote), src.family,
+    function of content alone.
+
+    The quote rides as its integer RAW-LEXICOGRAPHIC RANK among
+    the decide() call's distinct candidate quotes (fix round 1
+    of the foldquote joint): the rank is order-isomorphic to
+    the raw string, so the counted set is main's exactly, while
+    the string itself never rides in a sort key. The folded key
+    that rode here in 813cccd changed which source counts
+    whenever folded order and raw order disagreed (Claude's
+    grade, break 1) -- the rank carries the raw ORDER, not the
+    raw string, and not the folded key."""
+    return (src.source_id, quote_rank, src.family,
             repr(src.observed_at))
 
 
@@ -395,7 +404,17 @@ def _pairing_fallback(axes, min_families):
 
 
 # Foldquote joint: both folds are pure; memoised on exact inputs.
-@lru_cache(maxsize=1024)
+# Fix round 1 (Claude's grade, break 5; Vesper's addendum): the
+# memos are CharBoundedCaches -- bounded by total cached
+# characters, and a value past the folded bound's own scale is
+# never stored -- a refused monster quote's folded key runs to
+# ~180,000 chars, and a full cache of those is gigabytes of
+# refused text retained for the process's life. Legal keys
+# cache as before; an oversize result is recomputed on the
+# rare repeat.
+_norm_quote_cache = CharBoundedCache()
+
+
 def _norm_quote(quote):
     """Witness key: casefold, delete every Unicode Cf format
     character (soft hyphen U+00AD, ZWSP/ZWNJ/ZWJ U+200B-U+200D,
@@ -410,6 +429,15 @@ def _norm_quote(quote):
     meaning (Indic conjuncts, emoji sequences) deletion could
     collapse distinct quotes -- one witness/abstain direction,
     labelled, not covered by the lexical distinct-pair arm."""
+    hit = _norm_quote_cache.get(quote)
+    if hit is not None:
+        return hit
+    key = _norm_quote_fold(quote)
+    _norm_quote_cache.put(quote, key)
+    return key
+
+
+def _norm_quote_fold(quote):
     spaced = "".join(
         " " if unicodedata.category(ch).startswith("P") else ch
         for ch in quote.casefold()
@@ -417,13 +445,24 @@ def _norm_quote(quote):
     return " ".join(spaced.split())
 
 
-@lru_cache(maxsize=1024)
+_quote_keys_cache = CharBoundedCache()
+
+
 def _quote_keys(quote):
     """The two keys of a quote, (bare, full), grouped as identities
     are: full is _norm_quote (casefolding already writes the iota
     subscript out), bare is the same with the subscript dropped. So
     "σοφίᾳ" and "σοφία" are one witness saying one thing (keeper's
     ruling, Dec 22 2026). Quotes without the mark have one key."""
+    hit = _quote_keys_cache.get(quote)
+    if hit is not None:
+        return hit
+    keys = _quote_keys_fold(quote)
+    _quote_keys_cache.put(quote, keys)
+    return keys
+
+
+def _quote_keys_fold(quote):
     full = _norm_quote(quote)
     decomposed = unicodedata.normalize("NFD", quote)
     if "\u0345" not in decomposed and "\u037a" not in decomposed:
@@ -613,10 +652,12 @@ class NoHardDrive:
         quotes = _group_keys(_quote_keys(src.quote) for src in candidates)
         ids = _identity_groups(src.source_id for src in candidates)
         fams = _identity_groups(src.family for src in candidates)
+        quote_rank = {q: i for i, q in enumerate(sorted(
+            {src.quote for src in candidates}))}
         axes = [(ids[_norm_identity(src.source_id)],
                  quotes[_norm_quote(src.quote)],
                  fams[_norm_identity(src.family)],
-                 _canonical_key(src))
+                 _canonical_key(src, quote_rank[src.quote]))
                 for src in candidates]
         cap_note = ""
         if len(candidates) <= EXACT_PAIRING_CAP:

@@ -119,11 +119,15 @@ import copy
 import hashlib
 import json
 import math
+import sys
 import unicodedata
 from dataclasses import dataclass, field
 from functools import lru_cache
+from pathlib import Path
 
-from fold_bounds import check_quote as _check_quote_folded
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fold_bounds import check_quote as _check_quote_folded  # noqa: E402
 
 STATUSES = ("quarantine", "working", "disputed", "superseded")
 SNAPSHOT_VERSION = 8
@@ -152,8 +156,22 @@ _LABEL_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
 
 
 # Foldquote joint: _label_keys is pure; memoised on exact inputs.
-@lru_cache(maxsize=1024)
+# Fix round 1 (Claude's grade, break 2): the type/length check
+# runs in this unmemoised wrapper, BEFORE the memoised fold --
+# lru_cache hashes its arguments first, so a non-text label (a
+# list as a claim key in observe()) raised TypeError: unhashable
+# type from the cache before the check inside could raise the
+# ValueError main raises. The wrapper's check is the fold's own
+# first check, same message; the fold keeps its copy for its
+# direct readers.
 def _label_keys(value, name):
+    if not isinstance(value, str) or len(value) > 128:
+        raise ValueError(f"{name} must be a non-empty label <= 128 chars")
+    return _label_keys_fold(value, name)
+
+
+@lru_cache(maxsize=1024)
+def _label_keys_fold(value, name):
     """The two canonical keys of a label, (bare, full) -- the pair
     NoHardDrive._identity_keys computes. Both are the house fold
     (NFKD, format and combining characters removed, the _LABEL_FOLD

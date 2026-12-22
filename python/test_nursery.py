@@ -2704,4 +2704,46 @@ except ValueError as _e:
 check("foldquote: nursery expanding content refused",
       "size refusal" in _fq_err and "per-quote folded bound" in _fq_err)
 
+
+# ---- Foldquote FIX ROUND 1 ----
+# Break 2: the type check runs before the memoised fold. A
+# non-text label (a list as the claim key) raised TypeError:
+# unhashable type from the cache's hashing on the branch; main
+# raises ValueError. All three label positions pin ValueError.
+_n2 = Nursery()
+for _args, _field in (
+        (("b2a", ["sky"], "content", "src-a"), "claim_key"),
+        (("b2b", "sky", "content", ["src-a"]), "source_id"),
+        ((["b2c"], "sky", "content", "src-a"), "obs_id")):
+    try:
+        _n2.observe(*_args, parents=())
+        _b2_err = ""
+    except ValueError as _e:
+        _b2_err = f"ValueError: {_e}"
+    except TypeError as _e:
+        _b2_err = f"TypeError: {_e}"
+    check(f"fix round 1: non-text {_field} raises ValueError",
+          _b2_err.startswith("ValueError")
+          and f"{_field} must be a non-empty label <= 128 chars"
+          in _b2_err)
+
+# Break 4: the folded length is the TRUE folded length --
+# U+1FB3 counts 1 raw, folds to 2. 5,000 stand (exactly 10,000
+# folded); 5,001 refuse (10,002 folded, stated).
+_n3 = Nursery()
+try:
+    _n3.observe("fr-a", "sky", "ᾳ" * 5000, "src-a", parents=())
+    _fr_err = ""
+except ValueError as _e:
+    _fr_err = str(_e)
+check("fix round 1: 5000 iota-subscripts stand (10000 folded)",
+      _fr_err == "")
+try:
+    _n3.observe("fr-b", "sky", "ᾳ" * 5001, "src-b", parents=())
+    _fr_err = ""
+except ValueError as _e:
+    _fr_err = str(_e)
+check("fix round 1: 5001 iota-subscripts refuse (10002 folded)",
+      "per-quote folded bound" in _fr_err and "10002" in _fr_err)
+
 print(f"nursery suite ALL PASS ({PASS} checks)")

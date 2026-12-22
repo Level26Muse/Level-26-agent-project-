@@ -219,11 +219,28 @@ _AXES=[{"monday","tuesday","wednesday","thursday","friday",
         "purple","pink","brown","black","white","gold","silver",
         "violet","indigo","turquoise","teal","magenta","cyan"}]
 # Foldquote joint (Dec 22 2026): _clean is a pure function of its
-# string (deterministic, no state; idempotent -- _clean(_clean(s))
-# == _clean(s), probed on samples and pinned in the gate suite),
-# and support_assessment re-cleans the same claim/quote ~98 times
-# per (claim, quote) with no cache (ROUND2). Memoised on the exact
-# input string; behaviour is identical, the repeated passes are not.
+# string (deterministic, no state), and support_assessment
+# re-cleans the same claim/quote ~98 times per (claim, quote)
+# with no cache (ROUND2). Memoised on the exact input string;
+# behaviour is identical, the repeated passes are not.
+# It is NOT idempotent, and the claim that it was (made here in
+# 813cccd) is corrected in fix round 1: Claude's grade measured
+# 233 of 14,709 random strings changing on a second clean. The
+# mechanism is step order inside this one function: the
+# digit/letter spacing split runs LAST, and its output can hand
+# the NEXT pass a boundary the earlier steps then act on --
+# _clean("6n4") is "6n 4" but _clean("6n 4") is "6 n 4" (the
+# split could not fire after "6" until the first pass had split
+# "n4" apart), and _clean("5non-lec") is "5 non-lec" but a
+# second pass joins it to "5 nonlec" (the split created the
+# word boundary the prefix join needs). Nothing in the house
+# cleans twice -- every caller cleans raw text once, and the
+# memo keys on the exact raw input -- so the single-pass
+# behaviour is the whole behaviour, identical to main's.
+# Iterating to a fixed point would "fix" the idempotence by
+# changing first-pass outputs, which is main's behaviour
+# changed; the pins in the gate suite pin the single-pass
+# truth, both passes named.
 @lru_cache(maxsize=1024)
 def _clean(s):
     # Shape joint: spelling shape must not decide polarity or

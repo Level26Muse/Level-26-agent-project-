@@ -61,7 +61,7 @@ admission receipt rows, and beside corroboration() itself
 (corroboration_exact()) -- because an inexact pass can undercount,
 and a bare number would not say which kind it is.
 
-Four stated costs ride with this joint, named rather than hidden.
+Five stated costs ride with this joint, named rather than hidden.
 (1) Echo refusal is first-come-first-served: when two findings
 share a quote (or a source hash, or a source URI), arrival order
 can decide which of them is refused as the echo. Keeping refused
@@ -92,8 +92,22 @@ never counted) added to the hub claim at roughly 5.3-7.3 s on
 this branch against roughly 2.3-2.7 s on main, machine-dependent.
 Slower, not a stall -- the per-admission search is step-capped --
 but the cost is real: it grows with the claim's eligible set and
-with every non-counting admission. Dissent is preserved, not
-outvoted: a contradicting finding demotes through the Nursery and
+with every non-counting admission.
+(5) The counted-evidence budget (foldquote fix round 1) is a
+lifetime size bound per claim, and inside a family it is
+first-come: a family's earliest findings charge its ceiling
+first, and its later findings are held -- on the record, with
+the bound named -- however strong they are. Across families
+the allocation is diversity-first (one counted slot per family
+per round, least-charged family first), so no family can fill
+a claim while another waits for its first slot; within a
+family, arrival order still decides, and that is a named cost
+of this shape, not a settled design. Guard assessment is
+separately budgeted per propose() call (the work budget): a
+finding too large to assess in one call is deferred, not
+refused, and fits once a smaller finding has absorbed the
+claim text.
+Dissent is preserved, not outvoted: a contradicting finding demotes through the Nursery and
 stays rankable, and ranking always surfaces at least one disputed
 claim when one exists, so a hot consensus cannot bury it. Every
 selection batch is preflighted whole -- guard, caps, echo witnesses,
@@ -137,13 +151,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from functools import lru_cache
 
-from fold_bounds import (FoldBudget, FoldedSizeError,
-                         MAX_CLAIM_FOLDED,
+from fold_bounds import (CharBoundedCache,
                          check_claim_text as _check_claim_text_folded,
                          check_quote as _check_quote_folded,
                          folded_length as _folded_length)
 from grade_ledger import (CORROBORATING, GradeLedgerWriter,
-                          support_assessment)
+                          support_assessment, token_list)
 from nursery import Nursery
 from swarm_math import quorum_sensing, many_wrongs, measured_fidelity, MAX_ESTIMATE
 
@@ -249,8 +262,25 @@ def _fold(value):
     return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
 
 # Foldquote joint: _norm_text is pure; memoised on the exact input.
-@lru_cache(maxsize=1024)
+# Fix round 1 (break 5; Vesper's addendum): the memo is a
+# CharBoundedCache -- bounded by total cached characters, and a
+# result past the folded bound's own scale is never stored --
+# refused material is not retained in the caches. Legal keys
+# cache as before; an oversize result is recomputed on the
+# rare repeat.
+_norm_text_cache = CharBoundedCache()
+
+
 def _norm_text(value):
+    hit = _norm_text_cache.get(value)
+    if hit is not None:
+        return hit
+    key = _norm_text_fold(value)
+    _norm_text_cache.put(value, key)
+    return key
+
+
+def _norm_text_fold(value):
     # Accent-folded echo identity (Qwen residual Dec 21): soupcon
     # with/without cedilla is one witness, not two. Echo text is
     # Latin-only by design ([0-9a-z] survives; Greek letters are
@@ -718,6 +748,46 @@ def _pairing_greedy(axes):
     return chosen
 
 
+# Foldquote fix round 1 -- Dot's budgets, reshaped on Vesper
+# Lumen's Q2 ruling (design checker) after Claude's grade found
+# break 3: the branch's first shape charged EVERY finding's
+# quote against one 10,000 per-claim budget at propose(),
+# guard-failing or not, so one 9,930-char hearsay quote (which
+# can never count) ate a claim's whole budget and honest
+# findings proposed after it were refused at the door --
+# hearsay first gave fewer families than hearsay last; main
+# gives the same count either way. The ruled shape separates
+# the budgets by what the money buys:
+#   WORK: guard assessment is the work. One propose() call
+#   assesses at most MAX_WORK_PER_PROPOSE folded chars -- the
+#   finding's quote, plus the claim text the first time a claim
+#   is assessed. A finding whose assessment would exceed it is
+#   DEFERRED: held on the record, not refused. Once a smaller
+#   finding has absorbed the claim text, the same finding
+#   proposed again fits and is assessed.
+#   COUNTED EVIDENCE: only findings that PASS the guard and
+#   support the claim are charged, against a per-claim cap
+#   (MAX_COUNTED_PER_CLAIM) and a per-family ceiling
+#   (MAX_COUNTED_PER_FAMILY). A finding that does not fit is
+#   HELD -- pending on the record with the bound named, never
+#   refused, never silently dropped (see _allocate).
+#   GUARD FAILURES are charged nothing. A supports finding
+#   whose quote fails the guard leaves a quarantine receipt
+#   (quarantine()) carrying its hash, the guard's reason, its
+#   token count and its folded length, with an expiry -- the
+#   token count is deliberate: it is the first evidence step of
+#   the flagged language-exclusion joint (a quote the guard's
+#   tokeniser cannot see yields zero tokens, and the receipt
+#   now says so on the record). The finding itself still
+#   enters pending exactly as on main: guard-failing testimony
+#   is admitted for investigation; it simply never pays for,
+#   or blocks, counted evidence.
+MAX_WORK_PER_PROPOSE = 10000
+MAX_COUNTED_PER_CLAIM = 100000
+MAX_COUNTED_PER_FAMILY = 10000
+QUARANTINE_TTL = 2592000.0  # 30 days, in observed_at units
+
+
 class DotRanker:
     """The selection choke: bees propose, birds quorum-select, Dot ranks.
 
@@ -751,7 +821,20 @@ class DotRanker:
                                          hmac_key=hmac_key)
         self._pending = {}       # finding_id -> Finding
         self._admitted = {}      # finding_id -> receipt row
-        self._claim_folded = {}  # claim_key -> FoldBudget (foldquote)
+        # Foldquote fix round 1: the budget stores of Vesper
+        # Lumen's Q2 ruling (constants above the class); the
+        # branch's first per-claim FoldBudget store is gone.
+        self._guard_cache = {}       # (claim_text, quote, relation) -> (support, kind)
+        self._assessed_claims = set()    # claim_keys whose text is assessed
+        self._claim_latest_at = {}   # claim_key -> max observed_at proposed
+        self._counted_folded = {}    # claim_key -> charged folded total
+        self._counted_family_folded = {}  # claim_key -> {family group: folded}
+        self._claim_family_pairs = {}     # claim_key -> family key pairs seen
+        self._text_charged = set()   # claim_keys whose text is charged
+        self._held = {}              # finding_id -> (Finding, reason)
+        self._deferred = {}          # finding_id -> (Finding, reason)
+        self._quarantine = {}        # claim_key -> [receipt rows]
+        self._quarantined_ids = {}   # finding_id -> claim_key
         self._echo_seen = set()  # echo keys already admitted/pending
         self._batches = {}       # batch_id -> receipt hash or None
         # Replay guard across restart: batch ids that minted rows ride
@@ -810,15 +893,30 @@ class DotRanker:
 
     # -- swarm surface: propose and read, never admit --------------------
     def propose(self, finding):
-        """A bee proposal. Born pending; ranking cannot admit it."""
+        """A bee proposal. Born pending; ranking cannot admit it.
+
+        Foldquote fix round 1 (Vesper Lumen's Q2 ruling): three
+        budgets ride here, separated by what they buy -- the work
+        budget (guard assessment, per call), the counted-evidence
+        budget (guard-passing quotes only, per claim and per
+        family), and the quarantine receipts guard failures
+        leave. See the constants above the class and cost (5) in
+        the module docstring."""
         if not isinstance(finding, Finding):
             raise ValueError("propose() takes a Finding")
         finding = finding.snapshot()  # caller's object cannot rewrite it
         if self._is_bird(finding.bee_id):
             raise ValueError("a bee may not wear a bird's name: "
                              "proposer and selector identities are disjoint")
-        if finding.finding_id in self._pending or \
-                finding.finding_id in self._admitted:
+        if finding.finding_id in self._deferred:
+            # A deferred finding proposed again is a retry of the
+            # same proposal, not a duplicate: nothing was ever
+            # registered for the deferred attempt.
+            del self._deferred[finding.finding_id]
+        elif finding.finding_id in self._pending or \
+                finding.finding_id in self._admitted or \
+                finding.finding_id in self._held or \
+                finding.finding_id in self._quarantined_ids:
             raise ValueError(f"duplicate finding {finding.finding_id!r}")
         # Derived findings may repeat their parent's quote/hash for
         # investigation; corroboration gating (root overlap) stops
@@ -833,27 +931,164 @@ class DotRanker:
         if len(self._pending) >= self.batch_cap:
             raise ValueError("pending batch full: birds must select "
                              "before more gathering is admitted")
-        # Foldquote joint: Dot's own fold never expands (folded
-        # <= raw), so Dot needs no folded-expansion cap of its
-        # own -- but the aggregate bounds still apply to Dot: a
-        # claim's findings together (claim texts and quotes) must
-        # fit the per-claim aggregate folded bound, counted at
-        # propose, the intake where Dot's other caps live.
-        _new_claim = finding.claim_key not in self._claim_folded
-        _budget = self._claim_folded.setdefault(
-            finding.claim_key,
-            FoldBudget(MAX_CLAIM_FOLDED, "claim"))
-        if _new_claim:
-            # The claim text is one text per claim, counted once
-            # (as the gate counts it once per claim in a packet);
-            # each finding's quote counts as it arrives.
-            _budget.add(finding.claim_text, "claim text")
-        _budget.add(finding.quote, "quote")
-        self._pending[finding.finding_id] = finding
+        # Work budget: assessing this finding costs its quote,
+        # plus the claim text the first time the claim is
+        # assessed. Over the per-call budget the finding is
+        # DEFERRED -- held on the record with its reason, not
+        # refused; once a smaller finding has absorbed the claim
+        # text, the same finding proposed again fits.
+        quote_folded = _folded_length(finding.quote)[0]
+        text_folded = 0 if finding.claim_key in self._assessed_claims \
+            else _folded_length(finding.claim_text)[0]
+        if quote_folded + text_folded > MAX_WORK_PER_PROPOSE:
+            self._deferred[finding.finding_id] = (finding, (
+                f"work budget: assessing this finding costs "
+                f"{quote_folded + text_folded} folded chars "
+                f"(quote {quote_folded}"
+                + (f", claim text {text_folded} on first "
+                   f"assessment" if text_folded else "")
+                + f"), over {MAX_WORK_PER_PROPOSE} per propose() "
+                f"call; deferred, not refused -- propose a smaller "
+                f"finding for the claim first, or split the quote"))
+            return finding.finding_id
+        self._assessed_claims.add(finding.claim_key)
+        support, guard_kind = self._assess(finding)
+        latest = self._claim_latest_at.get(finding.claim_key)
+        self._claim_latest_at[finding.claim_key] = (
+            finding.observed_at if latest is None
+            else max(latest, finding.observed_at))
+        guard_pass = guard_kind in CORROBORATING and support > 0
+        if finding.relation == "supports" and not guard_pass:
+            self._quarantine_receipt(finding, guard_kind, support,
+                                     quote_folded)
+        witness_shaped = guard_pass and finding.relation == "supports"
+        if witness_shaped:
+            self._held[finding.finding_id] = (
+                finding, "awaiting counted-evidence allocation")
+        else:
+            self._pending[finding.finding_id] = finding
         self._echo_seen |= finding.echo_keys()
         bee = _identity_keys(finding.bee_id)
         self._bee_counts[bee] = self._bee_counts.get(bee, 0) + 1
+        if witness_shaped:
+            self._allocate(finding.claim_key)
         return finding.finding_id
+
+    def _quarantine_receipt(self, finding, guard_kind, support,
+                            quote_folded):
+        """The receipt a guard-failing supports finding leaves:
+        its content hash, the guard's reason, its support, its
+        token count and its folded length, with an expiry. The
+        token count is deliberate -- the first evidence step of
+        the flagged language-exclusion joint: a quote the
+        support tokeniser cannot see (its alphabet is [a-z0-9'])
+        yields zero tokens, and the receipt now says so on the
+        record instead of the finding vanishing behind a guard
+        line. The tokeniser itself is not changed here."""
+        receipt = {
+            "finding_id": finding.finding_id,
+            "finding_hash": hashlib.sha256(json.dumps(
+                [finding.finding_id, finding.bee_id,
+                 finding.claim_key, finding.quote,
+                 finding.source_hash, finding.source_uri],
+                ensure_ascii=False,
+                sort_keys=True).encode("utf-8")).hexdigest(),
+            "claim_key": finding.claim_key,
+            "guard_reason": guard_kind,
+            "support": support,
+            "token_count": len(token_list(finding.quote)),
+            "folded_length": quote_folded,
+            "observed_at": finding.observed_at,
+            "expires_at": finding.observed_at + QUARANTINE_TTL}
+        self._quarantine.setdefault(
+            finding.claim_key, []).append(receipt)
+        self._quarantined_ids[finding.finding_id] = finding.claim_key
+        self._prune_quarantine(finding.claim_key)
+
+    def _prune_quarantine(self, claim_key):
+        latest = self._claim_latest_at.get(claim_key)
+        rows = self._quarantine.get(claim_key)
+        if latest is None or not rows:
+            return
+        self._quarantine[claim_key] = [
+            r for r in rows if r["expires_at"] >= latest]
+
+    def _family_group(self, claim_key, family):
+        """The group name of a family label among the claim's
+        families, grouped by key pair as the fresh reading groups
+        them: a respelled family shares its ceiling with its
+        other spellings."""
+        pair = _identity_keys(family)
+        pairs = self._claim_family_pairs.setdefault(claim_key, set())
+        pairs.add(pair)
+        name_of, _groups = _pair_groups(pairs)
+        return name_of[pair]
+
+    def _allocate(self, claim_key):
+        """Charge the claim's held guard-passing findings against
+        the counted-evidence budget and move the charged ones
+        into pending. Allocation is a batch act over everything
+        waiting for the claim: rounds visit the waiting families
+        in order of their charged totals (least charged first,
+        family group name breaking ties), one finding per family
+        per round, earliest proposed first within a family
+        (observed_at, then finding id) -- family-diversity
+        first, so one family cannot fill the claim while another
+        waits for its first slot. A finding charges when the
+        claim total (the claim text charged once, with the first
+        finding charged for the claim) plus its quote fits the
+        per-claim cap, and its family's charged total plus its
+        quote fits the per-family ceiling. What does not fit
+        stays held with the bound that blocks it named; the
+        budget is a lifetime size bound per claim, so a held
+        finding waits for a keeper ruling, on the record --
+        held, never refused, never silently dropped."""
+        waiting = [fid for fid, (f, _r) in self._held.items()
+                   if f.claim_key == claim_key]
+        while waiting:
+            totals = self._counted_family_folded.get(claim_key, {})
+            by_family = {}
+            for fid in waiting:
+                f = self._held[fid][0]
+                by_family.setdefault(
+                    self._family_group(claim_key, f.evidence_family),
+                    []).append(fid)
+            moved = False
+            for group in sorted(by_family,
+                                key=lambda g: (totals.get(g, 0), g)):
+                fid = min(by_family[group],
+                          key=lambda i: (self._held[i][0].observed_at, i))
+                f = self._held[fid][0]
+                qfold = _folded_length(f.quote)[0]
+                text_due = 0 if claim_key in self._text_charged \
+                    else _folded_length(f.claim_text)[0]
+                if self._counted_folded.get(claim_key, 0) + text_due \
+                        + qfold > MAX_COUNTED_PER_CLAIM:
+                    self._held[fid] = (f, (
+                        f"counted-evidence budget: the claim total "
+                        f"would exceed {MAX_COUNTED_PER_CLAIM} "
+                        f"folded chars per claim"))
+                    continue
+                if totals.get(group, 0) + qfold > MAX_COUNTED_PER_FAMILY:
+                    self._held[fid] = (f, (
+                        f"counted-evidence budget: family {group!r} "
+                        f"would exceed {MAX_COUNTED_PER_FAMILY} "
+                        f"folded chars per family"))
+                    continue
+                if text_due:
+                    self._text_charged.add(claim_key)
+                    self._counted_folded[claim_key] = \
+                        self._counted_folded.get(claim_key, 0) + text_due
+                self._counted_folded[claim_key] = \
+                    self._counted_folded.get(claim_key, 0) + qfold
+                fam = self._counted_family_folded.setdefault(claim_key, {})
+                fam[group] = fam.get(group, 0) + qfold
+                del self._held[fid]
+                waiting.remove(fid)
+                self._pending[fid] = f
+                moved = True
+            if not moved:
+                break
 
     def reader(self):
         """Keyless ledger reader for Dot/birds: counts, never minting."""
@@ -862,15 +1097,63 @@ class DotRanker:
     def pending(self):
         return sorted(self._pending)
 
+    def deferred(self):
+        """Finding ids held by the work budget at propose():
+        deferred, not refused -- each can be proposed again once
+        the claim text has been absorbed (deferred_reason)."""
+        return sorted(self._deferred)
+
+    def deferred_reason(self, finding_id):
+        entry = self._deferred.get(finding_id)
+        return entry[1] if entry else None
+
+    def held(self):
+        """Finding ids held by the counted-evidence budget:
+        guard-passing findings waiting for budget room, on the
+        record with the bound that blocks them (held_reason) --
+        held, never refused, never silently dropped."""
+        return sorted(self._held)
+
+    def held_reason(self, finding_id):
+        entry = self._held.get(finding_id)
+        return entry[1] if entry else None
+
+    def quarantine(self, claim_key):
+        """The claim's quarantine receipts: one per guard-failing
+        supports finding, each carrying its finding hash, the
+        guard's reason, its support, its token count and its
+        folded length, and its expiry. Receipts past expiry --
+        against the latest observed_at the claim has seen --
+        are pruned on read."""
+        self._prune_quarantine(claim_key)
+        return [dict(r) for r in self._quarantine.get(claim_key, [])]
+
+    def counted_folded(self, claim_key):
+        """Folded chars charged to the claim's counted-evidence
+        budget so far (the claim text once, plus the quotes of
+        the guard-passing findings charged for the claim)."""
+        return self._counted_folded.get(claim_key, 0)
+
     # -- corroboration: Dot-gated, lineage-aware -------------------------
+    def _assess(self, finding):
+        """The guard's verdict on a finding's content, cached per
+        (claim text, quote, relation): a repeat assessment of the
+        same content never re-pays the guard (Vesper Lumen's Q2
+        ruling: guard results cached per finding)."""
+        key = (finding.claim_text, finding.quote, finding.relation)
+        hit = self._guard_cache.get(key)
+        if hit is None:
+            hit = support_assessment(finding.claim_text, finding.quote)
+            self._guard_cache[key] = hit
+        return hit
+
     def _guard_ok(self, finding):
         """Guard + relation only, ignoring root overlap: whether a
         finding is witness-shaped at all. A bridging finding fails
         the root test precisely because it merges two witnesses;
         its spelling must still join the grouping universe, or the
         merge it proves would be lost."""
-        support, guard_kind = support_assessment(finding.claim_text,
-                                                 finding.quote)
+        support, guard_kind = self._assess(finding)
         return guard_kind in CORROBORATING and support > 0 \
             and finding.relation == "supports"
 

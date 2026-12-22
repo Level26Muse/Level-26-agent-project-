@@ -1771,14 +1771,20 @@ eq("foldquote: expanding char named", "U+FDFA" in _errs, True)
 eq("foldquote: shorten-or-split taught", "split" in _errs, True)
 
 # Rule: legitimate non-Latin testimony under the bounds is NOT
-# size-refused and grades normally (a row is produced).
+# size-refused and grades normally (a row is produced). Named
+# precisely (fix round 1, Vesper's addendum): this pin proves
+# the quote is ACCEPTED AND GRADED, not that it is COUNTED --
+# whether non-Latin testimony can count is the support
+# tokeniser's question, the separate flagged language-exclusion
+# joint, not this one.
 _r = check_packet(packet([{"id": "fq2", "claim": "السماء زرقاء",
                            "drawer": "reported",
                            "sources": [{"root": "a",
                                         "quote": "السماء زرقاء اليوم"}]}]))
-eq("foldquote: non-Latin quote not size-refused",
+eq("foldquote: non-Latin quote accepted, not size-refused",
    any("size refusal" in e for e in _r["shape_errors"]), False)
-eq("foldquote: non-Latin quote graded", len(_r["claims"]), 1)
+eq("foldquote: non-Latin quote accepted and graded (not counted)",
+   len(_r["claims"]), 1)
 
 # Rule: per-claim aggregate folded bound -- two quotes each under
 # the per-quote bound refuse together over 10,000.
@@ -1845,12 +1851,254 @@ for _perm in [_adv, _adv[::-1], _adv[3:] + _adv[:3]]:
     _counts.add(_r["claims"][0]["witness_count"])
 eq("foldquote: adversarial pairing counts the maximum", _counts, {4})
 
-# Rule (cache): the memoised cleaners are pure and idempotent --
-# repeated and re-cleaned inputs give identical outputs, and the
-# cache actually serves the repeats.
+# ---- Foldquote FIX ROUND 1 (Claude's grade; Vesper's rulings) ----
+import json as _json
+from fold_bounds import folded_length as _flen
+
+# Break 4: the folded length is the TRUE folded length -- ᾳ
+# (U+1FB3) counts 1 raw but folds to 2, so the branch's first
+# counter let 9,999 through as 9,999 while they folded to
+# 19,998. Both sides of the bound at the true count. The exact
+# edge is pinned at the shared validator (a 10,000-folded
+# quote in a packet always also meets the packet aggregate,
+# which counts the claim text too): 5,000 ᾳ fold to exactly
+# 10,000 and stand; 5,001 fold to 10,002 and refuse, with the
+# true length stated. In a packet, a 9,999-folded quote under
+# a 1-char claim stands (packet total exactly 10,000).
+from fold_bounds import check_quote as _fb_check_quote
+eq("fix1: check_quote at exactly 10000 folded stands",
+   _fb_check_quote("ᾳ" * 5000), 10000)
+try:
+    _fb_check_quote("ᾳ" * 5001)
+    _cq_err = ""
+except ValueError as _e:
+    _cq_err = str(_e)
+eq("fix1: check_quote at 10002 folded refuses",
+   "per-quote folded bound" in _cq_err and "10002" in _cq_err, True)
+_r = check_packet(packet([{"id": "fr1", "claim": "x",
+                           "drawer": "working-but-certified",
+                           "sources": [{"root": "a",
+                                        "quote": "ᾳ" * 4999 + "a"}]}]))
+eq("fix1: 9999-folded quote stands in a packet",
+   any("size refusal" in e for e in _r["shape_errors"]), False)
+_r = check_packet(packet([{"id": "fr2", "claim": SKY,
+                           "drawer": "working-but-certified",
+                           "sources": [{"root": "a",
+                                        "quote": "ᾳ" * 5001}]}]))
+_errs = " ".join(_r["shape_errors"])
+eq("fix1: 5001 iota-subscripts refuse", "size refusal" in _errs, True)
+eq("fix1: true folded length stated", "10002" in _errs, True)
+eq("fix1: per-quote bound named", "per-quote folded bound" in _errs, True)
+_r = check_packet(packet([{"id": "fr2b", "claim": "ᾳ" * 5001,
+                           "drawer": "reported",
+                           "sources": [{"root": "a",
+                                        "quote": "The sky is blue."}]}]))
+eq("fix1: claim text bound at the true folded length",
+   any("claim text" in e and "10002" in e
+       for e in _r["shape_errors"]), True)
+
+# Break 7 (exact pins): the aggregate bounds at their exact
+# values, both sides -- a mutant loosening any of them fails.
+# The per-claim aggregate counts the claim's QUOTES (the claim
+# text rides the packet aggregate), so its exact edge is:
+# quotes summing to 10,000 pass validation (the packet bound
+# then refuses the packet, a different named bound), and
+# 10,001 refuse in validation under the claim bound's own name.
+_base = _flen(SKY)[0]
+_q1 = "x" * 5985
+_q2 = "y" * 4015
+_r = check_packet(packet([{"id": "fr3", "claim": SKY,
+                           "drawer": "working-but-certified",
+                           "sources": [{"root": "a", "quote": _q1},
+                                       {"root": "b", "quote": _q2}]}]))
+eq("fix1: claim quotes at exactly 10000 pass the claim bound",
+   any("per-claim aggregate folded bound" in e
+       for e in _r["shape_errors"]), False)
+_r = check_packet(packet([{"id": "fr3b", "claim": SKY,
+                           "drawer": "working-but-certified",
+                           "sources": [{"root": "a", "quote": _q1},
+                                       {"root": "b", "quote": _q2 + "y"}]}]))
+eq("fix1: claim quotes at 10001 refuse the claim bound",
+   any("per-claim aggregate folded bound" in e
+       for e in _r["shape_errors"]), True)
+_p1 = "x" * 5985                       # claim total 6000
+_p2 = "y" * (10000 - 6000 - _base)     # claim total 4000
+_r = check_packet(packet([
+    {"id": "fr4a", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "a", "quote": _p1}]},
+    {"id": "fr4b", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "b", "quote": _p2}]}]))
+eq("fix1: packet folded at exactly 10000 stands",
+   any("size refusal" in e for e in _r["shape_errors"]), False)
+_r = check_packet(packet([
+    {"id": "fr4a", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "a", "quote": _p1}]},
+    {"id": "fr4b", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "b", "quote": _p2 + "y"}]}]))
+eq("fix1: packet folded at 10001 refuses the crossing claim",
+   any("per-packet aggregate folded bound" in e
+       for e in _r["shape_errors"]), True)
+eq("fix1: packet folded refusal keeps the first claim",
+   len(_r["claims"]), 1)
+_zwq = "blue" + "\u200b" * 9981       # raw 9985, folded 4
+_r = check_packet(packet([
+    {"id": f"fr5{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": f"r{i}", "quote": _zwq}]} for i in range(2)]))
+eq("fix1: packet raw at exactly 20000 stands",
+   any("size refusal" in e for e in _r["shape_errors"]), False)
+_zwq2 = "blue" + "\u200b" * 9982
+_r = check_packet(packet([
+    {"id": f"fr5{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": f"r{i}", "quote": _zwq2}]} for i in range(2)]))
+eq("fix1: packet raw at 20002 refuses",
+   any("per-packet aggregate raw bound" in e
+       for e in _r["shape_errors"]), True)
+
+# Break 7 (ceilings, standing side): exactly 100 claims and
+# exactly 100 sources stand; the refusing sides are pinned
+# above (fq6/fq7 blocks).
+_r = check_packet(packet([
+    {"id": f"fr6-{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": "a", "quote": "The sky is blue."}]}
+    for i in range(100)]))
+eq("fix1: exactly 100 claims stand", len(_r["claims"]), 100)
+_r = check_packet(packet([
+    {"id": "fr7", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": f"s{i}", "quote": "The sky is blue."}
+                 for i in range(100)]}]))
+eq("fix1: exactly 100 sources stand",
+   any("100 sources per packet" in e for e in _r["shape_errors"]), False)
+
+# Break 6: packet-level refusals teach like claim-level ones --
+# the lengths or counts that crossed, and the way out.
+_r = check_packet(packet([
+    {"id": "fr8a", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "a", "quote": _q6}]},
+    {"id": "fr8b", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "b", "quote": _q6}]}]))
+_errs = " ".join(_r["shape_errors"])
+eq("fix1: packet folded refusal states the claim length",
+   "6135" in _errs, True)
+eq("fix1: packet folded refusal states the packet total",
+   "12270" in _errs, True)
+eq("fix1: packet folded refusal teaches the split",
+   "split the packet" in _errs, True)
+_r = check_packet(packet([
+    {"id": f"fr9-{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": f"s{i}-{j}", "quote": "The sky is blue."}
+                 for j in range(60)]} for i in range(2)]))
+_errs = " ".join(_r["shape_errors"])
+eq("fix1: packet source refusal states the counts",
+   "120" in _errs and "split the packet" in _errs, True)
+_r = check_packet(packet([
+    {"id": f"fr10-{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": "a", "quote": "The sky is blue."}]}
+    for i in range(101)]))
+_errs = " ".join(_r["shape_errors"])
+eq("fix1: packet claim refusal states the position",
+   "claim 101 of 101" in _errs, True)
+
+# Break 1: listing order decides nothing. The counted set is
+# main's in every listing order -- the fold-alike pair (main
+# counts r1, the raw-smaller quote) and the cross-group case
+# where folded order and raw order disagree (main counts
+# RootR with the capital-T quote, the raw-smaller one; the
+# branch's folded key counted the mirror pair). The receipt's
+# verdict content (counted marks per root+quote, counts,
+# drawer) is identical across orders; row order and the
+# packet hash follow the packet as listed, as on main.
+def _fr_pair(order):
+    _srcs = [{"root": "r1", "quote": "The sky is blue.", "parents": []},
+             {"root": "r2", "quote": "the sky is blue", "parents": []}]
+    if order:
+        _srcs = _srcs[::-1]
+    return check_packet(packet([{
+        "id": "fr11", "claim": SKY, "drawer": "working-but-certified",
+        "sources": _srcs}]), anchored_roots={"r1", "r2"})
+
+for _o in (0, 1):
+    _r = _fr_pair(_o)
+    _counted = [g["root"] for g in _r["claims"][0]["guard"] if g["counted"]]
+    eq(f"fix1: fold-alike pair counts main's source (order {_o})",
+       _counted, ["r1"])
+_RIVER = "the river runs cold and clear through the valley today"
+_QA = "the river runs cold and clear through the valley today"
+_QB = "The river runs cold and clear through the valley todays"
+_river = [{"root": "RootR", "quote": _QA, "parents": []},
+          {"root": "RootR", "quote": _QB, "parents": []},
+          {"root": "RootS", "quote": _QA, "parents": []},
+          {"root": "RootS", "quote": _QB, "parents": []}]
+_verdicts = set()
+for _perm in (_river, _river[::-1],
+              [_river[1], _river[3], _river[0], _river[2]]):
+    _r = check_packet(packet([{
+        "id": "fr12", "claim": _RIVER,
+        "drawer": "working-but-certified", "sources": _perm}]),
+        anchored_roots={"RootR", "RootS"})
+    _c = _r["claims"][0]
+    _pairs = tuple(sorted(
+        (_s["root"], _s["quote"]) for _s, _g in zip(_perm, _c["guard"])
+        if _g["counted"]))
+    _verdicts.add((_pairs, _c["witness_count"], _c["earned_drawer"]))
+eq("fix1: cross-group verdict identical in every order",
+   len(_verdicts), 1)
+eq("fix1: cross-group counted set is main's",
+   next(iter(_verdicts))[0], (("RootR", _QB), ("RootS", _QA)))
+eq("fix1: cross-group witness count", _r["claims"][0]["witness_count"], 2)
+
+# Addendum (packet-level first-come): the packet aggregate is
+# accounted in canonical claim order, so shuffling the claims
+# cannot change WHICH claims grade. Three claims at 4,000
+# counted folded each against the 10,000 packet bound: the two
+# canonically first (pk-a, pk-b) grade and pk-c is refused, in
+# every listing order.
+def _pk_claim(_cid, _fill):
+    return {"id": _cid, "claim": SKY,
+            "drawer": "working-but-certified",
+            "sources": [{"root": f"root-{_cid}",
+                         "quote": _fill * 3985}]}
+_pk = [_pk_claim("pk-a", "x"), _pk_claim("pk-b", "y"),
+       _pk_claim("pk-c", "z")]
+for _perm in (_pk, _pk[::-1], [_pk[1], _pk[2], _pk[0]]):
+    _r = check_packet(packet(list(_perm)))
+    _graded = sorted(c["id"] for c in _r["claims"])
+    _refused = [e.split(":")[0] for e in _r["shape_errors"]
+                if "per-packet aggregate folded bound" in e]
+    eq("fix1: packet canonical order grades the same claims",
+       (_graded, _refused), (["pk-a", "pk-b"], ["pk-c"]))
+
+# Addendum (cache byte bound): the fold caches are bounded by
+# total cached CHARACTERS, not entry count -- a stream of
+# distinct near-cap strings cannot grow them without limit.
+from provenance_gate import _quote_keys as _qk_stream
+from provenance_gate import _quote_keys_cache as _qkc
+_len0 = len(_qkc)
+for _i in range(300):
+    _qk_stream(f"stream {_i} " + "w" * 9890)
+eq("fix1: quote-keys cache bounded by characters",
+   _qkc.chars <= 2000000, True)
+eq("fix1: quote-keys cache stopped taking entries",
+   len(_qkc) - _len0 < 300, True)
+
+# Rule (cache): the memoised cleaners are pure -- repeated
+# inputs give identical outputs, and the cache actually serves
+# the repeats. _clean is NOT idempotent, and the claim that it
+# was (made in the foldquote build) is corrected here in fix
+# round 1: the sample below happens to be a fixed point, but a
+# second pass changes other strings -- the digit/letter spacing
+# split runs last, so its output can hand the next pass a new
+# boundary. Nothing in the house cleans twice; the single-pass
+# outputs are pinned as the truth, so an iterate-to-fixed-point
+# "fix" -- which would change first-pass outputs, i.e. main's
+# behaviour -- fails here.
 _s = "Café \ufdfa isn't non-blue 1,234"
-eq("foldquote: _clean idempotent", _gl._clean(_gl._clean(_s)),
+eq("foldquote: _clean sample is a fixed point", _gl._clean(_gl._clean(_s)),
    _gl._clean(_s))
+eq("fix1: _clean single-pass truth (digit split)",
+   (_gl._clean("6n4"), _gl._clean(_gl._clean("6n4"))), ("6n 4", "6 n 4"))
+eq("fix1: _clean single-pass truth (prefix join)",
+   (_gl._clean("5non-lec"), _gl._clean(_gl._clean("5non-lec"))),
+   ("5 non-lec", "5 nonlec"))
 _gl._clean("cache probe one")
 _hits0 = _gl._clean.cache_info().hits
 _gl._clean("cache probe one")

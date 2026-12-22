@@ -699,4 +699,52 @@ check("foldquote: NHD expanding quote refused", "size refusal" in _fq_err)
 check("foldquote: NHD bound named", "per-quote folded bound" in _fq_err)
 check("foldquote: NHD expanding char named", "U+FDFA" in _fq_err)
 
+
+# ---- Foldquote FIX ROUND 1 ----
+# Break 4: the folded length is the TRUE folded length --
+# U+1FB3 counts 1 raw, folds to 2. 5,000 stand (exactly 10,000
+# folded; decide runs); 5,001 refuse (10,002 folded, stated).
+_m, _calls = mind([Source("a", "weather", "ᾳ" * 5000)])
+try:
+    _m.decide(CLAIM, searched_at="2026-12-18T22:53:00Z")
+    _fr_err = ""
+except ValueError as _e:
+    _fr_err = str(_e)
+check("fix round 1: NHD 5000 iota-subscripts stand (10000 folded)",
+      "size refusal" not in _fr_err)
+_m, _calls = mind([Source("a", "weather", "ᾳ" * 5001),
+                   Source("b", "optics", "The sky is blue today")])
+try:
+    _m.decide(CLAIM, searched_at="2026-12-18T22:53:00Z")
+    _fr_err = ""
+except ValueError as _e:
+    _fr_err = str(_e)
+check("fix round 1: NHD 5001 iota-subscripts refuse (10002 folded)",
+      "per-quote folded bound" in _fr_err and "10002" in _fr_err)
+
+# Break 7: NHD's gate is really consulted -- two quotes each
+# under the per-quote bound refuse together over the per-claim
+# aggregate (a build whose decide() silently skipped the gate
+# would decide this instead of refusing).
+_m, _calls = mind([Source("a", "weather", "ᾳ" * 3000),
+                   Source("b", "optics", "ᾳ" * 3000)])
+try:
+    _m.decide(CLAIM, searched_at="2026-12-18T22:53:00Z")
+    _fr_err = ""
+except ValueError as _e:
+    _fr_err = str(_e)
+check("fix round 1: NHD claim aggregate bound enforced",
+      "per-claim aggregate folded bound" in _fr_err)
+
+# Claim text at the true folded length: 5,001 ᾳ as the claim
+# refuse by name before any guard work.
+_m, _calls = mind([Source("a", "weather", "The sky is blue today")])
+try:
+    _m.decide("ᾳ" * 5001, searched_at="2026-12-18T22:53:00Z")
+    _fr_err = ""
+except ValueError as _e:
+    _fr_err = str(_e)
+check("fix round 1: NHD claim text bound at true folded length",
+      "claim text" in _fr_err and "10002" in _fr_err)
+
 print("no-hard-drive tests ALL PASS")

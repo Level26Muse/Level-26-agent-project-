@@ -45,6 +45,21 @@ class TestSmoke(unittest.TestCase):
             grade_ledger.support_score("The sky is blue",
                                        "It is false that the sky is blue."), 0.0)
 
+    def test_package_imports_from_repo_root(self):
+        # Fix round 1 (Claude's grade, pre-merge note): on the
+        # branch, `import python.nursery` from the repository
+        # root failed (nursery lacked the sys.path insert its
+        # sibling modules carry) while it worked on main. Every
+        # fold_bounds importer must import package-style from
+        # the root, in a clean interpreter.
+        proc = subprocess.run(
+            [sys.executable, "-c",
+             "import python.nursery, python.dot_ranking, "
+             "python.provenance_gate, python.no_hard_drive, "
+             "python.fold_bounds"],
+            cwd=str(REPO), capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
     def test_canary_derivation_note_current(self):
         # The derivation note must cite the shipped public
         # preregistration hash exactly; if the file changes, this
