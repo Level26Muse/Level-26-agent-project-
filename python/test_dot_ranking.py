@@ -372,6 +372,20 @@ def main():
         d.select("mixed",{"m4":["gather","sift"]})
         row=d.rank(("sky",),now=3.0)[0]
         check("rank fidelity mixed labelled", row["many_wrongs"]["fidelity_basis"]=="mixed:declared+measured-history" and row["many_wrongs"]["fidelity_basis_detail"]==["declared","measured-history"])
+    # Fold unification (Dec 21, 2026): _identity is the house fold;
+    # ħ/ŧ/iota spellings of one source are one identity, and the
+    # Latin-landing fold letters apply in echo text too.
+    from dot_ranking import _identity as _dident, _norm_text as _dnorm
+    for _a, _b in [("Ħal", "Hal"), ("Ŧest", "Test"), ("ᾳ", "ΑΙ"),
+                   ("ῃ", "ΗΙ"), ("ῳ", "ΩΙ"), ("Søren", "Soren")]:
+        check(f"dot identity unified {_a!r}/{_b!r}",
+              _dident(_a) == _dident(_b))
+    check("dot identity controls stay split",
+          _dident("Ħal") != _dident("Ŧest")
+          and _dident("ᾳ") != _dident("α"))
+    check("dot echo text folds ħ/ŧ into Latin",
+          _dnorm("Ħal") == "hal" and _dnorm("Ŧest") == "test"
+          and _dnorm("Ħal") == _dnorm("Hal"))
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

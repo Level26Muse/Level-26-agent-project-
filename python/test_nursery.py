@@ -1926,4 +1926,158 @@ for _name, _break in _MALFORMED.items():
           and str(_exc).startswith("migration refused: ")
           and _bad == _before)
 
+# Fold unification (Dec 21, 2026): one house fold in every module.
+# Nursery labels are the full key (NoHardDrive's naming): ħ/ŧ and
+# the iota-subscript spellings of one source are one label, one
+# root. Snapshots written before the fold changed store labels
+# that are no longer fixed points: rollback refuses them
+# exact-or-refused, migration repair (vi) refolds them logged.
+from nursery import _label as _flabel  # noqa: E402
+import dot_ranking as _fdot  # noqa: E402
+import provenance_gate as _fprov  # noqa: E402
+import swarm_math as _fswarm  # noqa: E402
+import no_hard_drive as _fnhd  # noqa: E402
+
+_FOLD_PAIRS = [("Ħal", "Hal"), ("Ŧest", "Test"), ("ᾳ", "ΑΙ"),
+               ("ῃ", "ΗΙ"), ("ῳ", "ΩΙ"), ("Søren", "Soren"),
+               ("Straße", "Strasse"), ("Root-A", "root-a")]
+for _a, _b in _FOLD_PAIRS:
+    _want = _fnhd._norm_identity(_a)
+    check(f"fold unified {_a!r}/{_b!r} across modules",
+          _flabel(_a, "x") == _want == _flabel(_b, "x")
+          and _fdot._identity(_a) == _want == _fdot._identity(_b)
+          and _fprov._identity(_a) == _want == _fprov._identity(_b)
+          and _fprov._norm_quote(_a) == _fprov._norm_quote(_b)
+          and _fswarm._root_id(_a) == _want == _fswarm._root_id(_b))
+check("fold controls stay split",
+      _flabel("Ħal", "x") != _flabel("Ŧest", "x")
+      and _flabel("Hal", "x") != _flabel("Hals", "x")
+      and _flabel("ᾳ", "x") != _flabel("α", "x"))
+# The α case above is the labelled residual: NHD groups ᾳ with a
+# dropped-mark α at witness-count time via its bare key, but a
+# stored label is a single string, and the stored string is the
+# full key -- so in Nursery a plain-α source beside a ᾳ source is
+# two roots where NHD counts one witness group. Naming agrees
+# everywhere; grouping is a counting policy, currently NHD-only.
+_fn = Nursery()
+_fn.observe("o1", "sky", "sky is blue", "Ħal", parents=(),
+            observed_at=0.0)
+_fn.observe("o2", "sky", "sky is blue", "Hal", parents=(),
+            observed_at=1.0)
+check("ħ/h spellings are one root",
+      _fn.roots_for("sky") == frozenset({"hal"}))
+check("one root under two spellings cannot promote",
+      _fn.promotion_check("sky")["eligible"] is False
+      and _fn.promotion_check("sky")["roots"] == ["hal"])
+_fn.observe("o3", "sky", "sky is blue", "Ŧest", parents=(),
+            observed_at=2.0)
+check("a genuine second root (ŧ spelling) promotes",
+      _fn.promotion_check("sky")["eligible"] is True
+      and _fn.promotion_check("sky")["roots"] == ["hal", "test"])
+_fn2 = Nursery()
+_fn2.observe("o1", "sky", "sky is blue", "ᾳ", parents=(),
+             observed_at=0.0)
+_fn2.observe("o2", "sky", "sky is blue", "ΑΙ", parents=(),
+             observed_at=1.0)
+check("iota-subscript spellings are one root",
+      _fn2.roots_for("sky") == frozenset({"αι"}))
+
+
+def _oldfold(snap, mapping):
+    # Rewrite exact label strings to their pre-unification stored
+    # spellings and rehash: the snapshot the old fold would have
+    # written for the same history. Contents/reasons in the states
+    # below never equal a mapped label string exactly.
+    def walk(v):
+        if isinstance(v, str):
+            return mapping.get(v, v)
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        if isinstance(v, dict):
+            return {mapping.get(k, k): walk(x) for k, x in v.items()}
+        return v
+    state = walk(_copy.deepcopy(snap["state"]))
+    return {"sha256": _hashlib.sha256(_json.dumps(
+        state, sort_keys=True, allow_nan=False).encode()).hexdigest(),
+        "state": state}
+
+
+def _refused(fn):
+    try:
+        fn()
+    except ValueError:
+        return True
+    return False
+
+
+# Pin 1: a pre-fold ħ snapshot -- rollback refuses, migration
+# refolds it into exactly the new-fold twin's state.
+_twin = Nursery()
+_twin.observe("o1", "sky", "sky is blue", "Ħal", parents=(),
+              observed_at=0.0)
+_old = _oldfold(_twin.snapshot(), {"hal": "ħal"})
+check("pre-fold ħ snapshot refused by rollback",
+      _refused(lambda: Nursery().rollback(_copy.deepcopy(_old))))
+_mig, _acts = _migrate(_old)
+check("refold migration logs the ħ relabel and nothing else",
+      _acts == [("refold_label", "ħal", "hal")])
+check("refolded snapshot is the new-fold twin exactly",
+      _mig["state"] == _twin.snapshot()["state"]
+      and Nursery().rollback(_copy.deepcopy(_mig)) == _mig["sha256"])
+# Pin 2: the iota frozen spelling. Pre-fold code stored an
+# observation spelled ᾳ under the label "α" -- already a fixed
+# point -- so that snapshot rolls back unchanged, migration logs
+# no refold (it does not guess origins), and the frozen α stays a
+# separate root from a newly written αι (labelled residual).
+_frozen = Nursery()
+_frozen.observe("o1", "sky", "sky is blue", "α", parents=(),
+                observed_at=0.0)
+_frozen_snap = _frozen.snapshot()
+check("pre-fold iota spelling (stored α) rolls back unchanged",
+      Nursery().rollback(_copy.deepcopy(_frozen_snap))
+      == _frozen_snap["sha256"])
+_mig, _acts = _migrate(_frozen_snap)
+check("migration does not guess a frozen α back to αι",
+      _acts == [] and _mig["sha256"] == _frozen_snap["sha256"])
+_frozen.observe("o2", "sky", "sky is blue", "ᾳ", parents=(),
+                observed_at=1.0)
+check("frozen α and new αι stay two roots (labelled residual)",
+      _frozen.roots_for("sky") == frozenset({"α", "αι"}))
+# Pin 3: refolding two distinct claim keys onto one is refused.
+_col = Nursery()
+_col.observe("o1", "Hal", "first claim text", "src-a", parents=(),
+             observed_at=0.0)
+_col.observe("o2", "Xal", "second claim text", "src-b", parents=(),
+             observed_at=0.0)
+_col_old = _oldfold(_col.snapshot(), {"xal": "ħal"})
+try:
+    _migrate(_col_old)
+    _exc = None
+except ValueError as _e:
+    _exc = _e
+check("refold merging two claim keys refused",
+      _exc is not None and str(_exc).startswith("migration refused: ")
+      and "merges claim key" in str(_exc))
+# Pin 4: a rich pre-fold state -- edges, edge sources, a
+# contradiction, and every event kind carrying labels -- refolds
+# into exactly the new-fold twin's state.
+_rich = Nursery()
+_rich.observe("o1", "c-one", "first claim", "Ħal", parents=(),
+              observed_at=0.0)
+_rich.observe("o2", "c-two", "second claim", "Ŧest", parents=(),
+              observed_at=0.0)
+_rich.consolidate("c-one", "c-two", source_id="Ħal", strength=0.5)
+_rich.contradict("c-one", "bad-1", "a reason", source_id="Ħal")
+_rich_old = _oldfold(_rich.snapshot(), {"hal": "ħal",
+                                        "test": "ŧest"})
+check("rich pre-fold snapshot refused by rollback",
+      _refused(lambda: Nursery().rollback(_copy.deepcopy(_rich_old))))
+_mig, _acts = _migrate(_rich_old)
+check("rich refold logs both relabels",
+      ("refold_label", "ħal", "hal") in _acts
+      and ("refold_label", "ŧest", "test") in _acts)
+check("rich refolded state equals new-fold twin exactly",
+      _mig["state"] == _rich.snapshot()["state"]
+      and Nursery().rollback(_copy.deepcopy(_mig)) == _mig["sha256"])
+
 print(f"nursery suite ALL PASS ({PASS} checks)")

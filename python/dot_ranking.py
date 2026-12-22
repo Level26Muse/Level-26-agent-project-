@@ -95,24 +95,37 @@ def _label(value, name):
 
 
 def _identity(value):
-    """One identity everywhere (Nursery/provenance canonicalisation):
-    NFKC, format chars removed, whitespace collapsed, case folded.
-    'wire-a', 'wire-a<ZWSP>', fullwidth and case variants are one."""
-    cleaned = "".join(ch for ch in unicodedata.normalize("NFKD", value)
-                      if unicodedata.category(ch) not in ("Cf", "Mn"))
+    """One identity everywhere: the house fold (Nursery/provenance/
+    NoHardDrive canonicalisation) -- NFKD, the iota subscript
+    (U+0345) rewritten to a whole iota before the mark strip,
+    format and combining chars removed, _FOLD letters mapped,
+    whitespace collapsed, case folded. 'wire-a', 'wire-a<ZWSP>',
+    fullwidth and case variants are one; so are 'Ħal'/'Hal',
+    'Ŧest'/'Test' and 'ᾳ'/'ΑΙ' (fold unification, Dec 21 2026)."""
+    cleaned = "".join(
+        ch for ch in unicodedata.normalize("NFKD", value).replace(
+            "\u0345", "\u03b9")
+        if unicodedata.category(ch) not in ("Cf", "Mn"))
     return " ".join(_fold(cleaned).split())
 
 
 _FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
-         "ł": "l", "þ": "th", "ð": "d", "ı": "i"}
+         "ł": "l", "þ": "th", "ð": "d", "ı": "i",
+         "ħ": "h", "ŧ": "t"}
 def _fold(value):
     return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
 
 def _norm_text(value):
     # Accent-folded echo identity (Qwen residual Dec 21): soupcon
-    # with/without cedilla is one witness, not two.
-    folded = _fold("".join(ch for ch in unicodedata.normalize("NFKD", value)
-                     if unicodedata.category(ch) != "Mn"))
+    # with/without cedilla is one witness, not two. Echo text is
+    # Latin-only by design ([0-9a-z] survives; Greek letters are
+    # word separators here, so the iota rewrite is moot), but the
+    # fold letters that land in Latin -- ħ->h, ŧ->t, ø->o -- apply
+    # exactly as in _identity (fold unification, Dec 21 2026).
+    folded = _fold("".join(
+        ch for ch in unicodedata.normalize("NFKD", value).replace(
+            "\u0345", "\u03b9")
+        if unicodedata.category(ch) != "Mn"))
     return re.sub(r"[^0-9a-z]+", " ", folded).strip()
 
 
