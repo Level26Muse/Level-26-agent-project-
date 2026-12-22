@@ -1745,6 +1745,121 @@ eq("over-long id: no error line repeats the full id",
 eq("over-long id: refusal quotes the full id once",
    _errtext5.count(_LONG5), 1)
 
+
+# ---- Foldquote joint (Dec 22, 2026; Vesper's final ruling) ----
+# Every check below pins a stated rule of the joint: folded bounds
+# per quote / per claim / per packet, the packet raw aggregate,
+# the entry ceilings, cache purity, and the pairing's folded
+# reference. Legitimate packets at the old behaviour pass unchanged
+# (the whole suite above is that pin).
+import grade_ledger as _gl
+from fold_bounds import FoldedSizeError as _FSE
+
+# Rule: a fold-expanding quote over the per-quote folded bound is
+# refused as a teaching size refusal naming the bound hit, the
+# folded and raw lengths, and the expanding character.
+_r = check_packet(packet([{"id": "fq1", "claim": SKY,
+                           "drawer": "working-but-certified",
+                           "sources": [{"root": "a",
+                                        "quote": "\ufdfa" * 9999}]}]))
+_errs = " ".join(_r["shape_errors"])
+eq("foldquote: expanding quote blocked", _r["verdict"], "BLOCKED")
+eq("foldquote: refusal is a size refusal", "size refusal" in _errs, True)
+eq("foldquote: bound named", "per-quote folded bound" in _errs, True)
+eq("foldquote: folded length stated", "179982" in _errs, True)
+eq("foldquote: expanding char named", "U+FDFA" in _errs, True)
+eq("foldquote: shorten-or-split taught", "split" in _errs, True)
+
+# Rule: legitimate non-Latin testimony under the bounds is NOT
+# size-refused and grades normally (a row is produced).
+_r = check_packet(packet([{"id": "fq2", "claim": "السماء زرقاء",
+                           "drawer": "reported",
+                           "sources": [{"root": "a",
+                                        "quote": "السماء زرقاء اليوم"}]}]))
+eq("foldquote: non-Latin quote not size-refused",
+   any("size refusal" in e for e in _r["shape_errors"]), False)
+eq("foldquote: non-Latin quote graded", len(_r["claims"]), 1)
+
+# Rule: per-claim aggregate folded bound -- two quotes each under
+# the per-quote bound refuse together over 10,000.
+_q6 = "The sky is blue. " * 360  # 6120 chars folded each
+_r = check_packet(packet([{"id": "fq3", "claim": SKY,
+                           "drawer": "working-but-certified",
+                           "sources": [{"root": "a", "quote": _q6},
+                                       {"root": "b", "quote": _q6}]}]))
+eq("foldquote: claim aggregate bound named",
+   any("per-claim aggregate folded bound" in e
+       for e in _r["shape_errors"]), True)
+
+# Rule: per-packet aggregate folded bound -- the claim that pushes
+# the packet over 10,000 folded is refused; the first still grades.
+_r = check_packet(packet([
+    {"id": "fq4a", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "a", "quote": _q6}]},
+    {"id": "fq4b", "claim": SKY, "drawer": "working-but-certified",
+     "sources": [{"root": "b", "quote": _q6}]}]))
+eq("foldquote: packet aggregate bound named",
+   any("per-packet aggregate folded bound" in e
+       for e in _r["shape_errors"]), True)
+eq("foldquote: first claim still graded", len(_r["claims"]), 1)
+
+# Rule: per-packet aggregate RAW bound -- quotes heavy in dropped
+# (Cf) characters stay tiny folded but count raw.
+_zw = "blue" + "\u200b" * 8000
+_r = check_packet(packet([
+    {"id": f"fq5{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": f"r{i}", "quote": _zw}]} for i in range(3)]))
+eq("foldquote: packet raw bound named",
+   any("per-packet aggregate raw bound" in e
+       for e in _r["shape_errors"]), True)
+
+# Rule: entry ceilings -- 100 claims and 100 sources per packet.
+_r = check_packet(packet([
+    {"id": f"fq6-{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": "a", "quote": "The sky is blue."}]}
+    for i in range(101)]))
+eq("foldquote: claim ceiling named",
+   any("100 claims per packet" in e for e in _r["shape_errors"]), True)
+_r = check_packet(packet([
+    {"id": f"fq7-{i}", "claim": SKY, "drawer": "reported",
+     "sources": [{"root": f"s{i}-{j}", "quote": "The sky is blue."}
+                 for j in range(60)]} for i in range(2)]))
+eq("foldquote: source ceiling named",
+   any("100 sources per packet" in e for e in _r["shape_errors"]), True)
+
+# Rule (pairing seam): the pairing walks folded quote references,
+# so a heavily overlapped claim whose quotes wear long raw
+# spellings of dropped characters counts the maximum matching,
+# identically in every listing order.
+import itertools as _it
+_adv_q = {k: "The sky is blue, marker " + k + " " + "\u200b" * 500
+          for k in ("q1", "q2", "q3", "q4")}
+_adv = [("r1", "q1"), ("r1", "q2"), ("r2", "q1"), ("r2", "q2"),
+        ("r3", "q3"), ("r4", "q3"), ("r3", "q4"), ("r4", "q4")]
+_counts = set()
+for _perm in [_adv, _adv[::-1], _adv[3:] + _adv[:3]]:
+    _r = check_packet(packet([{
+        "id": "fq8", "claim": SKY, "drawer": "working-but-certified",
+        "sources": [{"root": a, "quote": _adv_q[q]} for a, q in _perm]}]),
+        anchored_roots={"r1", "r2", "r3", "r4"})
+    _counts.add(_r["claims"][0]["witness_count"])
+eq("foldquote: adversarial pairing counts the maximum", _counts, {4})
+
+# Rule (cache): the memoised cleaners are pure and idempotent --
+# repeated and re-cleaned inputs give identical outputs, and the
+# cache actually serves the repeats.
+_s = "Café \ufdfa isn't non-blue 1,234"
+eq("foldquote: _clean idempotent", _gl._clean(_gl._clean(_s)),
+   _gl._clean(_s))
+_gl._clean("cache probe one")
+_hits0 = _gl._clean.cache_info().hits
+_gl._clean("cache probe one")
+eq("foldquote: _clean cache serves repeats",
+   _gl._clean.cache_info().hits > _hits0, True)
+from provenance_gate import _quote_keys as _qk
+eq("foldquote: _quote_keys stable", _qk("Soupçon \ufdfa"),
+   _qk("Soupçon \ufdfa"))
+
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

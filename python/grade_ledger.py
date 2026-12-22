@@ -17,6 +17,7 @@ support>0; otherwise disputed. Support/ranking/search are not
 territory, so none of these joints mints proven.
 """
 import hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 VERDICTS={"proven","working-but-certified","disputed","refused"}
@@ -217,6 +218,13 @@ _AXES=[{"monday","tuesday","wednesday","thursday","friday",
        {"blue","green","grey","gray","red","orange","yellow",
         "purple","pink","brown","black","white","gold","silver",
         "violet","indigo","turquoise","teal","magenta","cyan"}]
+# Foldquote joint (Dec 22 2026): _clean is a pure function of its
+# string (deterministic, no state; idempotent -- _clean(_clean(s))
+# == _clean(s), probed on samples and pinned in the gate suite),
+# and support_assessment re-cleans the same claim/quote ~98 times
+# per (claim, quote) with no cache (ROUND2). Memoised on the exact
+# input string; behaviour is identical, the repeated passes are not.
+@lru_cache(maxsize=1024)
 def _clean(s):
     # Shape joint: spelling shape must not decide polarity or
     # content. NFKC folds fullwidth/ligatures, curly apostrophes
@@ -252,6 +260,7 @@ def _clean(s):
     s=re.sub(r"\d+(?:[.,]\d+)*",_num,s)
     s=re.sub(r"(?<=\d)(?=[a-z](?!\d))|(?<![0-9]p)(?<=[a-z])(?=\d)"," ",s)
     return s
+@lru_cache(maxsize=1024)
 def norm(s):
     # edge apostrophes are quote marks, not word parts: "'the" and
     # "blue'" must tokenise as the/blue or a quoted claim loses

@@ -132,8 +132,16 @@ from datetime import datetime
 
 try:  # same-dir import when run as a script / from python/
     from grade_ledger import guard_fired, support_assessment
+    from fold_bounds import (FoldBudget, MAX_CLAIM_FOLDED,
+                             check_claim_text as _check_claim_text_folded,
+                             check_quote as _check_quote_folded)
 except ImportError:  # package-style import
     from python.grade_ledger import guard_fired, support_assessment
+    from python.fold_bounds import (
+        FoldBudget, MAX_CLAIM_FOLDED,
+        check_claim_text as _check_claim_text_folded,
+        check_quote as _check_quote_folded)
+from functools import lru_cache
 
 DECIDE_MIN_FAMILIES = 2
 DECIDE_MIN_SUPPORT = 0.8
@@ -228,7 +236,7 @@ def _group_keys(key_pairs):
 
 def _canonical_key(src):
     """The fixed source rule: the source's ORIGINAL id spelling,
-    then its quote, then its family, then observed_at. Original
+    then its quote's folded key, then its family, then observed_at. Original
     spellings, never folded group names alone -- alpha and
     alpha-with-iota-subscript share a group, and a group-led key would tie
     them and fall back to position, the disease this joint
@@ -246,7 +254,9 @@ def _canonical_key(src):
     the best-pairing joint, Dec 22, 2026). repr is a total order
     over every value the field can carry, so the key stays a
     function of content alone."""
-    return (src.source_id, src.quote, src.family,
+    # Foldquote joint (Dec 22 2026): the quote rides as its
+    # FOLDED KEY, a stable reference, never the raw quote string.
+    return (src.source_id, _norm_quote(src.quote), src.family,
             repr(src.observed_at))
 
 
@@ -384,6 +394,8 @@ def _pairing_fallback(axes, min_families):
     return _pairing_greedy(axes), None
 
 
+# Foldquote joint: both folds are pure; memoised on exact inputs.
+@lru_cache(maxsize=1024)
 def _norm_quote(quote):
     """Witness key: casefold, delete every Unicode Cf format
     character (soft hyphen U+00AD, ZWSP/ZWNJ/ZWJ U+200B-U+200D,
@@ -405,6 +417,7 @@ def _norm_quote(quote):
     return " ".join(spaced.split())
 
 
+@lru_cache(maxsize=1024)
 def _quote_keys(quote):
     """The two keys of a quote, (bare, full), grouped as identities
     are: full is _norm_quote (casefolding already writes the iota
@@ -554,6 +567,16 @@ class NoHardDrive:
         """
         query = query or claim
         sources = list(self._searcher(query))  # ALWAYS search; no cache
+        # Foldquote joint: this module had NO quote cap at all --
+        # the bypass, closed with the shared validator before any
+        # guard work runs on a quote: per-quote bound, per-claim
+        # aggregate, and the claim-text bound, each refused as a
+        # teaching size refusal (FoldedSizeError is a ValueError).
+        _check_claim_text_folded(claim)
+        _claim_budget = FoldBudget(MAX_CLAIM_FOLDED, "claim")
+        for _src in sources:
+            _check_quote_folded(_src.quote)
+            _claim_budget.add(_src.quote, "quote")
         entries, supporting, vetoes = [], set(), []
         candidates = []
         for src in sources:

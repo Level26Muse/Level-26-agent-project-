@@ -217,7 +217,15 @@ from pathlib import Path
 from weakref import WeakKeyDictionary
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from functools import lru_cache  # noqa: E402
 from grade_ledger import support_assessment, CORROBORATING  # noqa: E402
+from fold_bounds import (  # noqa: E402
+    FoldBudget, FoldedSizeError, MAX_CLAIM_FOLDED,
+    MAX_CLAIMS_PER_PACKET, MAX_PACKET_FOLDED, MAX_PACKET_RAW,
+    MAX_SOURCES_PER_PACKET,
+    check_claim_text as _check_claim_text_folded,
+    check_quote as _check_quote_folded,
+    folded_length as _folded_length)
 from nursery import Nursery  # noqa: E402
 from nursery import _label_keys as _nursery_label_keys  # noqa: E402
 
@@ -509,8 +517,12 @@ def _best_pairing(candidates, root_of, root_groups, quote_of,
        one merged group anchor it once.
     3. CANONICAL: among those, the lexicographically smallest
        set by the fixed source rule -- the source's ORIGINAL
-       root spelling, then its quote, then its parents, then
-       its independent flag: every field that affects the count
+       root spelling, then its quote's FOLDED KEY (foldquote
+       joint, Dec 22 2026: the pairing carries a stable folded
+       reference, never the raw quote string -- raw strings in
+       the sort keys and witness scans made the walk's string
+       work O(E log E * raw length) + O(E^2 * raw length)),
+       then its parents, then its independent flag: every field that affects the count
        or anything the receipt records (parents is recorded in
        the guard rows and the parents audit; independent is
        read only by the candidate filter, and among candidates
@@ -534,7 +546,7 @@ def _best_pairing(candidates, root_of, root_groups, quote_of,
         cand_pairs.append(pair)
         edges.append((root_of[pair],
                       quote_of[_quote_keys(src["quote"])],
-                      (src["root"], src["quote"],
+                      (src["root"], _norm_quote(src["quote"]),
                        tuple(src.get("parents") or ()),
                        src.get("independent", True))))
     unit_of = {}
@@ -605,6 +617,10 @@ def _best_pairing(candidates, root_of, root_groups, quote_of,
     return set(kept)
 
 
+# Foldquote joint: a candidate quote was folded 3-4 times per
+# grade (validation, grouping, pairing) with no cache (ROUND2).
+# _quote_keys is pure; memoised on the exact input string.
+@lru_cache(maxsize=1024)
 def _quote_keys(value):
     """The two keys of a quote, (bare, full), as _identity_keys has
     for a root: "σοφίᾳ" and "σοφία" under two roots are one witness
@@ -1115,6 +1131,15 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
                 or len(src["quote"]) > 10000:
             errors.append(f"{label}: source {i} quote missing, empty, "
                           "or over 10000 chars")
+        else:
+            # Foldquote joint: the raw cap above does not bound what
+            # the quote UNFOLDS to; the folded bound is the shared
+            # validator's (fold_bounds), refused as a teaching
+            # size refusal in the claim's error list.
+            try:
+                _check_quote_folded(src["quote"])
+            except FoldedSizeError as exc:
+                errors.append(f"{label}: source {i} {exc}")
         if "independent" in src and not isinstance(src["independent"], bool):
             errors.append(f"{label}: source {i} independent is not a bool")
         if "parents" in src and src["parents"] is not None and (
@@ -1122,6 +1147,23 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
                 any(not _is_text(p) for p in src["parents"])):
             errors.append(f"{label}: source {i} parents must be null "
                           "(undeclared) or a list of labels")
+    # Foldquote joint, claim scope: the claim's quotes together
+    # must fit the per-claim folded aggregate, and the claim text
+    # its own folded bound (counted toward the packet in
+    # check_packet). Same shared validator, same teaching refusals.
+    _claim_budget = FoldBudget(MAX_CLAIM_FOLDED, "claim")
+    for src in sources:
+        if isinstance(src, dict) and _is_text(src.get("quote")):
+            try:
+                _claim_budget.add(src["quote"], "quote")
+            except FoldedSizeError as exc:
+                errors.append(f"{label}: {exc}")
+                break
+    if _is_text(claim.get("claim")):
+        try:
+            _check_claim_text_folded(claim["claim"])
+        except FoldedSizeError as exc:
+            errors.append(f"{label}: {exc}")
     contradictions = claim.get("contradictions", [])
     if not isinstance(contradictions, list):
         errors.append(f"{label}: contradictions is not a list")
@@ -1492,6 +1534,9 @@ def check_packet(packet, anchored_roots=None):
                     and _identity(raw_cid):
                 faulted_ids.setdefault(
                     _identity(raw_cid), (i, raw_cid))
+        _packet_folded = 0
+        _packet_raw = 0
+        _packet_sources = 0
         for i, claim in enumerate(claims):
             if i in over_limit or i in text_faulted:
                 continue
@@ -1502,6 +1547,52 @@ def check_packet(packet, anchored_roots=None):
                 claim_errors[i] = errors
                 shape_errors.extend(errors)
                 continue
+            # Foldquote joint, packet scope (Vesper's final
+            # ruling): after this claim's own bounds pass, the
+            # packet's bounds are tested BEFORE it grades --
+            # per-packet aggregate folded bound, aggregate raw
+            # bound (interim, stated), and the entry ceilings
+            # (100 claims, 100 sources per packet). A claim that
+            # would push the packet over is refused in shape,
+            # naming the bound hit; earlier claims stand graded.
+            _ctext = normalized.get("claim", "")
+            _cquotes = [src.get("quote") for src in
+                        normalized.get("sources", [])
+                        if isinstance(src, dict)]
+            _cfold = _folded_length(_ctext)[0] + sum(
+                _folded_length(q)[0] for q in _cquotes
+                if isinstance(q, str))
+            _craw = len(_ctext) + sum(
+                len(q) for q in _cquotes if isinstance(q, str))
+            _bound = None
+            if i >= MAX_CLAIMS_PER_PACKET:
+                _bound = ("per-packet entry ceiling: 100 claims "
+                          "per packet")
+            elif _packet_sources + len(_cquotes) > \
+                    MAX_SOURCES_PER_PACKET:
+                _bound = ("per-packet entry ceiling: 100 sources "
+                          "per packet")
+            elif _packet_raw + _craw > MAX_PACKET_RAW:
+                _bound = ("per-packet aggregate raw bound: "
+                          "20,000 raw chars per packet")
+            elif _packet_folded + _cfold > MAX_PACKET_FOLDED:
+                _bound = ("per-packet aggregate folded bound: "
+                          "10,000 folded chars per packet")
+            if _bound is not None:
+                _cid = claim.get("id")
+                if not _is_text(_cid) or not _identity(_cid) \
+                        or len(_cid) > 128:
+                    _cid = "<unnamed>"
+                _msg = (f"{_cid}: size refusal: bound hit: "
+                        f"{_bound}; this claim is not graded -- "
+                        f"the full text stays in the record, "
+                        f"ungraded at this size")
+                claim_errors[i] = [_msg]
+                shape_errors.append(_msg)
+                continue
+            _packet_folded += _cfold
+            _packet_raw += _craw
+            _packet_sources += len(_cquotes)
             rows.append(check_claim(nursery, normalized, {_identity_keys(r) for r in anchored_roots} if anchored_roots is not None else None))
         # Duplicate notice for refused twins (round 2, widened
         # round 3): when a REFUSED claim's folded id -- refused

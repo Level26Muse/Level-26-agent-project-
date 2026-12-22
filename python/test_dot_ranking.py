@@ -1165,6 +1165,25 @@ def main():
           and len(_d._fresh_witnesses("sky")) == 19
           and _d.corroboration_exact("sky") is True)
 
+    # ---- Foldquote joint: aggregate bounds apply to Dot ----
+    # Rule: a claim's findings together must fit the per-claim
+    # aggregate folded bound, counted at propose; Dot's own fold
+    # never expands, so this is the aggregate, not an expansion cap.
+    with tempfile.TemporaryDirectory() as td2:
+        _fq = DotRanker(str(Path(td2) / "fq.db"))
+        _big = "The sky is blue over the long field. " * 170  # 6460
+        _fq.propose(F("fq-a", "bee-fq-a", quote=_big, parents=()))
+        try:
+            _fq.propose(F("fq-b", "bee-fq-b",
+                          quote="The sky is blue over the wide "
+                                "field. " * 170,
+                          source="plant-b", parents=()))
+            _fq_err = ""
+        except ValueError as _e:
+            _fq_err = str(_e)
+        check("foldquote: Dot claim aggregate bound named",
+              "per-claim aggregate folded bound" in _fq_err)
+
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

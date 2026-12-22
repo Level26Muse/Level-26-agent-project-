@@ -121,6 +121,9 @@ import json
 import math
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
+
+from fold_bounds import check_quote as _check_quote_folded
 
 STATUSES = ("quarantine", "working", "disputed", "superseded")
 SNAPSHOT_VERSION = 8
@@ -148,6 +151,8 @@ _LABEL_FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
                "ħ": "h", "ŧ": "t"}
 
 
+# Foldquote joint: _label_keys is pure; memoised on exact inputs.
+@lru_cache(maxsize=1024)
 def _label_keys(value, name):
     """The two canonical keys of a label, (bare, full) -- the pair
     NoHardDrive._identity_keys computes. Both are the house fold
@@ -540,6 +545,10 @@ class Nursery:
                 or len(content) > 10000:
             raise ValueError(
                 "content must be a non-empty string <= 10000 chars")
+        # Foldquote joint: the raw cap does not bound what content
+        # unfolds to; the shared folded bound refuses it as a
+        # teaching size refusal (FoldedSizeError is a ValueError).
+        _check_quote_folded(content)
         observed_at = _bounded(observed_at, 0.0, 1e12, "observed_at")
         if obs_id in self.observations:
             raise ValueError(f"duplicate observation {obs_id!r}")

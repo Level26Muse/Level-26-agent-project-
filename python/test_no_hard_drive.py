@@ -683,4 +683,20 @@ for _t in range(12):
     check(f"past cap: receipt carries the pair, packet {_t}",
           _pf is None or _pf <= set(_base.families))
 
+
+# ---- Foldquote joint: the missing quote cap, closed ----
+# Rule: NHD decides under the same shared folded bounds; a
+# fold-expanding quote refuses decide() with a teaching size
+# refusal naming the bound hit, before any guard work runs.
+_m, _calls = mind([Source("a", "weather", "\ufdfa" * 9999),
+                   Source("b", "optics", "The sky is blue today")])
+try:
+    _m.decide(CLAIM, searched_at="2026-12-18T22:53:00Z")
+    _fq_err = ""
+except ValueError as _e:
+    _fq_err = str(_e)
+check("foldquote: NHD expanding quote refused", "size refusal" in _fq_err)
+check("foldquote: NHD bound named", "per-quote folded bound" in _fq_err)
+check("foldquote: NHD expanding char named", "U+FDFA" in _fq_err)
+
 print("no-hard-drive tests ALL PASS")

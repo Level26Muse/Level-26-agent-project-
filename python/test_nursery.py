@@ -2691,4 +2691,17 @@ check("rollback type guard: honest snapshot still exact",
       _tg_live.rollback(_copy.deepcopy(_tg_base))
       == _tg_base["sha256"])
 
+
+# ---- Foldquote joint: folded content bound in observe ----
+# Rule: observation content is refused past the shared per-quote
+# folded bound, as a teaching size refusal (a ValueError).
+_n = Nursery()
+try:
+    _n.observe("fq1", "sky", "\ufdfa" * 9999, "src-a", parents=())
+    _fq_err = ""
+except ValueError as _e:
+    _fq_err = str(_e)
+check("foldquote: nursery expanding content refused",
+      "size refusal" in _fq_err and "per-quote folded bound" in _fq_err)
+
 print(f"nursery suite ALL PASS ({PASS} checks)")

@@ -135,6 +135,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from functools import lru_cache
+
+from fold_bounds import (FoldBudget, FoldedSizeError,
+                         MAX_CLAIM_FOLDED,
+                         check_claim_text as _check_claim_text_folded,
+                         check_quote as _check_quote_folded,
+                         folded_length as _folded_length)
 from grade_ledger import (CORROBORATING, GradeLedgerWriter,
                           support_assessment)
 from nursery import Nursery
@@ -241,6 +248,8 @@ _FOLD = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
 def _fold(value):
     return "".join(_FOLD.get(ch, ch) for ch in value.casefold())
 
+# Foldquote joint: _norm_text is pure; memoised on the exact input.
+@lru_cache(maxsize=1024)
 def _norm_text(value):
     # Accent-folded echo identity (Qwen residual Dec 21): soupcon
     # with/without cedilla is one witness, not two. Echo text is
@@ -293,6 +302,11 @@ class Finding:
         self.claim_key = _label(claim_key, "claim_key")
         self.claim_text = _text(claim_text, "claim_text", 2000)
         self.quote = _text(quote, "quote")
+        # Foldquote joint: shared folded bounds beside the raw caps
+        # (Dot's own fold never expands past raw, so these refuse
+        # only what the shared validator refuses everywhere).
+        _check_claim_text_folded(self.claim_text)
+        _check_quote_folded(self.quote)
         self.source_uri = _text(source_uri, "source_uri", 2000)
         self.source_hash = _label(source_hash, "source_hash")
         self.evidence_family = _label(evidence_family, "evidence_family")
@@ -737,6 +751,7 @@ class DotRanker:
                                          hmac_key=hmac_key)
         self._pending = {}       # finding_id -> Finding
         self._admitted = {}      # finding_id -> receipt row
+        self._claim_folded = {}  # claim_key -> FoldBudget (foldquote)
         self._echo_seen = set()  # echo keys already admitted/pending
         self._batches = {}       # batch_id -> receipt hash or None
         # Replay guard across restart: batch ids that minted rows ride
@@ -818,6 +833,22 @@ class DotRanker:
         if len(self._pending) >= self.batch_cap:
             raise ValueError("pending batch full: birds must select "
                              "before more gathering is admitted")
+        # Foldquote joint: Dot's own fold never expands (folded
+        # <= raw), so Dot needs no folded-expansion cap of its
+        # own -- but the aggregate bounds still apply to Dot: a
+        # claim's findings together (claim texts and quotes) must
+        # fit the per-claim aggregate folded bound, counted at
+        # propose, the intake where Dot's other caps live.
+        _new_claim = finding.claim_key not in self._claim_folded
+        _budget = self._claim_folded.setdefault(
+            finding.claim_key,
+            FoldBudget(MAX_CLAIM_FOLDED, "claim"))
+        if _new_claim:
+            # The claim text is one text per claim, counted once
+            # (as the gate counts it once per claim in a packet);
+            # each finding's quote counts as it arrives.
+            _budget.add(finding.claim_text, "claim text")
+        _budget.add(finding.quote, "quote")
         self._pending[finding.finding_id] = finding
         self._echo_seen |= finding.echo_keys()
         bee = _identity_keys(finding.bee_id)
