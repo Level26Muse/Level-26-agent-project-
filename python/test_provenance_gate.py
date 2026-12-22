@@ -494,6 +494,18 @@ for _o in _it.permutations(("α", "ᾳ", "ΑΙ", "z")):
 eq("registered ᾳ links for anchoring only, root count unchanged",
    _gate([("α", _sky + "here"), ("ΑΙ", _sky + "there")],
          ["α", "ᾳ", "ΑΙ"]), (2, 1, "developing"))
+# Keeper's item 3 ruling (Dec 22, 2026): a skipped repeat does not
+# use up its quote. The same source under two spellings of one root
+# (α counted, ᾳ the repeat) is skipped as an echo -- and the quote
+# the repeat carried stays available to a genuinely distinct
+# source, which counts on it and earns the second root. If the
+# skipped repeat consumed its quote, the third source would dedupe
+# as an echo too and the packet would stay at one root.
+eq("skipped repeat does not use up its quote",
+   _gate([("α", _sky + "over the hill"),
+          ("ᾳ", _sky + "over the lake"),
+          ("b", _sky + "over the lake")], ["α", "b"]),
+   (2, 2, "working-but-certified"))
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

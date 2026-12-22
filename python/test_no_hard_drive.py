@@ -494,4 +494,18 @@ check("bridged quotes are one witness in every search order",
 check("control: quotes α and ΑΙ alone stay two witnesses",
       _quoted("α", "ΑΙ") == 2)
 
+# Keeper's item 3 ruling (Dec 22, 2026): a skipped repeat does not
+# use up its quote. The same source under two spellings of one id
+# (α counted, ᾳ the repeat) is one witness and is skipped; the
+# quote the repeat carried stays available to a genuinely distinct
+# source, whose family then supports beside the first. If the
+# skipped repeat consumed its quote, the third source would skip
+# too and the search would abstain on one family.
+m, _ = mind([Source("α", "f1", "The sky is blue today"),
+             Source("ᾳ", "f2", "The sky is blue on clear days"),
+             Source("b", "f3", "The sky is blue on clear days")])
+_item3 = m.decide(CLAIM)
+check("skipped repeat does not use up its quote",
+      _item3.decision == "decide" and _item3.families == ("f1", "f3"))
+
 print("no-hard-drive tests ALL PASS")
