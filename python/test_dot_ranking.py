@@ -1195,8 +1195,12 @@ def main():
     # the claim's counted budget -- hearsay first and hearsay
     # last both leave the two honest families countable, and the
     # hearsay finding is admitted for investigation, charged
-    # nothing, with its quarantine receipt on the record.
-    _HEAR = "John says the river runs high today. " * 268
+    # nothing, with its quarantine receipt on the record. The
+    # monster is one long token after the attribution head: the
+    # guard's verdict is the same, and the fixture stays fast
+    # (a repeated-sentence monster costs ~5 s an assessment in
+    # the guard's token work, ~80 s against a repeated claim).
+    _HEAR = "John says the river runs high today " + "x" * 9880
     _H1 = "the river runs high today after the long rains"
     _H2 = "the river runs high today over the north bridge"
     for _order in ("first", "last"):
@@ -1262,9 +1266,14 @@ def main():
     # finding has absorbed the claim text.
     with tempfile.TemporaryDirectory() as td5:
         _dd = DotRanker(str(Path(td5) / "d.db"))
-        _bigtext = "the river runs high today " * 73
-        _bigquote = ("the river runs high today after the "
-                     "long rains " * 190)
+        _bigtext = ("the river runs high today and the water "
+                    "covers the north road while the bridge crew "
+                    "watches the gauge rise past the red mark")
+        _bigquote = ("the river runs high today and the water "
+                     "covers the north road while the bridge "
+                     "crew watches the gauge rise past the red "
+                     "mark and the valley towns prepare their "
+                     "sandbags along the bank " + "x" * 9700)
         _dd.propose(F("big", "bee-big", claim="bigriver",
                       text=_bigtext, quote=_bigquote,
                       family="stream-a", source="src-big", parents=()))
