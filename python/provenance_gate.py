@@ -102,10 +102,15 @@ def _identity(value):
     'smørrebrød' are one root, not two (Qwen residual: gate folded
     quotes but not root labels); so are 'Ħal'/'Hal', 'Ŧest'/'Test'
     and 'ᾳ'/'ΑΙ' (fold unification, Dec 21 2026)."""
-    cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKD", value).replace(
-            "\u0345", "\u03b9")
-        if unicodedata.category(ch) not in ("Cf", "Mn"))
+    decomposed = unicodedata.normalize("NFKD", value)
+
+    def clean(text):
+        return "".join(ch for ch in text
+                       if unicodedata.category(ch) not in ("Cf", "Mn"))
+    # No letter under the iota mark: a bare mark is no identity.
+    if not clean(decomposed).strip():
+        return ""
+    cleaned = clean(decomposed.replace("\u0345", "\u03b9"))
     return " ".join(_fold(cleaned).split())
 
 
@@ -116,12 +121,17 @@ def _norm_quote(value):
     new punctuation, case, or a new root label is one witness."""
     # Accent-folded (Qwen residual): NFKD, combining marks dropped,
     # so soupcon/soupçon variants are one witness, not two roots.
-    cleaned = _fold("".join(
-        ch for ch in unicodedata.normalize("NFKD", value).replace(
-            "\u0345", "\u03b9")
-        if unicodedata.category(ch) not in ("Cf", "Mn")))
-    return " ".join(
-        "".join(ch if ch.isalnum() else " " for ch in cleaned).split())
+    decomposed = unicodedata.normalize("NFKD", value)
+
+    def norm(text):
+        cleaned = _fold("".join(
+            ch for ch in text
+            if unicodedata.category(ch) not in ("Cf", "Mn")))
+        return " ".join("".join(
+            ch if ch.isalnum() else " " for ch in cleaned).split())
+    # Nothing but iota marks and punctuation is an empty quote.
+    return norm(decomposed) and norm(
+        decomposed.replace("\u0345", "\u03b9"))
 
 
 def packet_sha256(packet):

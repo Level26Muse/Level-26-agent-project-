@@ -189,10 +189,14 @@ def _root_id(root):
     if not isinstance(root, str) or not root.strip():
         raise ValueError("root must be non-empty text")
     import unicodedata
-    cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKD", root).replace(
-            "\u0345", "\u03b9")
-        if unicodedata.category(ch) not in ("Cf", "Mn"))
+    decomposed = unicodedata.normalize("NFKD", root)
+    def clean(text):
+        return "".join(ch for ch in text
+                       if unicodedata.category(ch) not in ("Cf", "Mn"))
+    # Only marks or format characters: no root, never a supporter.
+    if not clean(decomposed).strip():
+        raise ValueError("root must be non-empty text")
+    cleaned = clean(decomposed.replace("\u0345", "\u03b9"))
     fold = {"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "đ": "d",
             "ł": "l", "þ": "th", "ð": "d", "ı": "i",
             "ħ": "h", "ŧ": "t"}

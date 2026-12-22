@@ -140,13 +140,17 @@ def _label(value, name):
     # (vi) is the logged door for the labels that can be re-folded.
     if not isinstance(value, str) or len(value) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
-    decomposed = unicodedata.normalize("NFKD", value).replace(
-        "\u0345", "\u03b9")
-    cleaned = "".join(
-        ch for ch in decomposed
-        if unicodedata.category(ch) not in ("Cf", "Mn"))
-    cleaned = " ".join("".join(_LABEL_FOLD.get(ch, ch)
+    decomposed = unicodedata.normalize("NFKD", value)
+
+    def fold(text):
+        cleaned = "".join(ch for ch in text
+                          if unicodedata.category(ch) not in ("Cf", "Mn"))
+        return " ".join("".join(_LABEL_FOLD.get(ch, ch)
                                 for ch in cleaned.casefold()).split())
+    # Empty with the iota mark dropped means there is no letter under
+    # it: a bare mark is no label, as in NoHardDrive.
+    cleaned = fold(decomposed) and fold(
+        decomposed.replace("\u0345", "\u03b9"))
     if not cleaned or len(cleaned) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
     return cleaned
@@ -1843,7 +1847,10 @@ def migrate_legacy_snapshot(snapshot):
           label is logged as a refold_label action. Two distinct
           claim keys, observation ids or contradiction ids
           folding onto one label is refused, never merged, and
-          free text (content, reasons) is never rewritten. A
+          free text (content, reasons) is never rewritten. A list
+          the relabel puts out of order is put back in order; a
+          list already out of order or duplicated is a defect the
+          fold did not cause, and is refused. A
           label already canonical logs nothing -- including an
           "α" the old fold produced from an iota-subscript
           spelling, which is not guessed back.
@@ -1943,9 +1950,26 @@ def _migrate_legacy_snapshot(snapshot):
             refolds[value] = new
         return new
 
+    # Relabelling can move a canonical list out of order, or make two
+    # of its roots, cues or sources equal. Only that is put right
+    # here. A list that no relabel touched, or that was already out
+    # of order or duplicated, is left as it is for rollback to refuse:
+    # tidying it would be a repair missing from the action list.
+    def _canonical(values):
+        out = []
+        for v in sorted(values):
+            if not out or v != out[-1]:
+                out.append(v)
+        return out
+
+    def _reorder(old, new, *, unique=False):
+        if new == old or old != _canonical(old):
+            return new
+        return _canonical(new) if unique else sorted(new)
+
     def _map_labels(values, *, unique):
-        mapped = [_map(v) for v in values]
-        return sorted(set(mapped)) if unique else sorted(mapped)
+        return _reorder(values, [_map(v) for v in values],
+                        unique=unique)
 
     new_assocs = {}
     for key, a in assocs.items():
@@ -2001,20 +2025,19 @@ def _migrate_legacy_snapshot(snapshot):
             if isinstance(o.get(field), list):
                 o[field] = _map_labels(o[field], unique=True)
         if isinstance(o.get("parents"), list):
-            o["parents"] = sorted(_map(p) for p in o["parents"])
+            o["parents"] = _map_labels(o["parents"], unique=False)
     state["observations"] = new_obs
     obs = new_obs
     rebuilt_edges = []
     for edge in state["edges"]:
         if isinstance(edge, list) and len(edge) == 3 and \
                 isinstance(edge[0], str) and isinstance(edge[1], str):
-            a2, b2 = sorted((_map(edge[0]), _map(edge[1])))
-            rebuilt_edges.append([a2, b2, edge[2]])
+            rebuilt_edges.append(
+                _map_labels(edge[:2], unique=False) + [edge[2]])
         else:
             rebuilt_edges.append(edge)
     state["edges"] = rebuilt_edges
-    merged_sources, passthrough_sources = {}, []
-    source_merges = []
+    rebuilt_sources = []
     for entry in state["edge_sources"]:
         if isinstance(entry, list) and len(entry) == 3 and \
                 isinstance(entry[0], str) and \
@@ -2022,19 +2045,14 @@ def _migrate_legacy_snapshot(snapshot):
                 isinstance(entry[2], list) and all(
                     isinstance(x, list) and len(x) == 2
                     and isinstance(x[0], str) for x in entry[2]):
-            a2, b2 = sorted((_map(entry[0]), _map(entry[1])))
             pairs = [[_map(x[0]), x[1]] for x in entry[2]]
-            if (a2, b2) in merged_sources:
-                source_merges.append((a2, b2))
-                merged_sources[(a2, b2)].extend(pairs)
-            else:
-                merged_sources[(a2, b2)] = pairs
+            rebuilt_sources.append(
+                _map_labels(entry[:2], unique=False)
+                + [_reorder(entry[2], pairs, unique=True)])
         else:
-            passthrough_sources.append(entry)
-    state["edge_sources"] = [
-        [a2, b2, [list(p) for p in sorted({tuple(x) for x in pairs})]]
-        for (a2, b2), pairs in sorted(merged_sources.items())] + \
-        passthrough_sources
+            rebuilt_sources.append(entry)
+    state["edge_sources"] = _reorder(
+        state["edge_sources"], rebuilt_sources)
     # Events carry labels at known positions per kind (the same
     # positions rollback checks); value fields -- supersede
     # reasons, consolidate strengths, decay rates, resolve
@@ -2059,12 +2077,9 @@ def _migrate_legacy_snapshot(snapshot):
                         e[idx] = _map(e[idx])
             new_events.append(e)
         state["events"] = new_events
-    refold_actions = [("refold_label", old, new)
-                      for old, new in sorted(refolds.items())]
-    refold_actions += [("refold_edge_sources_merge", a2, b2)
-                       for a2, b2 in source_merges]
     min_roots = config.get("min_roots")
-    actions = refold_actions
+    actions = [("refold_label", old, new)
+               for old, new in sorted(refolds.items())]
     # (iii) + (i) + (iv): one pass over the edge list.
     tombstones = {key for key, a in assocs.items()
                   if isinstance(a, dict)

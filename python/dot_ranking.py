@@ -91,6 +91,10 @@ VERDICTS = ("proven", "working-but-certified", "disputed", "refused")
 def _label(value, name):
     if not isinstance(value, str) or not value.strip() or len(value) > 128:
         raise ValueError(f"{name} must be a non-empty label <= 128 chars")
+    if not _identity(value):
+        # Only format or combining characters: no identity, as in
+        # Nursery and the provenance gate.
+        raise ValueError(f"{name} has no letters left once folded")
     return value.strip()
 
 
@@ -102,10 +106,15 @@ def _identity(value):
     whitespace collapsed, case folded. 'wire-a', 'wire-a<ZWSP>',
     fullwidth and case variants are one; so are 'Ħal'/'Hal',
     'Ŧest'/'Test' and 'ᾳ'/'ΑΙ' (fold unification, Dec 21 2026)."""
-    cleaned = "".join(
-        ch for ch in unicodedata.normalize("NFKD", value).replace(
-            "\u0345", "\u03b9")
-        if unicodedata.category(ch) not in ("Cf", "Mn"))
+    decomposed = unicodedata.normalize("NFKD", value)
+
+    def clean(text):
+        return "".join(ch for ch in text
+                       if unicodedata.category(ch) not in ("Cf", "Mn"))
+    # No letter under the iota mark: a bare mark is no identity.
+    if not clean(decomposed).strip():
+        return ""
+    cleaned = clean(decomposed.replace("\u0345", "\u03b9"))
     return " ".join(_fold(cleaned).split())
 
 

@@ -386,6 +386,14 @@ def main():
     check("dot echo text folds ħ/ŧ into Latin",
           _dnorm("Ħal") == "hal" and _dnorm("Ŧest") == "test"
           and _dnorm("Ħal") == _dnorm("Hal"))
+    # Claude grade of the fold head, break 3: an iota mark with no
+    # letter under it folded to "ι" and passed as an identity. A label
+    # that folds to nothing is refused, not carried as "".
+    from dot_ranking import _label as _dlabel
+    for _mark in ("\u0345", "\u037a", "\u200b"):
+        check(f"dot empty identity {_mark!a}", _dident(_mark) == "")
+        check(f"dot label refused {_mark!a}",
+              raises(lambda: _dlabel(_mark, "x")))
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

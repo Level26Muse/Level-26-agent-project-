@@ -341,6 +341,12 @@ for _a, _b in [("Ħal", "Hal"), ("Ŧest", "Test"), ("ᾳ", "ΑΙ"),
     eq(f"gate quote unified {_a!r}/{_b!r}", _pnq(_a), _pnq(_b))
 eq("gate identity controls stay split", _pident("Ħal") != _pident("Ŧest")
    and _pident("ᾳ") != _pident("α"), True)
+# Claude grade of the fold head, break 3: a bare iota mark is no
+# root and no quote; it folded to "ι" and passed both checks.
+for _mark in ("\u0345", "\u037a", "- \u037a"):
+    eq(f"gate quote empty {_mark!a}", _pnq(_mark), "")
+for _mark in ("\u0345", "\u037a"):
+    eq(f"gate identity empty {_mark!a}", _pident(_mark), "")
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

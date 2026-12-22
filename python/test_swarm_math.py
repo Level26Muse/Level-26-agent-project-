@@ -65,4 +65,8 @@ _qr2=quorum_by_root(["Ħal","Ŧest"])
 check("quorum still commits on two genuine roots", _qr2["state"]=="committed" and _qr2["supporters"]==2)
 _rmr=many_wrongs_rooted([(10.0,1.0,"Ħal"),(0.0,1.0,"Hal"),(0.0,1.0,"Ŧest")])
 check("rooted many-wrongs collapses ħ/h copies", _rmr["root_count"]==2 and _rmr["copies_collapsed"]==1)
+# Claude grade of the fold head, break 3: a root that folds to nothing
+# is refused. An iota mark counted as "ι", a zero-width space as "".
+for _mark in ("\u0345","\u037a","\u200b"):
+    check(f"swarm empty root refused {_mark!a}", raises(lambda: _sroot(_mark)) and raises(lambda: quorum_by_root([_mark,"a"])))
 print(f"measured fidelity checks PASS ({C} total)")

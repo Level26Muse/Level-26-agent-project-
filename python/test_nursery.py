@@ -2079,5 +2079,96 @@ check("rich refold logs both relabels",
 check("rich refolded state equals new-fold twin exactly",
       _mig["state"] == _rich.snapshot()["state"]
       and Nursery().rollback(_copy.deepcopy(_mig)) == _mig["sha256"])
+# Silent-repair fix (Claude grade of the fold head, break 1): the
+# refold sorted and de-duplicated every list it visited, so defects
+# no relabel caused were repaired with an empty action list. Plain
+# ASCII throughout: nothing here needs a refold, so every shape must
+# refuse, and must still refuse when an unrelated label does refold.
+def _silent_base(source):
+    _n = Nursery()
+    for _k in "abc":
+        _n.observe(_k + "1", _k, "x", "r" + _k, parents=(),
+                   cues=("p", "q"))
+        _n.observe(_k + "2", _k, "x", "s" + _k, parents=(_k + "1",),
+                   independent=True)
+    _n.observe("a3", "a", "x", "t", parents=("a1", "a2"))
+    _n.observe("z1", "zz", "x", source, parents=())
+    _n.promote("a")
+    _n.consolidate("a", "b", source_id="s")
+    _n.consolidate("b", "c", source_id="s")
+    _n.consolidate("b", "c", source_id="t")
+    return _n.snapshot()
+
+
+_SILENT = {
+    "reversed roots":
+        lambda s: s["observations"]["a2"]["roots"].reverse(),
+    "duplicated root":
+        lambda s: s["observations"]["a1"]["roots"].append("ra"),
+    "reversed cues":
+        lambda s: s["observations"]["a1"]["cues"].reverse(),
+    "reversed parents":
+        lambda s: s["observations"]["a3"]["parents"].reverse(),
+    "reversed observation_ids":
+        lambda s: s["associations"]["a"]["observation_ids"].reverse(),
+    "reversed consumed_roots":
+        lambda s: s["associations"]["a"]["consumed_roots"].reverse(),
+    "swapped edge endpoints":
+        lambda s: s["edges"][0].__setitem__(slice(0, 2), ["b", "a"]),
+    "reversed edge_sources":
+        lambda s: s["edge_sources"].reverse(),
+    "duplicated edge_sources entry":
+        lambda s: s["edge_sources"].insert(
+            0, _copy.deepcopy(s["edge_sources"][0])),
+    "duplicated source pair":
+        lambda s: s["edge_sources"][0][2].append(["s", 1]),
+}
+_quiet = _silent_base("plain")
+_loud = _oldfold(_silent_base("Ħz"), {"hz": "ħz"})
+check("silent-repair controls: clean migrates unlogged, ħ logged",
+      _migrate(_quiet) == (_quiet, [])
+      and _migrate(_loud)[1] == [("refold_label", "ħz", "hz")])
+for _name, _break in _SILENT.items():
+    for _kind, _good in (("no refold", _quiet),
+                         ("unrelated refold", _loud)):
+        _bad = _copy.deepcopy(_good)
+        _break(_bad["state"])
+        _bad = _rehashed(_bad)
+        check(f"migration does not repair silently: {_name}, {_kind}",
+              _refused(lambda: _migrate(_bad)))
+# Order the relabel itself disturbs is still put right: "ħ" sorts
+# after "z" and "h" before it, in every kind of list.
+_ord = Nursery()
+_ord.observe("ħ1", "Ħ", "x", "Ħs", parents=(), cues=("Ħc", "z"))
+_ord.observe("i1", "Ħ", "x", "is", parents=("ħ1",), independent=True)
+_ord.observe("i2", "Ħ", "x", "z", parents=("ħ1", "i1"))
+_ord.observe("i3", "i", "x", "z", parents=())
+_ord.observe("z1", "z", "x", "z", parents=())
+_ord.promote("Ħ")
+_ord.consolidate("Ħ", "i", source_id="Ħs")
+_ord.consolidate("Ħ", "i", source_id="is")
+_ord.consolidate("i", "z", source_id="is")
+_ord_map = {"h": "ħ", "h1": "ħ1", "hs": "ħs", "hc": "ħc"}
+_ord_old = _oldfold(_ord.snapshot(), _ord_map)
+for _o in _ord_old["state"]["observations"].values():
+    for _f in ("roots", "cues", "parents"):
+        _o[_f].sort()
+for _a in _ord_old["state"]["associations"].values():
+    _a["observation_ids"].sort()
+    _a["consumed_roots"].sort()
+for _f in ("edges", "edge_sources"):
+    for _e in _ord_old["state"][_f]:
+        _e[:2] = sorted(_e[:2])
+    _ord_old["state"][_f].sort()
+for _e in _ord_old["state"]["edge_sources"]:
+    _e[2].sort()
+_mig, _acts = _migrate(_rehashed(_ord_old))
+check("refold restores the order it disturbs, twin exact",
+      _mig["state"] == _ord.snapshot()["state"]
+      and {a[0] for a in _acts} == {"refold_label", "resort_edges"})
+# Break 3: an iota mark with no letter under it is no label.
+for _mark in ("\u0345", "\u037a", " \u0345\u200b"):
+    check(f"iota-mark-only label refused {_mark!a}",
+          _refused(lambda: _flabel(_mark, "x")))
 
 print(f"nursery suite ALL PASS ({PASS} checks)")
