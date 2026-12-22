@@ -394,6 +394,69 @@ def main():
         check(f"dot empty identity {_mark!a}", _dident(_mark) == "")
         check(f"dot label refused {_mark!a}",
               raises(lambda: _dlabel(_mark, "x")))
+    # Dual-key counting (v7 joint): roots are (bare, full) key
+    # pairs on BOTH sides of every comparison -- an origin finding's
+    # pair comes from its source as typed, a derived finding's from
+    # the Nursery's stored pairs. ᾳ=(α, αι) is one source with α
+    # (bare) and with ΑΙ (full); α and ΑΙ alone are two sources.
+    def _dk(db, specs):
+        d = DotRanker(str(Path(tempfile.mkdtemp()) / db))
+        rows = {}
+        for i, (fid, source, quote, family, parents) in enumerate(specs):
+            d.propose(F(fid, f"bee-{fid}", text="The sky is blue today",
+                        quote=quote, family=family, source=source,
+                        parents=parents, at=float(i + 1)))
+        rec = d.select("dk-batch", {fid: ["gather", "sift"]
+                                    for fid, *_ in specs})
+        for row in rec["rows"]:
+            rows[row["finding_id"]] = row
+        return d, rows
+    _q1 = "The sky is blue today"
+    _q2 = "The sky is blue today, clearly"
+    _q3 = "The sky is blue today, truly"
+    d1, r1 = _dk("dk1.db", [("g1", "ᾳ", _q1, "weather", ()),
+                            ("g2", "α", _q2, "satellite", ()),
+                            ("g3", "ΑΙ", _q3, "radio", ())])
+    check("dual-key ᾳ origin corroborates",
+          r1["g1"]["corroborates"])
+    check("dual-key α is ᾳ's source, not a second witness",
+          not r1["g2"]["corroborates"]
+          and d1.corroboration("sky") == 1)
+    check("dual-key ΑΙ bridged by ᾳ, not a third witness",
+          not r1["g3"]["corroborates"]
+          and d1.corroboration("sky") == 1)
+    d2, r2 = _dk("dk2.db", [("h1", "ΑΙ", _q1, "weather", ()),
+                            ("h2", "α", _q2, "satellite", ())])
+    check("dual-key α and ΑΙ are two sources",
+          r2["h1"]["corroborates"] and r2["h2"]["corroborates"]
+          and d2.corroboration("sky") == 2)
+    # A bridge admitted in a LATER batch re-derives the count:
+    # with ᾳ on the record, α and ΑΙ were one source all along.
+    d2.propose(F("h3", "bee-h3", text="The sky is blue today",
+                 quote=_q3, family="radio", source="ᾳ", parents=(),
+                 at=3.0))
+    r2b = d2.select("dk2-b", {"h3": ["gather", "sift"]})["rows"][0]
+    check("dual-key late bridge merges counted witnesses",
+          not r2b["corroborates"] and d2.corroboration("sky") == 1)
+    d3 = DotRanker(str(Path(tempfile.mkdtemp()) / "dk3.db"))
+    d3.propose(F("k1", "bee-k1", text="The sky is blue today",
+                 quote=_q1, family="weather", source="ᾳ", parents=(),
+                 at=1.0))
+    d3.select("dk3-a", {"k1": ["gather", "sift"]})
+    d3.propose(F("k2", "bee-k2", text="The sky is blue today",
+                 quote=_q2, family="satellite", source="copy-hand",
+                 parents=("k1",), at=2.0))
+    d3.propose(F("k3", "bee-k3", text="The sky is blue today",
+                 quote=_q3, family="radio", source="α", parents=(),
+                 at=3.0))
+    r3 = {row["finding_id"]: row for row in
+          d3.select("dk3-b", {"k2": ["gather", "sift"],
+                              "k3": ["gather", "check"]})["rows"]}
+    check("dual-key derived finding carries ᾳ's stored pairs",
+          r3["k2"]["admitted"] and not r3["k2"]["corroborates"])
+    check("dual-key new α beside ᾳ lineage is not separate",
+          not r3["k3"]["corroborates"]
+          and d3.corroboration("sky") == 1)
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
 

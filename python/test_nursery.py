@@ -2177,4 +2177,222 @@ for _mark in ("\u0345", "\u037a", " \u0345\u200b"):
     check(f"iota-mark-only label refused {_mark!a}",
           _refused(lambda: _flabel(_mark, "x")))
 
+# ---- Dual-key joint (snapshot v7, Dec 21 2026) --------------------
+# Pins: ᾳ=(α, αι) groups with α and with ΑΙ; α and ΑΙ alone apart;
+# a stored frozen α and a fresh ᾳ group together (pin above, in
+# the fold section). Every typing order gives the same count.
+for _order in (("ᾳ", "α"), ("α", "ᾳ"), ("ᾳ", "ΑΙ"), ("ΑΙ", "ᾳ")):
+    _n = Nursery()
+    for _i, _s in enumerate(_order):
+        _n.observe(f"o{_i}", "sky", "x", _s, parents=(),
+                   observed_at=float(_i))
+    check(f"dual-key pin one root {_order}",
+          _n.roots_for("sky") == frozenset({"αι"})
+          and _n.root_keys_for("sky") == frozenset(
+              {_n.observations["o0"].source_keys,
+               _n.observations["o1"].source_keys})
+          and not _n.promotion_check("sky")["eligible"])
+_n = Nursery()
+_n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "ΑΙ", parents=(), observed_at=1.0)
+check("dual-key pin α/ΑΙ apart, two roots, eligible",
+      _n.roots_for("sky") == frozenset({"α", "αι"})
+      and _n.promotion_check("sky")["eligible"])
+for _order in (("α", "ΑΙ", "ᾳ"), ("ᾳ", "α", "ΑΙ"), ("ΑΙ", "ᾳ", "α")):
+    _n = Nursery()
+    for _i, _s in enumerate(_order):
+        _n.observe(f"o{_i}", "sky", "x", _s, parents=(),
+                   observed_at=float(_i))
+    check(f"dual-key bridge one root any order {_order}",
+          _n.roots_for("sky") == frozenset({"αι"})
+          and not _n.promotion_check("sky")["eligible"])
+_n = Nursery()
+_n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "ΑΙ", parents=(), observed_at=1.0)
+_n.observe("o3", "sky", "x", "ᾳ", parents=(), observed_at=2.0)
+check("dual-key merge is logged when it joins two groups",
+      ("bridge_merge", "sky", "αι") in _n.events)
+_n = Nursery()
+_n.observe("o1", "sky", "x", "ᾳ", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "α", parents=(), observed_at=1.0)
+check("dual-key no merge event when there were never two groups",
+      not any(e[0] == "bridge_merge" for e in _n.events))
+# v7 round-trip: both keys survive snapshot/rollback exactly.
+_n = Nursery()
+_n.observe("o1", "sky", "x", "ᾳ", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
+_n.promote("sky")
+_snap7 = _n.snapshot()
+check("v7 snapshot carries both keys",
+      _snap7["state"]["version"] == 7
+      and _snap7["state"]["observations"]["o1"]["source_keys"]
+      == ["α", "αι"]
+      and _snap7["state"]["observations"]["o1"]["roots"]
+      == [["α", "αι"]])
+_n7 = Nursery()
+check("v7 snapshot rollback exact, grouping survives",
+      _n7.rollback(_copy.deepcopy(_snap7)) == _snap7["sha256"]
+      and _n7.roots_for("sky") == frozenset({"αι", "β"})
+      and _n7.status("sky") == "working")
+
+
+def _v6ify(snap):
+    # The v6 shape of the same state: full-key strings only, no
+    # source_keys, old event shapes, version 6, rehashed.
+    st = _copy.deepcopy(snap["state"])
+    for o in st["observations"].values():
+        o["roots"] = [p[1] for p in o["roots"]]
+        del o["source_keys"]
+    for a in st["associations"].values():
+        a["consumed_roots"] = [p[1] for p in a["consumed_roots"]]
+        for v in a["contradictions"].values():
+            del v["source_keys"]
+    events = []
+    for e in st["events"]:
+        if e[0] in ("contradict",):
+            e = e[:4]
+        elif e[0] in ("resolve", "supersede"):
+            e = e[:4] + e[5:]
+        events.append(e)
+    st["events"] = events
+    st["version"] = 6
+    return {"sha256": _hashlib.sha256(_json.dumps(
+        st, sort_keys=True, allow_nan=False).encode()).hexdigest(),
+        "state": st}
+
+
+# A v6 snapshot is recognised as old: rollback refuses it by
+# version, migration converts it.
+_n = Nursery()
+_n.observe("o1", "sky", "x", "alpha", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "beta", parents=(), observed_at=1.0)
+_n.promote("sky")
+_snap6 = _v6ify(_n.snapshot())
+check("v6 snapshot refused by rollback as old version",
+      _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap6))))
+_mig, _acts = _migrate(_snap6)
+check("v6 migration logs version conversion only",
+      _acts == [("migrate_version", 6, 7)])
+_nm = Nursery()
+check("v6 migrated snapshot rolls back exact, same behaviour",
+      _nm.rollback(_copy.deepcopy(_mig)) == _mig["sha256"]
+      and _nm.roots_for("sky") == frozenset({"alpha", "beta"})
+      and _nm.status("sky") == "working")
+# A v6 stored αι is untraceable: flagged, keeps only its full key.
+_n = Nursery()
+_n.observe("o1", "sky", "x", "ΑΙ", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "beta", parents=(), observed_at=1.0)
+_n.promote("sky")
+_snap6 = _v6ify(_n.snapshot())
+_mig, _acts = _migrate(_snap6)
+check("v6 untraceable αι flagged, never guessed",
+      ("untraceable_label", "αι") in _acts
+      and _acts[0] == ("migrate_version", 6, 7)
+      and _mig["state"]["observations"]["o1"]["source_keys"]
+      == ["αι", "αι"])
+_nm = Nursery()
+_nm.rollback(_copy.deepcopy(_mig))
+_nm.observe("o3", "sky", "x", "α", parents=(), observed_at=2.0)
+check("migrated αι gains no bare-key grouping (flag cost)",
+      _nm.roots_for("sky") == frozenset({"αι", "α", "beta"}))
+_nm.observe("o4", "sky", "x", "ᾳ", parents=(), observed_at=3.0)
+check("fresh ᾳ still bridges migrated αι with α by full key",
+      _nm.roots_for("sky") == frozenset({"αι", "beta"}))
+# Bridging re-derives a standing status: a working claim whose
+# roots merge below the gate demotes at observe, on the record.
+_n = Nursery()
+_n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "ΑΙ", parents=(), observed_at=1.0)
+_n.promote("sky")
+check("pre-bridge claim working", _n.status("sky") == "working")
+_n.observe("o3", "sky", "x", "ᾳ", parents=(), observed_at=2.0)
+check("bridge demotes working claim, merge + demotion logged",
+      _n.status("sky") == "quarantine"
+      and ("bridge_merge", "sky", "αι") in _n.events
+      and ("bridge_demote", "sky") in _n.events)
+_snapb = _n.snapshot()
+check("bridged state snapshot rollback exact (replay agrees)",
+      Nursery().rollback(_copy.deepcopy(_snapb)) == _snapb["sha256"])
+_forge = _copy.deepcopy(_snapb)
+_forge["state"]["events"] = [
+    e for e in _forge["state"]["events"] if e[0] != "bridge_demote"]
+check("erased bridge_demote refused in replay",
+      _refused(lambda: Nursery().rollback(_rehashed(_forge))))
+_forge = _copy.deepcopy(_snapb)
+_forge["state"]["events"] = [
+    e for e in _forge["state"]["events"] if e[0] != "bridge_merge"]
+check("erased bridge_merge refused in replay",
+      _refused(lambda: Nursery().rollback(_rehashed(_forge))))
+# A bridge that leaves the gate satisfied changes nothing standing.
+_n = Nursery()
+for _i, _s in enumerate(("α", "ΑΙ", "β")):
+    _n.observe(f"o{_i}", "sky", "x", _s, parents=(),
+               observed_at=float(_i))
+_n.promote("sky")
+_n.observe("o4", "sky", "x", "ᾳ", parents=(), observed_at=3.0)
+check("bridge above the gate: still working, merge logged only",
+      _n.status("sky") == "working"
+      and ("bridge_merge", "sky", "αι") in _n.events
+      and not any(e[0] == "bridge_demote" for e in _n.events))
+# A bridge never raises: one group bridged is still one group.
+_n = Nursery()
+_n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "ᾳ", parents=(), observed_at=1.0)
+check("bridge never raises a claim",
+      _n.status("sky") == "quarantine"
+      and not _n.promotion_check("sky")["eligible"])
+# Restore re-derives (C1): a dispute withdrawn after a bridge
+# landed during it does not restore the pre-bridge status.
+_n = Nursery()
+_n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "ΑΙ", parents=(), observed_at=1.0)
+_n.promote("sky")
+_n.contradict("sky", "c1", "doubt", source_id="keeper")
+_n.observe("o3", "sky", "x", "ᾳ", parents=(), observed_at=2.0)
+check("bridge during dispute is logged",
+      ("bridge_merge", "sky", "αι") in _n.events
+      and _n.status("sky") == "disputed")
+check("restore after bridge re-derives: quarantine, not working",
+      _n.resolve("sky", "c1", source_id="keeper") == "quarantine")
+# Spent stays spent (C2): either half of a merged root spent
+# spends the whole group; no spelling of it is fresh again.
+_n = Nursery()
+_n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
+_n.promote("sky")
+_n.contradict("sky", "c1", "doubt", source_id="keeper")
+_n.resolve("sky", "c1", source_id="keeper", disposition="sustained")
+_n.observe("o3", "sky", "x", "ᾳ", parents=(), observed_at=2.0)
+check("spent group: ᾳ spelling of spent α is not fresh",
+      _n.promotion_check("sky")["fresh_roots"] == []
+      and not _n.promotion_check("sky")["eligible"])
+_n.observe("o4", "sky", "x", "ΑΙ", parents=(), observed_at=3.0)
+check("spent group: ΑΙ spelling is not fresh either",
+      _n.promotion_check("sky")["fresh_roots"] == []
+      and not _n.promotion_check("sky")["eligible"])
+_n.observe("o5", "sky", "x", "γ", parents=(), observed_at=4.0)
+check("a genuinely new root is fresh and re-graduates",
+      _n.promotion_check("sky")["fresh_roots"] == ["γ"]
+      and _n.promote("sky")["eligible"])
+# Authority is direct-key only (B): bridging is for counting.
+_n = Nursery()
+_n.observe("o1", "old", "x", "ΑΙ", parents=(), observed_at=0.0)
+_n.observe("o2", "old", "x", "β", parents=(), observed_at=1.0)
+_n.observe("n1", "new", "x", "β", parents=(), observed_at=2.0)
+check("supersede by unshared spelling refused",
+      _refused(lambda: _n.supersede("old", "new", source_id="α",
+                                    reason="takeover")))
+check("supersede by directly-sharing spelling allowed",
+      _n.supersede("old", "new", source_id="ᾳ", reason="author")
+      == "new")
+_n = Nursery()
+_n.observe("o1", "sky", "x", "ᾳ", parents=(), observed_at=0.0)
+_n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
+_n.promote("sky")
+_n.contradict("sky", "c1", "doubt", source_id="ΑΙ")
+check("withdrawal by transitive-only spelling refused",
+      _refused(lambda: _n.resolve("sky", "c1", source_id="α")))
+check("withdrawal by directly-sharing spelling allowed",
+      _n.resolve("sky", "c1", source_id="ᾳ") == "working")
+
 print(f"nursery suite ALL PASS ({PASS} checks)")

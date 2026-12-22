@@ -271,6 +271,7 @@ def check_claim(nursery, claim, anchored_roots=None):
     } for src in claim["sources"]]
     parents_held = [a["root"] for a in parents_audit if a["held"]]
     seen_pairs, seen_quotes = set(), set()
+    bridge_pairs = set()
     for src in claim["sources"]:
         score, kind = support_assessment(text, src["quote"])
         row = {"root": src["root"], "score": score, "kind": kind,
@@ -301,6 +302,12 @@ def check_claim(nursery, claim, anchored_roots=None):
             continue
         pair, quote_id = _identity_keys(src["root"]), \
             _norm_quote(src["quote"])
+        # Every candidate's spelling joins the bridge universe,
+        # counted or not: a ᾳ root the packet presents links the
+        # α and ΑΙ roots it presents, even when its own quote is
+        # the one deduped -- identity arithmetic does not depend
+        # on which witness survives.
+        bridge_pairs.add(pair)
         name_of, _ = _pair_groups(seen_pairs | {pair})
         if name_of[pair] in {name_of[p] for p in seen_pairs} \
                 or quote_id in seen_quotes:
@@ -318,14 +325,14 @@ def check_claim(nursery, claim, anchored_roots=None):
         seen_quotes.add(quote_id)
         row["counted"] = True
         effective.append(src)
-    # Bridging is order-independent (v7): a source whose pair
-    # bridges two already-counted roots proves they were one
-    # source all along, so the later-counted of the two stops
-    # being an independent witness -- the count must not depend
-    # on which spelling the packet happened to list first.
+    # Bridging is order-independent (v7): grouping runs over the
+    # bridge universe (every candidate spelling, counted or not),
+    # so a ᾳ presented anywhere in the packet merges the α and
+    # ΑΙ roots into one source, and the later-counted witness of
+    # a merged group stops being independent -- the count must
+    # not depend on which spelling the packet listed first.
     if len(effective) > 1:
-        name_of, _ = _pair_groups(
-            {_identity_keys(s["root"]) for s in effective})
+        name_of, _ = _pair_groups(bridge_pairs)
         kept, bridged = [], []
         for src in effective:
             name = name_of[_identity_keys(src["root"])]

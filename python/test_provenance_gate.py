@@ -347,6 +347,68 @@ for _mark in ("\u0345", "\u037a", "- \u037a"):
     eq(f"gate quote empty {_mark!a}", _pnq(_mark), "")
 for _mark in ("\u0345", "\u037a"):
     eq(f"gate identity empty {_mark!a}", _pident(_mark), "")
+# Dual-key counting (v7 joint): roots group by bare OR full key in
+# the gate's echo dedup AND in the Nursery it feeds; anchoring
+# compares key pairs against the registry's key pairs, never a
+# folded label against a typed one. ᾳ=(α, αι).
+def _src(root, quote):
+    return {"root": root, "quote": quote}
+_I1 = _src("ᾳ", "The sky is blue.")
+_I2 = _src("α", "The sky is blue today.")
+_I3 = _src("ΑΙ", "The sky is blue over the field.")
+# ᾳ + α: one source, however the packet spells the second witness.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I1, _I2]}]),
+                 anchored_roots={"ᾳ", "α"})
+eq("dual-key ᾳ+α one root", r["claims"][0]["root_count"], 1)
+eq("dual-key ᾳ+α earns floor only", r["claims"][0]["earned_drawer"],
+   "developing")
+eq("dual-key ᾳ+α nursery quarantined",
+   r["claims"][0]["nursery_status"], "quarantine")
+# α + ΑΙ: two sources, ceiling earned when both are anchored.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I2, _I3]}]),
+                 anchored_roots={"α", "ΑΙ"})
+eq("dual-key α+ΑΙ two roots", r["claims"][0]["root_count"], 2)
+eq("dual-key α+ΑΙ earned ceiling", r["claims"][0]["earned_drawer"],
+   "working-but-certified")
+# Bridge last: ᾳ arriving after α and ΑΙ merges them -- one source
+# in any typing order, the bridged witness deduped.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I2, _I3, _I1]}]),
+                 anchored_roots={"α", "ΑΙ", "ᾳ"})
+eq("dual-key bridge-last one effective root",
+   r["claims"][0]["root_count"], 1)
+eq("dual-key bridge-last witness count",
+   r["claims"][0]["witness_count"], 1)
+eq("dual-key bridge-last earns floor only",
+   r["claims"][0]["earned_drawer"], "developing")
+# Claude's registry case: ᾳ filed in the packet, α registered by
+# the keeper -- the source IS anchored (the v6 gate compared the
+# Nursery's folded label against the typed registry entry and
+# counted 0). Two anchored groups earn the ceiling.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I1, B]}]),
+                 anchored_roots={"α", "b"})
+eq("dual-key ᾳ anchors under registered α",
+   r["claims"][0]["anchored_root_count"], 2)
+eq("dual-key anchored pair earns ceiling",
+   r["claims"][0]["earned_drawer"], "working-but-certified")
+eq("dual-key nursery_status is the gate's own dual-key count",
+   r["claims"][0]["nursery_status"], "working")
+# And the mirror: α filed, ᾳ registered -- anchored by the bare key.
+r = check_packet(packet([{"id": "dk", "claim": SKY,
+                          "drawer": "working-but-certified",
+                          "sources": [_I2, _src(
+                              "b", "The sky is blue over the field.")]}]),
+                 anchored_roots={"ᾳ", "b"})
+eq("dual-key α anchors under registered ᾳ",
+   r["claims"][0]["anchored_root_count"], 2)
+
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

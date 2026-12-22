@@ -85,6 +85,23 @@ does not match its markers (snapshot v6; v5 refused, no migration
 synthesising that distinction would launder lineage). Padding
 markers and counter together is a self-consistent fabrication:
 the hash is a checksum, not authentication.
+
+Snapshot v7 (dual-key joint, Dec 21, 2026): every stored label
+carries both of its canonical keys -- the bare key (iota subscript
+dropped) and the full key (iota subscript written out) -- and
+roots are counted by GROUP: two spellings are one root iff they
+share either key, transitively closed, in this module and in
+swarm, provenance and Dot alike. A spelling that bridges two
+counted groups merges them, logged as a bridge_merge event; a
+working claim the merge drops below the gate demotes at once
+(bridge_demote), restores re-derive from the merged evidence, and
+spent roots stay spent as groups. Authority is narrower than
+counting: superseding a claim or withdrawing a contradiction
+needs a key shared DIRECTLY with the root or contradictor, never
+a transitive bridge. Version-6 snapshots are recognised as old
+(rollback refuses them by version) and convert only through
+migrate_legacy_snapshot, which flags iota-bearing stored labels
+untraceable instead of guessing the bare key they were born with.
 """
 from __future__ import annotations
 
@@ -1298,8 +1315,13 @@ class Nursery:
                         for k, c in centroids.items() if k != key)
             return self_score - rival < self.margin_threshold
 
+        pending_bridges = {}
         for e in state["events"]:
             kind = e[0]
+            if kind != "bridge_merge" \
+                    and any(pending_bridges.values()):
+                bad("bridge merge missing from history: an observe "
+                    "merged root groups without a bridge_merge event")
             if kind == "observe":
                 _, oid, claim, _source = e
                 if oid in seen_obs:
@@ -1309,6 +1331,20 @@ class Nursery:
                 a = assoc(claim)
                 if a["status"] == "superseded":
                     bad("observe into tombstone in history")
+                # Expected bridge merges, recomputed exactly as
+                # observe() logs them: groups of the claim's roots
+                # before this observation vs after it.
+                pre_pairs = set()
+                for prev in a["observation_ids"]:
+                    pre_pairs |= {tuple(p) for p in obs[prev]["roots"]}
+                pre_names, _ = _group_pairs(pre_pairs)
+                post_pairs = pre_pairs | {tuple(p)
+                                           for p in obs[oid]["roots"]}
+                _, post_groups = _group_pairs(post_pairs)
+                pending_bridges[claim] = sorted(
+                    name for name, members in post_groups.items()
+                    if len({pre_names[p] for p in members
+                            if p in pre_pairs}) > 1)
                 a["observation_ids"].append(oid)
                 seen_obs.add(oid)
             elif kind == "promote":
@@ -1337,6 +1373,11 @@ class Nursery:
                 if name not in groups or len(groups[name]) < 2:
                     bad("bridge_merge event names no merged group "
                         "in replay")
+                if not pending_bridges.get(claim) \
+                        or pending_bridges[claim][0] != name:
+                    bad("bridge_merge event does not match the "
+                        "merge its observe caused in replay")
+                pending_bridges[claim].pop(0)
             elif kind == "bridge_demote":
                 a = assoc(e[1])
                 if a["status"] != "working" or len(_group_pairs(
@@ -1509,6 +1550,8 @@ class Nursery:
                 retrieve_events += 1
             else:
                 bad(f"unknown event {kind!r} in replay")
+        if any(pending_bridges.values()):
+            bad("bridge merge missing from history at end of replay")
         if retrieve_events != state["retrievals"]:
             bad("retrievals do not match retrieve events")
         if seen_obs != set(obs) or set(replay) != set(assocs):
@@ -1876,15 +1919,23 @@ class Nursery:
             # disputed_from="working" must not resolve into working
             # on one root. Promotions and consumed roots stay coupled
             # in every status, so quarantine cannot re-spend.
-            if a["disputed_from"] == "working" and (
-                    root_group_count < self.min_roots
-                    or a["promotions"] < 1
-                    or spent_group_count < self.min_roots):
+            # v7 relaxation, principled: a bridge landing AFTER a
+            # promotion legitimately merges spent groups (and root
+            # groups) below min_roots -- the bridged-demote and the
+            # re-deriving restores are live semantics, so a snapshot
+            # of that honest state must roll back. What a forgery
+            # still cannot fake is the promote event itself, which
+            # replay re-checks against the gate as it stood at the
+            # time. So below, only a claim CURRENTLY working must
+            # currently satisfy the full terms (the check above);
+            # historical statuses require a real promotion and a
+            # non-empty spent set, nothing stronger.
+            if a["disputed_from"] == "working" and a["promotions"] < 1:
                 bad("disputed_from working lacks provenance terms")
-            if a["promotions"] > 0 and spent_group_count < self.min_roots:
+            if a["promotions"] > 0 and spent_group_count < 1:
                 bad("promotions without consumed roots")
             if a["margin_demoted"] and (
-                    spent_group_count < self.min_roots or
+                    spent_group_count < 1 or
                     (a["promotions"] < 1 and not a["supersedes"])):
                 bad("margin_demoted lacks spent-root provenance")
             if consumed and a["promotions"] < 1 \

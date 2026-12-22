@@ -431,6 +431,17 @@ class DotRanker:
         return sorted(self._pending)
 
     # -- corroboration: Dot-gated, lineage-aware -------------------------
+    def _guard_ok(self, finding):
+        """Guard + relation only, ignoring root overlap: whether a
+        finding is witness-shaped at all. A bridging finding fails
+        the root test precisely because it merges two witnesses;
+        its spelling must still join the grouping universe, or the
+        merge it proves would be lost."""
+        support, guard_kind = support_assessment(finding.claim_text,
+                                                 finding.quote)
+        return guard_kind in CORROBORATING and support > 0 \
+            and finding.relation == "supports"
+
     def _witnesses(self, claim_key, extra=()):
         """Counted corroboration witnesses for a claim, in admission
         order: a finding counts only if it corroborates, its roots are
@@ -440,16 +451,17 @@ class DotRanker:
         of counted and candidate pairs, so a spelling sharing either
         key with a counted root -- or bridging two of them -- is the
         same source, never a second witness."""
-        # Grouping runs over ALL corroborating rows' pairs first:
-        # a bridging row admitted later merges roots counted before
-        # it, so the witness partition is order-independent -- the
-        # first row of each group counts, later rows of the merged
-        # group do not, whichever spelling arrived first.
+        # Grouping runs over ALL witness-shaped rows' pairs first
+        # (guard-passing supports, counted or not): a bridging row
+        # admitted later merges roots counted before it, so the
+        # witness partition is order-independent -- the first row
+        # of each group counts, later rows of the merged group do
+        # not, whichever spelling arrived first.
         rows = [r for r in self._admitted.values()
                 if r["claim_key"] == claim_key] + list(extra)
         universe = set()
         for row in rows:
-            if row.get("corroborates"):
+            if row.get("guard_ok", row.get("corroborates")):
                 universe |= {tuple(p) for p in row["witness_root_keys"]}
         name_of, _ = _pair_groups(universe)
         counted, groups_seen, marks = [], set(), set()
@@ -632,6 +644,7 @@ class DotRanker:
             sim_rows.append({
                 "claim_key": finding.claim_key,
                 "corroborates": corroborates,
+                "guard_ok": self._guard_ok(finding),
                 "witness_roots": sorted(root_names),
                 "witness_root_keys": [list(p) for p in sorted(roots)],
                 "evidence_family": finding.evidence_family,
@@ -714,6 +727,7 @@ class DotRanker:
                "guard_kind": entry["guard_kind"],
                "verdict": entry["verdict"],
                "corroborates": corroborates,
+               "guard_ok": self._guard_ok(finding),
                "evidence_family": finding.evidence_family,
                "witness_roots": sorted(root_names),
                "witness_root_keys": [list(p) for p in sorted(roots)],

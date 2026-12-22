@@ -69,4 +69,34 @@ check("rooted many-wrongs collapses ħ/h copies", _rmr["root_count"]==2 and _rmr
 # is refused. An iota mark counted as "ι", a zero-width space as "".
 for _mark in ("\u0345","\u037a","\u200b"):
     check(f"swarm empty root refused {_mark!a}", raises(lambda: _sroot(_mark)) and raises(lambda: quorum_by_root([_mark,"a"])))
+# Dual-key counting (v7 joint): two spellings are one root iff they
+# share the bare key OR the full key, transitively closed. ᾳ=(α, αι)
+# groups with α and with ΑΙ; α and ΑΙ alone share neither key.
+check("dual-key ᾳ+α one supporter",
+      quorum_by_root(["ᾳ", "α"])["supporters"] == 1
+      and quorum_by_root(["ᾳ", "α"])["state"] == "gathering")
+check("dual-key ᾳ+ΑΙ one supporter",
+      quorum_by_root(["ᾳ", "ΑΙ"])["supporters"] == 1)
+check("dual-key α+ΑΙ two supporters, commits",
+      quorum_by_root(["α", "ΑΙ"])["supporters"] == 2
+      and quorum_by_root(["α", "ΑΙ"])["state"] == "committed")
+check("dual-key bridge merges all three, any order",
+      all(quorum_by_root(list(order))["supporters"] == 1
+          for order in (("α", "ΑΙ", "ᾳ"), ("ᾳ", "α", "ΑΙ"),
+                        ("ΑΙ", "ᾳ", "α"))))
+check("dual-key group name is max full key",
+      quorum_by_root(["ᾳ", "α"])["supporter_roots"] == ["αι"])
+check("dual-key stop on either spelling holds the group",
+      quorum_by_root(["ᾳ", "β"], ["α"])["conflicted_roots"] == ["αι"]
+      and quorum_by_root(["ᾳ", "β"], ["α"])["supporters"] == 1)
+check("dual-key many-wrongs collapses ᾳ/α copies",
+      many_wrongs_rooted([(100, .5, "ᾳ"), (100, .5, "α"),
+                            (0, 1, "x")])["root_count"] == 2)
+check("dual-key many-wrongs keeps α/ΑΙ apart",
+      many_wrongs_rooted([(100, .5, "α"), (100, .5, "ΑΙ"),
+                            (0, 1, "x")])["root_count"] == 3)
+check("dual-key measured detail groups by merged root",
+      set(many_wrongs_measured(
+          [(1.0, [(1.0, 1.0)], "ᾳ"), (2.0, [(2.0, 2.0)], "α")]
+          )["fidelity_detail"]) == {"αι"})
 print(f"measured fidelity checks PASS ({C} total)")
