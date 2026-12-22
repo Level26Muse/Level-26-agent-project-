@@ -274,6 +274,110 @@ def _key_pair_ok(pair):
         and _bare_of(pair[0], pair[1])
 
 
+def _pair_of_str(value):
+    return isinstance(value, list) and len(value) == 2 \
+        and all(isinstance(k, str) for k in value)
+
+
+def _snapshot_type_fault(state):
+    """Structural types of a snapshot state, checked before the deep
+    validation in rollback() reads anything with a hash, a sort or a
+    comparison. The deep checks refuse in the codebase's idiom
+    (ValueError), but several of them reach a set(), a sorted() or a
+    dict membership first, where a wrong-typed value -- a list inside
+    a root pair, a list as claim_key, an integer as supersedes --
+    raised a raw TypeError instead of a refusal. Returns a message
+    for the first fault found, or None. Types only: canonicality,
+    bounds and cross-references stay with the deep checks, which now
+    only ever see values they can read."""
+    def num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    for oid, o in state["observations"].items():
+        if not isinstance(o, dict):
+            return f"observation {oid!r} must be an object"
+        for field in ("claim_key", "content", "source_id"):
+            if not isinstance(o.get(field), str):
+                return f"observation {oid!r} {field} must be a string"
+        if not _pair_of_str(o.get("source_keys")):
+            return (f"observation {oid!r} source_keys must be a "
+                    "[bare, full] pair of strings")
+        if o.get("parents") is not None and (
+                not isinstance(o.get("parents"), list)
+                or not all(isinstance(p, str) for p in o["parents"])):
+            return (f"observation {oid!r} parents must be null or a "
+                    "list of strings")
+        if not num(o.get("observed_at")):
+            return f"observation {oid!r} observed_at must be a number"
+        if not isinstance(o.get("vector"), list) or not all(
+                num(v) for v in o["vector"]):
+            return (f"observation {oid!r} vector must be a list of "
+                    "numbers")
+        if not isinstance(o.get("cues"), list) or not all(
+                isinstance(c, str) for c in o["cues"]):
+            return (f"observation {oid!r} cues must be a list of "
+                    "strings")
+        if not isinstance(o.get("roots"), list) or not all(
+                _pair_of_str(p) for p in o["roots"]):
+            return (f"observation {oid!r} roots must be a list of "
+                    "[bare, full] pairs of strings")
+        if not isinstance(o.get("independent"), bool):
+            return f"observation {oid!r} independent must be a bool"
+    for key, a in state["associations"].items():
+        if not isinstance(a, dict):
+            return f"association {key!r} must be an object"
+        for field in ("status", "superseded_by", "disputed_from"):
+            if not isinstance(a.get(field), str):
+                return f"association {key!r} {field} must be a string"
+        if not isinstance(a.get("observation_ids"), list) or not all(
+                isinstance(i, str) for i in a["observation_ids"]):
+            return (f"association {key!r} observation_ids must be a "
+                    "list of strings")
+        if not isinstance(a.get("supersedes"), list) or not all(
+                isinstance(s, str) for s in a["supersedes"]):
+            return (f"association {key!r} supersedes must be a list "
+                    "of strings")
+        if not isinstance(a.get("consumed_roots"), list) or not all(
+                _pair_of_str(p) for p in a["consumed_roots"]):
+            return (f"association {key!r} consumed_roots must be a "
+                    "list of [bare, full] pairs of strings")
+        for field in ("promotions", "demotions"):
+            if not isinstance(a.get(field), int) or isinstance(
+                    a.get(field), bool):
+                return f"association {key!r} {field} must be an int"
+        if not isinstance(a.get("margin_demoted"), bool):
+            return f"association {key!r} margin_demoted must be a bool"
+        cons = a.get("contradictions")
+        if not isinstance(cons, dict):
+            return (f"association {key!r} contradictions must be an "
+                    "object")
+        for cid, v in cons.items():
+            if not isinstance(v, dict) \
+                    or not isinstance(v.get("reason"), str) \
+                    or not isinstance(v.get("source_id"), str) \
+                    or not _pair_of_str(v.get("source_keys")):
+                return (f"association {key!r} contradiction {cid!r} "
+                        "must carry a reason string, a source_id "
+                        "string and a [bare, full] source_keys pair")
+    if not isinstance(state["edges"], list) or not all(
+            isinstance(e, list) and len(e) == 3
+            and isinstance(e[0], str) and isinstance(e[1], str)
+            and num(e[2]) for e in state["edges"]):
+        return "edges must be [claim, claim, weight] triples"
+    if not isinstance(state["edge_sources"], list) or not all(
+            isinstance(e, list) and len(e) == 3
+            and isinstance(e[0], str) and isinstance(e[1], str)
+            and isinstance(e[2], list) and all(
+                isinstance(x, list) and len(x) == 3
+                and isinstance(x[0], str) and isinstance(x[1], str)
+                and isinstance(x[2], int) and not isinstance(x[2], bool)
+                for x in e[2])
+            for e in state["edge_sources"]):
+        return ("edge_sources must be [claim, claim, "
+                "[[bare, full, sign], ...]] entries")
+    return None
+
+
 def _term_counts(own, spent):
     """(root groups, spent groups) of a claim, grouped over its own
     root pairs and every spent pair it holds, inherited included."""
@@ -1726,6 +1830,15 @@ class Nursery:
         obs, assocs = state["observations"], state["associations"]
         if not isinstance(obs, dict) or not isinstance(assocs, dict):
             bad("observations/associations must be objects")
+        # Structural types before any deep check hashes, sorts or
+        # compares: a wrong-typed value must meet a ValueError here,
+        # not a raw TypeError inside a set()/sorted()/membership
+        # below. Nothing has been mutated yet, and nothing below
+        # mutates until _load -- validate-then-apply is what makes
+        # a refused rollback leave the Nursery exactly as it was.
+        type_fault = _snapshot_type_fault(state)
+        if type_fault is not None:
+            bad(type_fault)
         for key in assocs:
             if _label(key, "claim_key") != key:
                 bad("claim_key not canonical")
@@ -2168,7 +2281,10 @@ class Nursery:
         self._replay_events(state, obs, assocs, bad)
 
         def _load(target):
-            target.observations = {
+            # Build everything first, assign last: the apply step
+            # itself can then never leave a half-loaded Nursery
+            # behind if it ever faulted midway.
+            observations = {
                 oid: Observation(
                     obs_id=oid, claim_key=o["claim_key"],
                     content=o["content"], source_id=o["source_id"],
@@ -2181,7 +2297,7 @@ class Nursery:
                     roots=frozenset(tuple(p) for p in o["roots"]),
                     independent=o["independent"])
                 for oid, o in obs.items()}
-            target.associations = {
+            associations = {
                 key: Association(
                     claim_key=key, status=a["status"],
                     observation_ids=list(a["observation_ids"]),
@@ -2199,13 +2315,19 @@ class Nursery:
                     disputed_from=a["disputed_from"],
                     margin_demoted=a["margin_demoted"])
                 for key, a in assocs.items()}
-            target.edges = {(a, b): float(w)
-                            for a, b, w in state["edges"]}
-            target.edge_sources = {
+            edges = {(a, b): float(w)
+                     for a, b, w in state["edges"]}
+            edge_sources = {
                 (a, b): {tuple(x) for x in srcs}
                 for a, b, srcs in state["edge_sources"]}
-            target.events = [tuple(e) for e in state["events"]]
-            target.retrievals = state["retrievals"]
+            events = [tuple(e) for e in state["events"]]
+            retrievals = state["retrievals"]
+            target.observations = observations
+            target.associations = associations
+            target.edges = edges
+            target.edge_sources = edge_sources
+            target.events = events
+            target.retrievals = retrievals
 
         # Invariant 7e margin arm, on live semantics: the loaded
         # state is built in a scratch Nursery with this instance's

@@ -2542,4 +2542,97 @@ check("control: honest odd spellings roll back",
       all(_rolls(_claims(_s)) for _s in
           ("ᾳ", "a \u037a", "\u037a a", "ᾳΙ", "ΐ", "ιι \u0345ι")))
 
+# Rollback type guard (house joint, Claude's test): a malformed
+# snapshot gets a ValueError, never a raw TypeError leaked out of a
+# set()/sorted()/membership inside the deep validation -- and a
+# refused rollback leaves the Nursery exactly as it was. Migration
+# wrapped these shapes; rollback did not. Each shape below is a
+# rehashed snapshot, so the hash gate passes and the deep validation
+# is what must refuse. On the parent head every one of these pins
+# fails: the rollback raised TypeError, not ValueError.
+def _tg_rich():
+    n = Nursery()
+    n.observe("a1", "alpha", "alpha", "root-a", observed_at=0.0,
+              vector=(1.0, 0.0), cues=("shared", "alpha-cue"),
+              parents=())
+    n.observe("b1", "beta", "beta", "root-b", observed_at=0.0,
+              vector=(0.0, 1.0), cues=("shared",), parents=())
+    n.observe("a12", "alpha", "alpha", "root-z", observed_at=12.0,
+              vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
+    n.promote("alpha")
+    n.consolidate("alpha", "beta", source_id="keeper")
+    n.contradict("beta", "c9", "doubt", source_id="keeper")
+    n.observe("g1", "gamma", "gamma", "root-g", observed_at=1.0,
+              vector=(0.5, 0.5), cues=("g",), parents=())
+    n.observe("d1", "delta", "delta", "root-d", observed_at=2.0,
+              vector=(0.5, 0.5), cues=("g",), parents=())
+    n.supersede("gamma", "delta", source_id="keeper", reason="revised")
+    return n
+
+
+_tg_base = _tg_rich().snapshot()
+_tg_shapes = [
+    ("list inside roots pair",
+     lambda st: st["observations"]["a1"].update(
+         roots=[[["root-a"], "root-a"]])),
+    ("list inside consumed_roots pair",
+     lambda st: st["associations"]["alpha"].update(
+         consumed_roots=[[["root-a"], "root-a"]])),
+    ("dict inside consumed_roots pair",
+     lambda st: st["associations"]["alpha"].update(
+         consumed_roots=[[{"x": 1}, "root-a"]])),
+    ("list inside parents",
+     lambda st: st["observations"]["a12"].update(parents=[["a1"]])),
+    ("dict inside parents",
+     lambda st: st["observations"]["a12"].update(
+         parents=[{"a1": 1}])),
+    ("list as claim_key",
+     lambda st: st["observations"]["a1"].update(claim_key=["alpha"])),
+    ("int as supersedes",
+     lambda st: st["associations"]["delta"].update(supersedes=5)),
+    ("list inside supersedes",
+     lambda st: st["associations"]["delta"].update(
+         supersedes=[["gamma"]])),
+    ("list inside observation_ids",
+     lambda st: st["associations"]["alpha"].update(
+         observation_ids=[["a1"]])),
+    ("dict inside observation_ids",
+     lambda st: st["associations"]["alpha"].update(
+         observation_ids=[{"a1": 1}])),
+    ("list inside cues",
+     lambda st: st["observations"]["a1"].update(cues=[["x"]])),
+    ("list as edge endpoint",
+     lambda st: st.update(edges=[[["alpha"], "beta", 0.5]])),
+    ("list inside edge_sources pair",
+     lambda st: st.update(edge_sources=[["alpha", "beta",
+                                         [[["root-a"], "root-a", 1]]]])),
+    ("list as edge_sources sign",
+     lambda st: st.update(edge_sources=[["alpha", "beta",
+                                         [["root-a", "root-a", [1]]]]])),
+]
+for _tg_name, _tg_fn in _tg_shapes:
+    _tg_snap = _copy.deepcopy(_tg_base)
+    _tg_fn(_tg_snap["state"])
+    _tg_snap = _rehashed(_tg_snap)
+    check(f"rollback type guard: {_tg_name} refused with ValueError",
+          _refused(lambda: Nursery().rollback(_tg_snap)))
+# The second half of Claude's test, pinned separately because it
+# matters more: a refused rollback -- here the worst shape, tried
+# against a Nursery holding real state -- leaves the Nursery
+# exactly as it was, byte for byte.
+_tg_live = _tg_rich()
+_tg_before = _tg_live.snapshot()
+_tg_bad = _copy.deepcopy(_tg_base)
+_tg_bad["state"]["observations"]["a1"].update(claim_key=["alpha"])
+_tg_bad = _rehashed(_tg_bad)
+check("rollback type guard: refused rollback raises ValueError "
+      "on a live Nursery",
+      _refused(lambda: _tg_live.rollback(_tg_bad)))
+check("rollback type guard: refused rollback leaves the Nursery "
+      "exactly as it was",
+      _tg_live.snapshot() == _tg_before)
+check("rollback type guard: honest snapshot still exact",
+      _tg_live.rollback(_copy.deepcopy(_tg_base))
+      == _tg_base["sha256"])
+
 print(f"nursery suite ALL PASS ({PASS} checks)")
