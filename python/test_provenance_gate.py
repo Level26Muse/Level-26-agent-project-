@@ -1603,6 +1603,117 @@ eq("self-containing packet: circular named",
    True)
 eq("self-containing packet: nothing graded",
    _r["claims"], [])
+# Round 4 (Claude's re-grade of 673cc9e): the text walk
+# built every item's full path string before visiting any
+# of them, so one long field name was copied once per item
+# under it; and a wrong-typed drawer crashed the gate (on
+# main too). Two fixes, each pinned.
+import tracemalloc as _tm4  # noqa: E402
+
+_LONG4 = "a" * 100000
+
+
+def _big4(key):
+    return {"packet": "t", "claims": [
+        {"id": "ok", "claim": SKY, "drawer": "developing",
+         "sources": [dict(A, parents=[])]}],
+        key: [0] * 100000}
+
+
+def _peak4(fn):
+    _tm4.start()
+    try:
+        out = fn()
+        return out, _tm4.get_traced_memory()[1]
+    finally:
+        _tm4.stop()
+
+
+# Break 1, behaviour: her two packets grade exactly as a
+# small-named equivalent does -- no MemoryError, the good
+# claim graded, nothing refused.
+_r_long4 = check_packet(_big4(_LONG4))
+_r_short4 = check_packet(_big4("k"))
+eq("long name over 100k items: verdict",
+   _r_long4["verdict"], "CLEAR TO POST")
+eq("long name over 100k items: claim graded",
+   [row["id"] for row in _r_long4["claims"]], ["ok"])
+eq("short name over 100k items: verdict",
+   _r_short4["verdict"], "CLEAR TO POST")
+# Break 1, the memory pin -- RELATIVE, not a fixed figure
+# (her refinement: total process memory differs across
+# Pythons and machines, so a tight absolute ceiling could
+# fail for no reason). tracemalloc counts only Python
+# allocations; the same packet is run under the long name
+# and under a short one, fixtures built outside the traced
+# region, and the peaks must come out nearly equal. On
+# this machine the measured peaks were 20.1 MB (long) vs
+# 19.7 MB (short), ratio 1.02, diff +0.4 MB; the bound
+# below -- long <= short x 2 + 4 MB -- leaves roughly ten
+# times that headroom, while the parent walk's blow-up
+# (~10 GB of path strings for this packet) misses it by
+# orders of magnitude.
+_p_long4 = _peak4(lambda: check_packet(_big4(_LONG4)))[1]
+_p_short4 = _peak4(lambda: check_packet(_big4("k")))[1]
+eq("walk memory is name-length independent "
+   "(long <= short x 2 + 4 MB)",
+   _p_long4 <= _p_short4 * 2 + 4_000_000, True)
+# Break 1, report time: many faults under one long name
+# must produce a bounded REPORT, not a bounded walk and an
+# unbounded receipt. Each fault message shows the name
+# truncated (ellipsis present), no message runs long, and
+# the total error text grows by at most the truncated
+# step per fault over the short-named twin.
+_faulty4 = ["bad" + _SUR] * 3000
+_rf_long4 = check_packet({"packet": "t", "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}], _LONG4: _faulty4})
+_rf_short4 = check_packet({"packet": "t", "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}], "k": _faulty4})
+eq("many faults under a long name: verdict",
+   _rf_long4["verdict"], "BLOCKED")
+eq("many faults under a long name: good claim graded",
+   [row["id"] for row in _rf_long4["claims"]], ["ok"])
+eq("many faults under a long name: every message bounded",
+   max(len(e) for e in _rf_long4["shape_errors"]) <= 400,
+   True)
+eq("many faults under a long name: name shown truncated",
+   "…" in _rf_long4["shape_errors"][0], True)
+eq("many faults: report grows by <=128 chars per fault "
+   "over the short-named twin",
+   sum(len(e) for e in _rf_long4["shape_errors"])
+   - sum(len(e) for e in _rf_short4["shape_errors"])
+   <= 3000 * 128, True)
+# Long names nested inside each other: the one fault's
+# message truncates EACH step, so it stays short.
+_rn4 = check_packet({"packet": "t", "claims": [
+    {"id": "ok", "claim": SKY, "drawer": "developing",
+     "sources": [dict(A, parents=[])]}],
+    "b" * 50000: {"c" * 50000: "x" + _SUR}})
+eq("nested long names: one fault, verdict BLOCKED",
+   (len(_rn4["shape_errors"]), _rn4["verdict"]),
+   (1, "BLOCKED"))
+eq("nested long names: message bounded and truncated",
+   len(_rn4["shape_errors"][0]) <= 400
+   and "…" in _rn4["shape_errors"][0], True)
+# Break 2: a wrong-typed drawer refuses as an unknown
+# drawer, in shape, naming the claim -- no crash. (On
+# main and on 673cc9e each of these raises TypeError:
+# unhashable type out of check_packet.)
+for _bad_drawer in (["developing"], {"x": 1}, 3):
+    _rd4 = check_packet(packet([
+        {"id": "d1", "claim": SKY, "drawer": _bad_drawer,
+         "sources": [A]}]))
+    eq(f"drawer of type {type(_bad_drawer).__name__}: "
+       "verdict BLOCKED", _rd4["verdict"], "BLOCKED")
+    eq(f"drawer of type {type(_bad_drawer).__name__}: "
+       "refused as unknown drawer, claim named",
+       any(e.startswith("d1: unknown drawer")
+           for e in _rd4["shape_errors"]), True)
+    eq(f"drawer of type {type(_bad_drawer).__name__}: "
+       "nothing graded", _rd4["claims"], [])
+
 print("FAIL\n" + "\n".join(fails) if fails
       else f"ALL PASS ({checks} checks)")
 sys.exit(1 if fails else 0)

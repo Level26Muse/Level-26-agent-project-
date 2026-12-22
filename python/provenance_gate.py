@@ -158,9 +158,13 @@ named joint, with the Dec 21 one-ladder ruling applied to it:
   twin is refused as a duplicate and the id stays taken.
   Round 2's notice named one pair per group, so with
   three matching claims one spelling went unnamed, and
-  two text-faulted twins got no notice at all; the notice
-  is now one per folded-id group, listing EVERY spelling
-  in the group.
+  two text-faulted twins got no notice at all; the group
+  pass now adds one notice per folded-id group listing
+  EVERY spelling in the group. That is not a promise of
+  exactly one notice per group in the packet: validation's
+  own duplicate error may stand beside the group notice
+  (a refused pair beside a later good claim draws both).
+  What is promised is that every spelling is named.
 - The earned drawer is a floor measured from the evidence, never
   the ceiling by default (Qwen withdrawal, Dec 21, 2026): working-
   but-certified only when >=2 effective roots AND Nursery status is
@@ -684,6 +688,14 @@ NURSERY_REASON_LIMIT = 10000  # Nursery.contradict's own cap:
 # value (a parent label) sits at level 7.
 MAX_PACKET_DEPTH = 100
 
+# How much of one location step a fault message shows
+# (round 4): a step longer than this -- a very long field
+# name -- is truncated to this many chars plus an
+# ellipsis when the location is built for reporting, so
+# reporting a fault under a long name costs no more than
+# the fault itself, however many faults share the name.
+_LOCATION_STEP_MAX = 64
+
 # The marker a receipt carries when a hash cannot be
 # computed at all (round 2's fallback string, kept so the
 # value is unchanged). Round 3's rule: the marker may
@@ -742,31 +754,62 @@ def _text_pass(packet):
     the current path are tracked by identity, so a circular
     reference is refused instead of walking forever (a
     shared, non-circular substructure is walked once per
-    place it appears, exactly as hashing reads it)."""
+    place it appears, exactly as hashing reads it).
+
+    Locations are PARENT LINKS, not strings (round 4): a
+    location is (parent location, one step) and the path
+    text is built only when a fault is reported. Round 3's
+    walk built the full path string for every item before
+    visiting any of them, so one long field name was copied
+    once per item under it -- a 100,000-char name over a
+    list of 100,000 items needed gigabytes where main
+    grades the packet in megabytes (Claude's re-grade).
+    Building a location for reporting also truncates each
+    step past _LOCATION_STEP_MAX chars with an ellipsis,
+    so many faults under one long name cannot rebuild the
+    blow-up at report time."""
     errors = []
     faulted = set()
 
     def segment(key):
         return key if key.isidentifier() else repr(key)
 
-    def too_deep(path):
-        return ([f"packet nested too deeply: a value at "
-                 f"{path} sits past the gate's stated limit "
-                 f"of {MAX_PACKET_DEPTH} levels (the packet "
-                 "dict is level 1) -- refused at the door, "
-                 "before hashing"], set(), True)
+    def locate(loc):
+        # Build a location's path text, for reporting only.
+        # Each step past _LOCATION_STEP_MAX is truncated
+        # with an ellipsis (see the docstring).
+        parts = []
+        while loc is not None:
+            loc, step = loc
+            if len(step) > _LOCATION_STEP_MAX:
+                step = step[:_LOCATION_STEP_MAX] + "…"
+            parts.append(step)
+        parts.reverse()
+        return "".join(parts)
 
-    def circular(path):
+    def too_deep(loc):
+        return ([f"packet nested too deeply: a value at "
+                 f"{locate(loc)} sits past the gate's "
+                 f"stated limit of {MAX_PACKET_DEPTH} "
+                 "levels (the packet dict is level 1) -- "
+                 "refused at the door, before hashing"],
+                set(), True)
+
+    def circular(loc):
         return ([f"packet contains itself: a circular "
-                 f"reference at {path} -- refused at the "
-                 "door, before hashing"], set(), True)
+                 f"reference at {locate(loc)} -- refused "
+                 "at the door, before hashing"], set(), True)
 
     try:
-        # Stack entries: (node, path, claim_index, level,
-        # exit_id). exit_id is set on a sentinel entry that
-        # removes a container id from the ancestor set when
-        # its subtree is done. Children are pushed in
-        # reverse so they are visited in packet order.
+        # Stack entries: (node, loc, claim_index, level,
+        # exit_id), where loc is a parent-linked location:
+        # (parent loc, step), the root's step being the word
+        # "packet" itself. exit_id is set on a sentinel
+        # entry that removes a container id from the
+        # ancestor set when its subtree is done. Children
+        # are pushed in reverse so they are visited in
+        # packet order.
+        root_loc = (None, "packet")
         if isinstance(packet, dict):
             roots = []
             for key, value in packet.items():
@@ -784,35 +827,37 @@ def _text_pass(packet):
                         # The claims list is level 2; each
                         # claim, a list item, is level 3.
                         roots.append(
-                            (item, f"packet.claims[{i}]", i, 3))
+                            (item, (root_loc, f".claims[{i}]"),
+                             i, 3))
                 else:
                     roots.append(
                         (value,
-                         "packet." + (segment(key)
-                                      if isinstance(key, str)
-                                      else "field"),
+                         (root_loc,
+                          "." + (segment(key)
+                                 if isinstance(key, str)
+                                 else "field")),
                          None, 2))
-            stack = [(node, path, ci, level, None)
-                     for node, path, ci, level
+            stack = [(node, loc, ci, level, None)
+                     for node, loc, ci, level
                      in reversed(roots)]
             active = {id(packet)}
         else:
-            stack = [(packet, "packet", None, 1, None)]
+            stack = [(packet, root_loc, None, 1, None)]
             active = set()
         while stack:
-            node, path, claim_index, level, exit_id = \
+            node, loc, claim_index, level, exit_id = \
                 stack.pop()
             if exit_id is not None:
                 active.discard(exit_id)
                 continue
             if level > MAX_PACKET_DEPTH:
-                return too_deep(path)
+                return too_deep(loc)
             if isinstance(node, str):
                 bad = _lone_surrogate(node)
                 if bad is not None:
                     errors.append(
-                        f"text fault at {path}: the string "
-                        f"holds the lone surrogate "
+                        f"text fault at {locate(loc)}: the "
+                        f"string holds the lone surrogate "
                         f"{ascii(bad)}, half of a broken "
                         "character -- refused at the door, "
                         "before hashing")
@@ -821,43 +866,43 @@ def _text_pass(packet):
                 continue
             if isinstance(node, dict):
                 if id(node) in active:
-                    return circular(path)
+                    return circular(loc)
                 active.add(id(node))
                 stack.append(
-                    (None, path, claim_index, level, id(node)))
+                    (None, loc, claim_index, level, id(node)))
                 for key, value in reversed(
                         list(node.items())):
                     if isinstance(key, str):
                         bad = _lone_surrogate(key)
                         if bad is not None:
                             errors.append(
-                                f"text fault at {path}: a "
-                                f"field name holds the lone "
-                                f"surrogate {ascii(bad)}, "
-                                "half of a broken character "
-                                "-- refused at the door, "
+                                f"text fault at {locate(loc)}"
+                                ": a field name holds the "
+                                f"lone surrogate {ascii(bad)}"
+                                ", half of a broken character"
+                                " -- refused at the door, "
                                 "before hashing")
                             if claim_index is not None:
                                 faulted.add(claim_index)
                         stack.append(
                             (value,
-                             f"{path}.{segment(key)}",
+                             (loc, "." + segment(key)),
                              claim_index, level + 1, None))
                     else:
                         stack.append(
-                            (value, path, claim_index,
+                            (value, (loc, ""), claim_index,
                              level + 1, None))
                 continue
             if isinstance(node, (list, tuple)):
                 if id(node) in active:
-                    return circular(path)
+                    return circular(loc)
                 active.add(id(node))
                 stack.append(
-                    (None, path, claim_index, level, id(node)))
+                    (None, loc, claim_index, level, id(node)))
                 for i in range(len(node) - 1, -1, -1):
                     stack.append(
-                        (node[i], f"{path}[{i}]", claim_index,
-                         level + 1, None))
+                        (node[i], (loc, f"[{i}]"),
+                         claim_index, level + 1, None))
                 continue
             # Any other value (number, bool, None, a set in
             # a Python-built packet) carries no text the
@@ -1021,7 +1066,12 @@ def _validate_claim(claim, seen_ids, refused_ids=None,
     if not _is_text(claim.get("claim")):
         errors.append(f"{label}: claim text missing or empty")
     drawer = claim.get("drawer", "reported")
-    if drawer not in DRAWER_RANK:
+    # The type check comes first (round 4): a non-text
+    # drawer (a list or dict in a JSON packet) made the
+    # membership lookup itself raise TypeError: unhashable
+    # type, on main too. A non-text drawer is simply an
+    # unknown drawer, refused in shape like any other.
+    if not isinstance(drawer, str) or drawer not in DRAWER_RANK:
         errors.append(f"{label}: unknown drawer {drawer!r}")
     sources = claim.get("sources", [])
     if not isinstance(sources, list):
@@ -1440,10 +1490,14 @@ def check_packet(packet, anchored_roots=None):
         # and whether both were refused. Round 2 spoke only
         # for over-limit groups and named one pair, so two
         # text-faulted twins got no notice and a three-claim
-        # group lost a spelling. The notice is now ONE per
+        # group lost a spelling. This pass adds ONE notice per
         # folded-id group, listing EVERY distinct spelling in
-        # the group, and it is skipped only when validation's
-        # own duplicate errors already named every spelling.
+        # the group, skipped only when validation's own
+        # duplicate errors already named every spelling -- so
+        # a packet can carry both a validation error and this
+        # notice for one group; every spelling is named either
+        # way (round 4 wording: one GROUP notice per group,
+        # not one notice per group in the packet).
         groups = {}
         for i, claim in enumerate(claims):
             if not isinstance(claim, dict):
