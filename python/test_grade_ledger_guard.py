@@ -3318,5 +3318,105 @@ def main():
             (claim,quote,fired)
     print(f"stall pins PASS {len(stall_pins)}/{len(stall_pins)} "
           f"(semantic_guard verdicts, guard_fired agrees)")
+    # Shape 3 pins (work-budget abstention; ruling settled by
+    # Patrick and Level 26 together, Dec 23, 2026 -- "Adopt your
+    # shape"). The crossing search counts its own steps (1 per
+    # candidate leaf + 1 per token probe in the leaf's passive
+    # test) and abstains past GUARD_WORK_BUDGET=260, measured as
+    # 10x the worst legitimate count in the calibration corpus
+    # (24,800 suite calls, worst 6; 30,990 sweep pairs, worst 26).
+    # WITHDRAW if: any of Claude's three stall fixtures (her grade
+    # of ec7fc7c) grades instead of abstaining; the abstention
+    # headlines nowhere (support_assessment, gate row, ledger row
+    # must all show it); an abstained quote counts as a witness or
+    # corroborates; the same packet graded twice disagrees; or the
+    # boundary cases move (n=3 of the stall geometry grades at 162
+    # steps, n=4 abstains at 416).
+    from grade_ledger import GUARD_WORK_BUDGET, WORK_BUDGET_KIND, \
+        guard_work_receipt, last_guard_steps, _assertion_unit_bounds
+    from provenance_gate import check_packet
+    _stall_claim="dog chased red man home"
+    def _stall_quote(n):
+        return (("man "*n)+"was "+("chased "*n)
+                +("hard by the dog "*n)).rstrip()
+    # Claude's three fixtures: abstain, with the receipt, and
+    # promptly in work units -- spent stops within one leaf of
+    # the budget (a leaf costs at most 1 + 5 by-probes + the
+    # be-scan's span, which is under 6 + the quote's token count).
+    for n,want_chars in ((100,2703),(150,4053),(200,5403)):
+        q=_stall_quote(n)
+        assert len(q)==want_chars,(n,len(q))
+        assert semantic_guard(_stall_claim,q)[0]==WORK_BUDGET_KIND,n
+        r=guard_work_receipt()
+        assert r and r["budget"]==GUARD_WORK_BUDGET \
+            and r["shape"]=="crossing-search",(n,r)
+        assert GUARD_WORK_BUDGET<r["spent"]<=GUARD_WORK_BUDGET+6 \
+            +len(_assertion_unit_bounds(q)[0]),(n,r)
+        # the headline surface and the fired set agree
+        assert support_assessment(_stall_claim,q)[1] \
+            ==WORK_BUDGET_KIND,n
+        assert WORK_BUDGET_KIND in dict(guard_fired(
+            _stall_claim,q)),n
+        print(f"shape3 pin abstain n={n} chars={len(q)} "
+              f"spent={r['spent']} budget={r['budget']}")
+    # The family's boundary, and ordinary passive prose: both
+    # grade normally, under the cap, no receipt.
+    assert semantic_guard(_stall_claim,_stall_quote(3)) \
+        ==("semantic-ok",1.0)
+    assert guard_work_receipt() is None
+    assert last_guard_steps()==162,last_guard_steps()
+    assert semantic_guard(_stall_claim,_stall_quote(4))[0] \
+        ==WORK_BUDGET_KIND
+    _blocks=["the man was chased hard by the dog",
+             "the man was chased home by the dog",
+             "the red man was chased hard by the dog",
+             "the man was chased hard by the red dog",
+             "the man was chased home by the red dog",
+             "the red man was chased home by the dog"]
+    _prose=". ".join(_blocks[i%len(_blocks)] for i in range(8))+"."
+    assert semantic_guard(_stall_claim,_prose)[0]=="semantic-ok"
+    assert last_guard_steps()==33,last_guard_steps()
+    print("shape3 pin boundary PASS n=3 grades (162 steps), n=4 "
+          "abstains, passive prose grades (33 steps)")
+    # At the gate: the abstained quote is triage, never a witness,
+    # its budget receipt rides the guard row, and a sibling claim
+    # in the same packet grades normally -- the budget is per
+    # evaluation, never per packet. The same packet graded twice
+    # returns the identical receipt.
+    _pkt={"packet":"shape3","claims":[
+        {"id":"stalled","claim":_stall_claim,"drawer":"developing",
+         "sources":[{"root":"stall","quote":_stall_quote(100),
+                     "parents":[]}]},
+        {"id":"plain","claim":"The dog chased the red man home",
+         "drawer":"developing",
+         "sources":[{"root":"good",
+                     "quote":"The dog chased the red man home.",
+                     "parents":[]}]}]}
+    _r1=check_packet(_pkt)
+    _by_id={c["id"]:c for c in _r1["claims"]}
+    _row=_by_id["stalled"]["guard"][0]
+    assert _row["kind"]==WORK_BUDGET_KIND and _row["counted"] is False
+    assert _row["budget"]["spent"]>GUARD_WORK_BUDGET
+    assert _row["budget"]["shape"]=="crossing-search"
+    assert _by_id["stalled"]["witness_count"]==0
+    assert _by_id["plain"]["guard"][0]["kind"]=="asserted"
+    assert _by_id["plain"]["witness_count"]==1
+    assert check_packet(_pkt)==_r1
+    print("shape3 pin gate PASS abstained source triaged with "
+          "receipt, sibling grades, packet deterministic")
+    # In the ledger: the abstained row is disputed at append and
+    # never corroborates, however it was filed.
+    with tempfile.TemporaryDirectory() as td:
+        L=GradeLedger(str(Path(td)/"g.db"),"tok")
+        e=L.append("tok",ts="2026-12-23T00:00:00Z",claim_id="s3",
+                   claim_text=_stall_claim,source_uri="x://s",
+                   source_hash="s3h",evidence_family="fs3",
+                   grader="g",rubric="v1",relation="supports",
+                   verdict="proven",quote=_stall_quote(100))
+        assert e["guard_kind"]==WORK_BUDGET_KIND,e
+        assert e["verdict"]=="disputed",e
+        assert L.corroboration("s3")==0
+    print("shape3 pin ledger PASS abstained row disputed, "
+          "corroboration 0")
     print("ALL PASS")
 if __name__=="__main__": main()
