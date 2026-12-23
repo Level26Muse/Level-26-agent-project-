@@ -60,6 +60,13 @@ def create_claim(proposition):
     return claim_id
 
 def record_evidence(claim_id, worker, content, source_id, parent_ids):
+    if isinstance(parent_ids, str):
+        # F5: the string used to be stored as the record's lineage.
+        raise ValueError(
+            f"parent_ids must be a list of evidence IDs, got the bare "
+            f"string {parent_ids[:128]!r}: a string is not a list of "
+            f"one-character parents; write [\"id\"] for one parent, "
+            f"[] for an origin")
     evidence_id = uid("evidence")
     db.execute(
         "INSERT INTO evidence VALUES (?, ?, ?, ?, ?, ?, ?)",

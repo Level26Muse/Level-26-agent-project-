@@ -1,4 +1,4 @@
-import sqlite3, tempfile, unittest
+import os, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from community import Community, AuthorizationError
 
@@ -261,6 +261,51 @@ class V02Tests(unittest.TestCase):
         receipt = self.app.investigation(inv)
         self.assertFalse(receipt["verified"])
         self.assertTrue(receipt["tampered"])
+
+    def test_25_bare_string_parents_refused_by_name(self):
+        # F5: a string is not a list of one-character parents, and
+        # an empty one is not an origin.
+        a = self.app.record_evidence(self.claim, "A", "Original",
+                                     "worker-secret", source_id="source-1")
+        for bad in (a, "a", ""):
+            with self.assertRaises(ValueError) as caught:
+                self.app.record_evidence(self.claim, "B", "Copy",
+                                         "worker-secret", source_id="source-2",
+                                         parent_ids=bad)
+            self.assertIn(f"parent_ids must be a list of evidence IDs, "
+                          f"got the bare string {bad!r}",
+                          str(caught.exception))
+            self.assertIn("one-character", str(caught.exception))
+        rows = self.app._db.execute("SELECT COUNT(*) FROM evidence")
+        self.assertEqual(rows.fetchone()[0], 1)
+        b = self.app.record_evidence(self.claim, "B", "Copy",
+                                     "worker-secret", source_id="source-2",
+                                     parent_ids=[a])
+        self.assertEqual(self.app.evidence(b)["parent_ids"], [a])
+
+    def test_26_v01_bare_string_parents_refused_by_name(self):
+        # v01 opens community.db in the working directory on import,
+        # so it runs in its own process and a throwaway directory.
+        code = """
+import community_v01 as v
+claim = v.create_claim("p")
+for bad in ("ab", ""):
+    try:
+        v.record_evidence(claim, "w", "c", None, bad)
+    except ValueError as exc:
+        assert f"got the bare string {bad!r}" in str(exc), exc
+        assert "one-character" in str(exc), exc
+    else:
+        raise AssertionError(f"accepted {bad!r}")
+v.record_evidence(claim, "w", "c", None, ["ab"])
+rows = [r["parent_ids"] for r in v.db.execute("SELECT * FROM evidence")]
+assert rows == ['["ab"]'], rows
+"""
+        home = str(Path(__file__).resolve().parent.parent)
+        run = subprocess.run([sys.executable, "-c", code], cwd=self.tmp.name,
+                             env=dict(os.environ, PYTHONPATH=home),
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
 
 
 if __name__ == "__main__":

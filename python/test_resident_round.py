@@ -73,4 +73,15 @@ r=run_round(pkt([
  anchored_roots={"a","b","c"})
 row=r["rank"][0]
 check("resident fidelity mixed labelled",row["many_wrongs"]["fidelity_basis"]=="mixed:declared+measured-history" and row["many_wrongs"]["fidelity_basis_detail"]==["declared","measured-history"])
+# F5: bare-string parents reach Dot by name, never split into
+# characters ("ab" -> a, b) and never as an origin ("" -> ()).
+for bad in ("ab",""):
+    r=run_round(pkt([{"root":"a","quote":SKY,"parents":bad}]))
+    check(f"F5 bare-string parents {bad!r} refused by name, not pending",
+          r["gate_verdict"]=="BLOCKED" and r["pending"]==[] and r["proposed"]==[]
+          and [e["finding"] for e in r["refused_echoes"]]==["f0-0"]
+          and f"got the bare string {bad!r}" in r["refused_echoes"][0]["reason"]
+          and "one-character" in r["refused_echoes"][0]["reason"])
+r=run_round(pkt([{"root":"a","quote":SKY,"parents":["ab"]}]))
+check("F5 list parents unchanged: pending, not refused",r["pending"]==["f0-0"] and r["refused_echoes"]==[])
 print(f"test_resident_round ALL PASS ({C} checks)")

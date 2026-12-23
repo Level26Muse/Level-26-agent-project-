@@ -2691,4 +2691,25 @@ check("rollback type guard: honest snapshot still exact",
       _tg_live.rollback(_copy.deepcopy(_tg_base))
       == _tg_base["sha256"])
 
+# F5: a bare string is not a list of one-character parents. "a" and
+# "b" are real observations here, so splitting "ab" would find both.
+_f5 = Nursery()
+for _o in ("a", "b"):
+    _f5.observe(_o, "sky", "blue", f"src-{_o}", parents=())
+_f5_before = _f5.snapshot()
+for _bad in ("ab", "a", ""):
+    _msg = ""
+    try:
+        _f5.observe("c", "sky", "blue", "src-c", parents=_bad)
+    except ValueError as _exc:
+        _msg = str(_exc)
+    check(f"F5: bare-string parents {_bad!r} refused by name, taught, "
+          "nothing recorded",
+          f"parents must be a list of observation ids, got the bare "
+          f"string {_bad!r}" in _msg and "one-character" in _msg
+          and _f5.snapshot() == _f5_before)
+check("F5: the same parents as a list still stand",
+      _f5.observe("c", "sky", "blue", "src-c",
+                  parents=["a", "b"]).parents == ("a", "b"))
+
 print(f"nursery suite ALL PASS ({PASS} checks)")

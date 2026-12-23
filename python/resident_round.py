@@ -168,6 +168,15 @@ def run_round(packet, *, batch_id="resident-1", ledger_path=None,
         for p in proposals:
             parents = p.get("parents")  # absent = undeclared, held
             try:
+                if isinstance(parents, str):
+                    # F5: tuple("ab") is ("a", "b") and tuple("") is
+                    # (), a declared origin. Refused by name instead.
+                    raise ValueError(
+                        f"parents must be a list of finding ids, got "
+                        f"the bare string {parents[:128]!r}: a string "
+                        f"is not a list of one-character parents; "
+                        f"write [\"id\"] for one parent, [] for an "
+                        f"origin, null if undeclared")
                 dot.propose(Finding(
                     p["finding_id"], p["bee_id"], p["claim_id"],
                     p["claim"], p["quote"], p["source_uri"],

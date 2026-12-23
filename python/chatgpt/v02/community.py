@@ -204,6 +204,14 @@ class Community:
         if self._db.execute("SELECT 1 FROM claims WHERE id=?",
                             (claim_id,)).fetchone() is None:
             raise KeyError(f"Unknown claim: {claim_id}")
+        if isinstance(parent_ids, str):
+            # F5: list("ev-1") is four one-character parents, and an
+            # empty string read as no parents at all: an origin.
+            raise ValueError(
+                f"parent_ids must be a list of evidence IDs, got the "
+                f"bare string {parent_ids[:128]!r}: a string is not a "
+                f"list of one-character parents; write [\"id\"] for "
+                f"one parent, [] or None for an origin")
         parents = list(parent_ids or [])
         if len(parents) != len(set(parents)):
             raise ValueError("Duplicate parent evidence IDs")

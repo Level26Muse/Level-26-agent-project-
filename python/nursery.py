@@ -548,6 +548,14 @@ class Nursery:
             raise ValueError(
                 f"{claim_key!r} is superseded: observe the canonical "
                 f"head {self.canonical_head(claim_key)!r}")
+        if isinstance(parents, str):
+            # F5: _labels refused this already, but as "must be an
+            # iterable of labels", which a string is.
+            raise ValueError(
+                f"parents must be a list of observation ids, got the "
+                f"bare string {parents[:128]!r}: a string is not a "
+                f"list of one-character parents; write (\"id\",) for "
+                f"one parent, () for an origin, None if undeclared")
         if parents is not None:
             parents = _labels(parents, "parent")
             if len(set(parents)) != len(parents):
