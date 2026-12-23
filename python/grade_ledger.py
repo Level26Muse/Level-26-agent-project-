@@ -3425,6 +3425,15 @@ def support_assessment(claim,quote):
     over asserted so the row abstains."""
     results=_guard_results(claim,quote)
     score=_score_from(claim,quote,results)
+    # Shape 3: a work-budget abstention headlines the assessment.
+    # It is not a merits verdict, so it does not compete on cap:
+    # if the semantic guard stopped ungraded, reporting a merits
+    # kind (say content-partial) as the headline would present a
+    # partial grading as a completed one, and the consumers that
+    # gate on the headline kind would never see the abstention.
+    # guard_fired still records every merits guard that fired.
+    if results[3][0]==WORK_BUDGET_KIND:
+        return (score,WORK_BUDGET_KIND)
     cands=[(cap,k) for k,cap in _fired_from(results)]
     if not cands: return (score,"asserted")
     cands.sort(key=lambda c:(c[0],c[1] in CORROBORATING))
