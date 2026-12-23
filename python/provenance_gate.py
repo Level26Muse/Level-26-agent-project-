@@ -225,7 +225,7 @@ from fold_bounds import (  # noqa: E402
     MAX_SOURCES_PER_PACKET,
     check_claim_text as _check_claim_text_folded,
     check_quote as _check_quote_folded,
-    expanding_character as _expanding_character,
+    _expanding_phrase as _expanding_phrase,
     folded_length as _folded_length)
 from nursery import Nursery  # noqa: E402
 from nursery import _label_keys as _nursery_label_keys  # noqa: E402
@@ -1677,14 +1677,12 @@ def check_packet(packet, anchored_roots=None):
                         f"only be shorter) and the packet total "
                         f"would be {_packet_folded + _cfold} "
                         f"counted folded chars")
-                    _ex = _expanding_character(_ctext + "".join(
+                    # Fix round 2 (REGRADE-1 break 10): the phrase
+                    # is fold_bounds' own, exact about both house
+                    # constructions -- the counted length is not
+                    # stated as the gate key's fold.
+                    _detail += _expanding_phrase(_ctext + "".join(
                         q for q in _cquotes if isinstance(q, str)))
-                    if _ex is not None:
-                        _ch, _n, _per = _ex
-                        _detail += (
-                            f"; the expanding character {_ch!r} "
-                            f"(U+{ord(_ch):04X}) appears {_n} times "
-                            f"and folds to {_per} chars each")
                     _advice = ("shorten this claim's quotes, or "
                                "split the packet -- move later "
                                "claims into a separate packet")

@@ -145,9 +145,21 @@ def folded_length(text):
 
 def expanding_character(text):
     """The most common character whose folded form is longer than
-    the character itself, as (char, count, per-char folded length),
-    or None. Diagnostic only -- never a refusal criterion. Counted
-    per distinct character, as folded_length is."""
+    the character itself, as (char, count, counted per-char length,
+    house-fold per-char length), or None. Diagnostic only -- never
+    a refusal criterion. Counted per distinct character, as
+    folded_length is.
+
+    Two lengths ride because the two house constructions disagree
+    on a real set of characters (27 letters in Claude's sweep at
+    the fix-round-2 grade): the counted length is the larger of
+    the constructions (the bound's safe direction), but the
+    HOUSE FOLD's own length -- the gate's key construction -- can
+    be smaller ('İ' counts 2 toward the bound; the gate's key
+    holds 1). Fix round 1 worded the refusal with the counted
+    length as "folds to N chars each", which is false for the
+    gate's key on exactly those characters (REGRADE-1 break 10).
+    Callers wording a refusal must state both when they differ."""
     counts = Counter(text)
     best, growth = None, {}
     for ch, n in counts.items():
@@ -158,7 +170,34 @@ def expanding_character(text):
                 best = ch
     if best is None:
         return None
-    return best, counts[best], growth[best]
+    return best, counts[best], growth[best], _full_char_len(best)
+
+
+def _expanding_phrase(text):
+    """The refusal wording for the text's expanding character, or
+    "" when there is none: exact about both constructions (see
+    expanding_character) -- "folds to" names the house fold's own
+    length, and where the counted length is larger it is named as
+    counted, never dressed as the fold."""
+    ex = expanding_character(text)
+    if ex is None:
+        return ""
+    ch, count, per, full = ex
+    if full == per:
+        return (f"; the expanding character {ch!r} "
+                f"(U+{ord(ch):04X}) appears {count} times and "
+                f"folds to {per} chars each")
+    if full == 0:
+        return (f"; the expanding character {ch!r} "
+                f"(U+{ord(ch):04X}) appears {count} times and "
+                f"folds away entirely under the house fold "
+                f"(counted at {per} chars each toward the bound "
+                f"-- the larger of the house constructions)")
+    return (f"; the expanding character {ch!r} "
+            f"(U+{ord(ch):04X}) appears {count} times and "
+            f"folds to {full} chars each under the house fold "
+            f"(counted at {per} chars each toward the bound "
+            f"-- the larger of the house constructions)")
 
 
 def _describe(kind, text, folded, capped, limit, scope, bound):
@@ -174,12 +213,7 @@ def _describe(kind, text, folded, capped, limit, scope, bound):
            f"the folded key can only be shorter -- over the "
            f"limit of {limit} folded chars per {scope}; "
            f"bound hit: {bound}")
-    ex = expanding_character(text)
-    if ex is not None:
-        ch, count, per = ex
-        msg += (f"; the expanding character {ch!r} "
-                f"(U+{ord(ch):04X}) appears {count} times and "
-                f"folds to {per} chars each")
+    msg += _expanding_phrase(text)
     msg += (f"; shorten the {kind} or split it across separate "
             f"{scope}s -- the full text stays in the record, "
             f"ungraded at this size")
@@ -209,6 +243,25 @@ def check_claim_text(text):
                         "claim", "claim-text folded bound")
 
 
+def _cached_size(obj):
+    """The character size of a cache key or value: a string is
+    its length; a tuple/list/set is the sum of its parts (the
+    house's key pairs and guard verdicts ride in tuples); any
+    other leaf counts a flat 8. Fix round 2: the first version
+    measured a non-string value as the sum of its parts' lengths
+    and a key as len(key), which for tuple keys was the tuple's
+    arity -- Dot's guard cache (tuple keys, (float, str) values)
+    could not be bounded by it at all."""
+    if isinstance(obj, str):
+        return len(obj)
+    if isinstance(obj, (tuple, list, frozenset, set)):
+        return sum(_cached_size(part) for part in obj)
+    if isinstance(obj, dict):
+        return sum(_cached_size(k) + _cached_size(v)
+                   for k, v in obj.items())
+    return 8
+
+
 class CharBoundedCache:
     """A memo dict bounded by TOTAL cached characters (keys
     plus values), not only by entry count (fix round 1,
@@ -234,11 +287,10 @@ class CharBoundedCache:
     def put(self, key, value):
         if key in self._store:
             return
-        vsize = len(value) if isinstance(value, str) else sum(
-            len(part) for part in value)
+        vsize = _cached_size(value)
         if vsize > self.max_value_chars:
             return
-        size = len(key) + vsize
+        size = _cached_size(key) + vsize
         if self._chars + size > self.max_chars:
             return
         self._store[key] = value
@@ -268,14 +320,24 @@ class FoldBudget:
         folded, capped = folded_length(text)
         if capped or self.total + folded > self.limit:
             shown = f">{folded}" if capped else str(folded)
+            # Fix round 2 (REGRADE-1 break 9): this refusal's own
+            # docstring promised the running total, and the message
+            # carried neither the number nor the expanding
+            # character. Both are stated now: the total standing,
+            # this text's counted length, and the total the add
+            # would reach.
             raise FoldedSizeError(
                 f"size refusal: {kind} counted at {shown} folded "
                 f"chars (raw {len(text)} chars) -- an upper "
                 f"bound: the folded key can only be shorter; "
-                f"the {self.scope} total would exceed the limit "
-                f"of {self.limit} folded chars per {self.scope}; "
-                f"bound hit: {self.bound}; "
-                f"shorten it or split it across separate "
+                f"the {self.scope} total stands at {self.total} "
+                f"counted folded chars and this {kind} would "
+                f"bring it to {self.total + folded}, over the "
+                f"limit of {self.limit} folded chars per "
+                f"{self.scope}; "
+                f"bound hit: {self.bound}"
+                + _expanding_phrase(text) +
+                f"; shorten it or split it across separate "
                 f"{self.scope}s -- the full text stays in the "
                 f"record, ungraded at this size")
         self.total += folded
