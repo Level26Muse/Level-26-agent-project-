@@ -1301,6 +1301,16 @@ def semantic_guard(claim,quote):
     unit_at=[_sorted_bounds[bisect.bisect_right(_sorted_bounds,i)-1]
              for i in range(len(qtoks))]
     unit_of=unit_at.__getitem__
+    # Stall joint, shape 1: the dative test's claim-side pieces are
+    # loop-invariant but were rebuilt per matched pair. {canon(t)
+    # for t in craw} is set(cseq); "some to/for in claim_raw stands
+    # immediately before craw[b]" depends on b only through the set
+    # of raw tokens a to/for precedes. Hoisted verbatim -- note the
+    # original precedence A or (B and C) is preserved exactly.
+    _dative_verb=bool(set(cseq)&{"give","send","show","tell","offer",
+                                 "hand","pass","teach","bring","lend"})
+    _prep_targets={claim_raw[i+1] for i in range(len(claim_raw)-1)
+                   if claim_raw[i] in {"to","for"}}
     if len(cseq)>=3:
         for a in range(len(cseq)):
             for b in range(a+1,len(cseq)):
@@ -1325,13 +1335,7 @@ def semantic_guard(claim,quote):
                 # dative shift is genuine shape, not reversal:
                 # "gave bob the book" == "gave the book to bob"
                 _dative=((agent>0 and qtoks[agent-1] in {"to","for"})
-                         or any(claim_raw[i] in {"to","for"}
-                                and i+1<len(claim_raw)
-                                and claim_raw[i+1]==craw[b]
-                                for i in range(len(claim_raw)))
-                         and bool({canon(t) for t in craw}&
-                                  {"give","send","show","tell","offer",
-                                   "hand","pass","teach","bring","lend"}))
+                         or (craw[b] in _prep_targets and _dative_verb))
                 if not passive and not _dative:
                     return ("role-reversal",1.0)  # flag, not cap: abstain
         # Pivot crossing (Qwen predicted walk, Dec 19, 2026): a fronted
