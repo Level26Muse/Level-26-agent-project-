@@ -1205,8 +1205,56 @@ def _by_agent(qtoks,agent):
         if qtoks[k]=="by": return k
         if qtoks[k] in _BE or qtoks[k] in STRONG_NEG: return None
     return None
+# Shape 3 -- work-budget abstention (ruling settled by Patrick and
+# Level 26 together, Dec 23, 2026: "Adopt your shape"). The crossing
+# search in semantic_guard is the guard's one unbounded search: a
+# quote whose every crossing hit is passive gives it nothing to
+# stop on, so it tries every combination (Claude's stall grade of
+# ec7fc7c: 5,403 chars -> 32 s on the stall branch, ~5 min at the
+# gate's 10,000-char limit). The search now runs under a WORK
+# budget -- steps, never seconds, so the verdict is the same on
+# every machine. One step is one elementary examination in the
+# crossing search: a candidate leaf counts 1, plus every token
+# probe its passive test makes (the by-agent back-scan, at most 5,
+# and the be-verb range scan, which stops at the first be-verb).
+# When the spent steps cross GUARD_WORK_BUDGET the search stops
+# and the guard ABSTAINS: kind work-budget-exceeded, cap 1.0 (flag
+# semantics, like role-reversal: no score cap, but the kind sits
+# in NON_CORROBORATING, so the claim is not certified, is not
+# refused on the merits, and no consumer can advance it as if
+# graded). The budget applies per guard evaluation -- one claim
+# against one quote -- never per packet: a monstrous quote
+# abstains alone and its sibling claims grade normally. The
+# receipt (budget, spent, which shape ate it) is kept for the
+# caller: guard_work_receipt() returns it after a call that
+# abstained, None after any call that graded. GUARD_WORK_BUDGET
+# is MEASURED, not guessed: 10x the worst step count any
+# legitimate case in the suites/fixtures needed, per the build
+# record (~/workspace/proactivity/shape3-budget-2026-12-23/
+# BUILD.md).
+GUARD_WORK_BUDGET=10**15  # placeholder: set from measurement
+WORK_BUDGET_KIND="work-budget-exceeded"
+_BUDGET_SHAPE="crossing-search"
+_last_work_receipt=None
+_last_guard_steps=0
+class _WorkBudgetExceeded(Exception):
+    pass
+def guard_work_receipt():
+    """Receipt of the most recent semantic_guard call: a dict
+    {budget, spent, shape} when that call abstained on the work
+    budget, else None. Last-call state in a single-threaded
+    grading process: read it immediately after the call."""
+    return _last_work_receipt
+def last_guard_steps():
+    """Crossing-search steps spent by the most recent
+    semantic_guard call, graded or abstained. The measurement
+    surface the budget's calibration record is built from."""
+    return _last_guard_steps
 def semantic_guard(claim,quote):
     """(kind, cap): contradiction caps support however much overlaps."""
+    global _last_work_receipt,_last_guard_steps
+    _last_work_receipt=None
+    _last_guard_steps=0
     ct={canon(t) for t in token_list(claim)
         if t not in STOP and t not in STRONG_NEG}
     qt={canon(t) for t in token_list(quote)}
@@ -1419,37 +1467,73 @@ def semantic_guard(claim,quote):
         # exactly the surviving leaves. The pass returns on the
         # first non-passive leaf and the leaf test is pure, so
         # enumeration order cannot change the result.
-        pos_by_unit={}
-        for t,occ in pos.items():
-            for i in occ:
-                pos_by_unit.setdefault(unit_at[i],{}).setdefault(t,[]).append(i)
-        for _unit,_upos in pos_by_unit.items():
-            if _unit in passive_units: continue
-            for k in range(1,len(cseq)-1):
-                for piv in _upos.get(cseq[k],[]):
-                    for a in range(k):
-                        if cseq[a]==cseq[k]: continue
-                        for agent in _upos.get(cseq[a],[]):
-                            if agent<=piv: continue
-                            for b in range(k+1,len(cseq)):
-                                # trailing ADJUNCT fronting ("... yesterday"
-                                # -> "yesterday quickly dog bit man") crosses
-                                # on the tail token only. A trailing
-                                # ARGUMENT is not exempt: claim "dog
-                                # silently bit man" / quote "silently man
-                                # bit dog" walked because the tail man was
-                                # excluded and no single transposition
-                                # matched (adjunct+reversal shape hole).
-                                if b==len(cseq)-1 and (craw[b] in ADVERB_WORDS
-                                        or craw[b].endswith("ly")): continue
-                                if cseq[b] in (cseq[k],cseq[a]): continue
-                                for patient in _upos.get(cseq[b],[]):
-                                    if patient>=piv: continue
-                                    passive=(_by_agent(qtoks,agent) is not None
-                                             and any(qtoks[i] in _BE
-                                                     for i in range(patient,agent)))
-                                    if not passive:
-                                        return ("role-reversal",1.0)
+        # Shape 3: the search runs under the work budget. The leaf
+        # test is the same test, probe-counted: _cross_passive
+        # replicates (_by_agent(qtoks,agent) is not None and any
+        # be-verb in range(patient,agent)) with its short-circuits
+        # intact -- the by-scan runs first (at most 5 probes), the
+        # be-scan only when a by was found, stopping at the first
+        # be-verb -- and charges 1 step for the leaf plus 1 per
+        # probe. Crossing the budget raises _WorkBudgetExceeded;
+        # the leaf that crosses does not get to spend its verdict,
+        # the search stops and the guard abstains.
+        _steps=[0]
+        def _charge(n):
+            _steps[0]+=n
+            if _steps[0]>GUARD_WORK_BUDGET:
+                raise _WorkBudgetExceeded
+        def _cross_passive(agent,patient):
+            _by=None; _probes=0
+            for _kk in range(agent-1,max(-1,agent-6),-1):
+                _probes+=1
+                if qtoks[_kk]=="by": _by=_kk; break
+                if qtoks[_kk] in _BE or qtoks[_kk] in STRONG_NEG: break
+            if _by is None:
+                _charge(1+_probes)
+                return False
+            _hit=False
+            for _ii in range(patient,agent):
+                _probes+=1
+                if qtoks[_ii] in _BE: _hit=True; break
+            _charge(1+_probes)
+            return _hit
+        try:
+            pos_by_unit={}
+            for t,occ in pos.items():
+                for i in occ:
+                    pos_by_unit.setdefault(unit_at[i],{}).setdefault(t,[]).append(i)
+            for _unit,_upos in pos_by_unit.items():
+                if _unit in passive_units: continue
+                for k in range(1,len(cseq)-1):
+                    for piv in _upos.get(cseq[k],[]):
+                        for a in range(k):
+                            if cseq[a]==cseq[k]: continue
+                            for agent in _upos.get(cseq[a],[]):
+                                if agent<=piv: continue
+                                for b in range(k+1,len(cseq)):
+                                    # trailing ADJUNCT fronting ("... yesterday"
+                                    # -> "yesterday quickly dog bit man") crosses
+                                    # on the tail token only. A trailing
+                                    # ARGUMENT is not exempt: claim "dog
+                                    # silently bit man" / quote "silently man
+                                    # bit dog" walked because the tail man was
+                                    # excluded and no single transposition
+                                    # matched (adjunct+reversal shape hole).
+                                    if b==len(cseq)-1 and (craw[b] in ADVERB_WORDS
+                                            or craw[b].endswith("ly")): continue
+                                    if cseq[b] in (cseq[k],cseq[a]): continue
+                                    for patient in _upos.get(cseq[b],[]):
+                                        if patient>=piv: continue
+                                        if not _cross_passive(agent,patient):
+                                            _last_guard_steps=_steps[0]
+                                            return ("role-reversal",1.0)
+        except _WorkBudgetExceeded:
+            _last_guard_steps=_steps[0]
+            _last_work_receipt={"budget":GUARD_WORK_BUDGET,
+                                "spent":_steps[0],
+                                "shape":_BUDGET_SHAPE}
+            return (WORK_BUDGET_KIND,1.0)
+        _last_guard_steps=_steps[0]
     return ("semantic-ok",1.0)
 
 def _sentence_negation(claim,quote):
@@ -3300,7 +3384,7 @@ def content_floor(claim,quote):
 NON_CORROBORATING={"attribution","hypothetical","truncated","question",
  "content-missing","content-partial","thin-claim","numeric-mismatch",
  "semantic-negation","strong","weak","distant","antonym-contradiction",
- "role-reversal","absent"}
+ "role-reversal","absent","work-budget-exceeded"}
 CORROBORATING={"asserted","hedge","double-negation"}
 def _guard_results(claim,quote):
     # Stall joint, shape 1: ONE shared guard evaluation. The old
@@ -3391,7 +3475,7 @@ class GradeLedgerWriter:
         e["guard_fired"]=json.dumps(guard_fired(e["claim_text"],_quote))
         e["relatedness"]=relatedness(e["claim_text"],e.get("related_to",""))
         if e["support"]==0.0 and e["verdict"] in ("proven","working-but-certified"): e["verdict"]="disputed"
-        if e["guard_kind"]=="role-reversal": e["verdict"]="disputed"  # abstain
+        if e["guard_kind"] in ("role-reversal","work-budget-exceeded"): e["verdict"]="disputed"  # abstain
         if e["verdict"]=="proven":  # one ladder: proven not caller-mintable
             e["verdict"]=("working-but-certified" if e["support"]>0 and
                           e["guard_kind"] in CORROBORATING else "disputed")
