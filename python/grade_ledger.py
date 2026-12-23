@@ -1229,10 +1229,16 @@ def _by_agent(qtoks,agent):
 # caller: guard_work_receipt() returns it after a call that
 # abstained, None after any call that graded. GUARD_WORK_BUDGET
 # is MEASURED, not guessed: 10x the worst step count any
-# legitimate case in the suites/fixtures needed, per the build
-# record (~/workspace/proactivity/shape3-budget-2026-12-23/
-# BUILD.md).
-GUARD_WORK_BUDGET=10**15  # placeholder: set from measurement
+# legitimate case needed in the calibration corpus (24,800 suite
+# calls, worst 6; 30,990 generated sweep pairs, worst 26 -- full
+# record in ~/workspace/proactivity/shape3-budget-2026-12-23/
+# BUILD.md). The smallest stall fixture needs 54,500,000 steps:
+# the cap sits ~200,000x below the stall and 10x above the worst
+# legitimate case measured. Stated cost of the line: the stall
+# geometry at n=4 (111 chars, 416 steps) already crosses it and
+# abstains -- the budget cannot tell a small synthetic brick from
+# the start of a big one, and the ruling chose the measured line.
+GUARD_WORK_BUDGET=260
 WORK_BUDGET_KIND="work-budget-exceeded"
 _BUDGET_SHAPE="crossing-search"
 _last_work_receipt=None
