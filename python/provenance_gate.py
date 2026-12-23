@@ -217,7 +217,7 @@ from pathlib import Path
 from weakref import WeakKeyDictionary
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from grade_ledger import support_assessment, CORROBORATING  # noqa: E402
+from grade_ledger import support_assessment, CORROBORATING, guard_work_receipt  # noqa: E402
 from nursery import Nursery  # noqa: E402
 from nursery import _label_keys as _nursery_label_keys  # noqa: E402
 
@@ -1234,6 +1234,14 @@ def check_claim(nursery, claim, anchored_roots=None):
                "counted": False,
                "parents": src.get("parents"),
                "parents_explicit": src.get("parents") is not None}
+        if kind == "work-budget-exceeded":
+            # Shape 3: the guard abstained on this quote (work
+            # budget, not a merits verdict); the receipt (budget,
+            # spent, shape) rides the row into the packet receipt
+            # so the record shows why this witness stands ungraded.
+            # The kind is not in CORROBORATING, so the triage below
+            # already keeps it from ever counting as a witness.
+            row["budget"] = guard_work_receipt()
         guard_rows.append(row)
         if kind not in CORROBORATING or score <= 0:
             continue  # guard-flagged: triage, never a witness
