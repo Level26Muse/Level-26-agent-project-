@@ -339,14 +339,41 @@ def main():
         rec = d.select("one-vote-stop", {"t1": ["gather", "sift"], "t2": ["gather"]})
         by = {r["finding_id"]: r for r in rec["rows"]}
         check("one-vote stop does not hold supports", by["t1"]["admitted"] and not by["t2"]["admitted"])
-        # omitted parents: held pending, mints no root
+        # Vesper pin 1 (ruling 2): undeclared-then-honest counts
+        # 1. An undeclared proposal (parents omitted) is refused
+        # AT THE DOOR with a quarantine receipt -- it mints no
+        # root, stores nothing, and never reaches selection. An
+        # honest declared finding of the same family then counts
+        # 1, the receipt stands beside it, and the first finding
+        # re-proposed WITH lineage declared re-enters as a new
+        # evaluation with the original receipt still on record.
+        check("pin 1: undeclared proposal refused at the door",
+              raises(lambda: d.propose(Finding(
+                  "t3", "bee-3", "rain", "Rain is falling",
+                  "Rain is falling today", "plant://t3", "hash-t3",
+                  "wire", "wire-a", vector=(0.0, 1.0), cues=("rain",)))))
+        _q3 = d.quarantine("rain")
+        check("pin 1: door receipt stands, nothing stored",
+              len(_q3) == 1 and _q3[0]["finding_id"] == "t3"
+              and _q3[0]["guard_reason"] == "undeclared-lineage"
+              and "t3" not in d.pending()
+              and d.corroboration("rain") == 0)
+        d.propose(F("t3h", "bee-3", claim="rain", text="Rain is falling",
+                    quote="Rain is falling over the town today",
+                    family="wire",
+                    source="wire-a", parents=(),
+                    vector=(0.0, 1.0), cues=("rain",)))
+        r3 = d.select("omit", {"t3h": ["gather", "sift"]})["rows"][0]
+        check("pin 1: undeclared-then-honest counts 1",
+              r3["admitted"] and r3["corroborates"]
+              and d.corroboration("rain") == 1
+              and len(d.quarantine("rain")) == 1)
         d.propose(Finding("t3", "bee-3", "rain", "Rain is falling",
                           "Rain is falling today", "plant://t3", "hash-t3",
-                          "wire", "wire-a", vector=(0.0, 1.0), cues=("rain",)))
-        r3 = d.select("omit", {"t3": ["gather", "sift"]})["rows"][0]
-        check("parents omitted held, no root minted",
-              not r3["admitted"] and "lineage undeclared" in r3["reason"]
-              and "t3" in d.pending() and d.corroboration("rain") == 0)
+                          "wire", "wire-a", parents=(),
+                          vector=(0.0, 1.0), cues=("rain",)))
+        check("pin 1: declared re-proposal re-enters, receipt beside it",
+              "t3" in d.pending() and len(d.quarantine("rain")) == 1)
         check("extreme estimate refused", raises(lambda: F("t4", "bee-1", estimate=1e9)))
         d2 = DotRanker(str(Path(td4) / "h.db"))
         d2.propose(F("u1", "bee-1", source="smør"))
@@ -685,6 +712,8 @@ def main():
             roots = roots_of(f)
             row = {"witness_root_keys": [list(p) for p in sorted(roots)],
                    "quote_norm": _ntext(f.quote),
+                   "quote_digest": __import__("hashlib").sha256(
+                       f.quote.encode("utf-8")).hexdigest(),
                    "source_hash": f.source_hash,
                    "source_uri": f.source_uri,
                    "evidence_family": f.evidence_family}
@@ -1165,18 +1194,22 @@ def main():
           and len(_d._fresh_witnesses("sky")) == 19
           and _d.corroboration_exact("sky") is True)
 
-    # ---- Foldquote fix round 1: Dot's budgets, Vesper's Q2 shape ----
-    # The branch's first shape charged EVERY finding against one
-    # 10,000 per-claim budget at propose; Vesper Lumen's ruling
-    # (design checker, on Claude's break 3) reshaped it: only
-    # guard-passing findings are charged, per claim (100,000) and
-    # per family (10,000); guard failures are charged nothing and
-    # leave a quarantine receipt; assessment itself is budgeted
-    # per propose() call (the work budget), excess deferred, not
-    # refused. The pin that stood here (two 6,460-folded quotes,
-    # the second refused at propose) is superseded by that
-    # ruling: under the ruled shape the second quote is HELD on
-    # its family's ceiling, not refused.
+    # ---- Foldquote fix round 2: ruling 2 (Vesper Lumen) ----
+    # Round 1's shape (Vesper's own Q2 budget design) charged
+    # guard-passing findings against counted-evidence budgets
+    # per claim (100,000) and per family (10,000), holding the
+    # excess. Claude's re-grade broke it (REGRADE-1: a budget
+    # over a semantic quantity, allocated by arrival order),
+    # and ruling 2 WITHDREW the design in its author's own
+    # words: "Length is a work and storage cost. It is not
+    # evidentiary weight." What stands now: length bounds WORK
+    # (per-call assessment) and STORAGE (stored bytes, with
+    # diversity admitted ahead of bulk); counting is a function
+    # of the eligible set alone. The round-1 pins that stood in
+    # this section (family ceiling holds; counted cap holds the
+    # eleventh family; counted_folded totals; the TTL receipt
+    # shape) are superseded by ruling 2 and rewritten below --
+    # named here so the rewrite is on the record, not silent.
     with tempfile.TemporaryDirectory() as td2:
         _fq = DotRanker(str(Path(td2) / "fq.db"))
         _big = "The sky is blue over the long field. " * 170  # 6460
@@ -1185,10 +1218,8 @@ def main():
                       quote="The sky is blue over the wide "
                             "field. " * 170,
                       source="plant-b", parents=()))
-        check("fix round 1: family ceiling holds, never refuses",
-              "fq-a" in _fq.pending() and _fq.held() == ["fq-b"]
-              and "per family" in (_fq.held_reason("fq-b") or "")
-              and "10000" in (_fq.held_reason("fq-b") or ""))
+        check("fix round 2: family ceiling gone, both findings land",
+              "fq-a" in _fq.pending() and "fq-b" in _fq.pending())
 
     # Claude's break-3 case, both orders: a monster hearsay quote
     # (9,916 folded, guard-failing by attribution) must not eat
@@ -1220,25 +1251,25 @@ def main():
                        {"h1": ["gather", "sift"],
                         "h2": ["gather", "sift"]})
             _rec = _hd.quarantine("river")
-            check(f"fix round 1: hearsay {_order}, honest families count",
+            check(f"fix round 2: hearsay {_order}, honest families count",
                   _hd.corroboration("river") == 2
-                  and _hd.counted_folded("river") == 118
                   and "hear" in _hd.pending()
                   and len(_rec) == 1
                   and _rec[0]["guard_reason"] == "attribution"
                   and _rec[0]["folded_length"] == 9916)
             if _order == "first":
-                check("fix round 1: quarantine receipt shape",
-                      set(_rec[0]) == {"finding_id", "finding_hash",
-                                        "claim_key", "guard_reason",
+                check("fix round 2: quarantine receipt shape (append-only)",
+                      set(_rec[0]) == {"kind", "claim_key", "finding_id",
+                                        "finding_hash", "guard_reason",
                                         "support", "token_count",
                                         "folded_length", "observed_at",
-                                        "expires_at"}
+                                        "receipt_hash"}
+                      and _rec[0]["kind"] == "quarantine"
                       and _rec[0]["finding_id"] == "hear"
                       and len(_rec[0]["finding_hash"]) == 64
+                      and len(_rec[0]["receipt_hash"]) == 64
                       and _rec[0]["token_count"] > 0
-                      and _rec[0]["expires_at"]
-                      - _rec[0]["observed_at"] == 2592000.0)
+                      and "expires_at" not in _rec[0])
 
     # The language-exclusion joint's first evidence step: an
     # Arabic-script quote the support tokeniser cannot see (its
@@ -1253,17 +1284,20 @@ def main():
                       quote="النهر يرتفع اليوم فوق الجسر الشمالي",
                       family="arabic-fam", source="src-ar", parents=()))
         _arec = _ad.quarantine("river2")
-        check("fix round 1: non-Latin quote receipt counts zero tokens",
+        check("fix round 2: non-Latin quote receipt counts zero tokens",
               len(_arec) == 1 and _arec[0]["token_count"] == 0
               and _arec[0]["folded_length"] > 0
-              and _ad.counted_folded("river2") == 0
               and "ar1" in _ad.pending())
 
     # Work budget: a finding whose assessment (its quote, plus
-    # the claim text on the claim's first assessment) exceeds
-    # 10,000 folded in one propose() call is DEFERRED, not
-    # refused -- and lands when proposed again after a smaller
-    # finding has absorbed the claim text.
+    # the claim text on the text's first assessment) exceeds
+    # 10,000 folded in one propose() call is QUEUED as
+    # pending-assessment, not refused -- stored, receipted, and
+    # visible in claim state from admission -- and lands when
+    # proposed again after a smaller finding has absorbed the
+    # claim text. (Round 1 called this state "deferred"; the
+    # name survives only as an accessor alias. Evidence is
+    # never deferred under ruling 2 -- only work is.)
     with tempfile.TemporaryDirectory() as td5:
         _dd = DotRanker(str(Path(td5) / "d.db"))
         _bigtext = ("the river runs high today and the water "
@@ -1277,9 +1311,17 @@ def main():
         _dd.propose(F("big", "bee-big", claim="bigriver",
                       text=_bigtext, quote=_bigquote,
                       family="stream-a", source="src-big", parents=()))
-        check("fix round 1: over-work finding deferred, not refused",
-              _dd.deferred() == ["big"] and "big" not in _dd.pending()
-              and "work budget" in (_dd.deferred_reason("big") or ""))
+        check("fix round 2: over-work finding queued, visible, receipted",
+              _dd.pending_assessment() == ["big"]
+              and _dd.deferred() == ["big"]
+              and "big" not in _dd.pending()
+              and "work budget" in (_dd.deferred_reason("big") or "")
+              and "pending-assessment"
+              in (_dd.pending_assessment_reason("big") or "")
+              and _dd.claim_state("bigriver")["pending_assessment"]
+              == ["big"]
+              and any(r["kind"] == "work-queued"
+                      for r in _dd.receipts("bigriver")))
         _dd.propose(F("small", "bee-small", claim="bigriver",
                       text=_bigtext,
                       quote="the river runs high today",
@@ -1288,12 +1330,14 @@ def main():
         _dd.propose(F("big", "bee-big", claim="bigriver",
                       text=_bigtext, quote=_bigquote,
                       family="stream-a", source="src-big", parents=()))
-        check("fix round 1: deferred finding lands on re-propose",
+        check("fix round 2: queued finding lands on re-propose",
               "big" in _dd.pending() and _dd.deferred() == [])
 
-    # Counted-evidence cap: eleven guard-passing families at
-    # ~9,607 folded each -- ten charge, the eleventh is HELD on
-    # the per-claim cap, named, not refused, not dropped.
+    # No counted cap (ruling 2): eleven guard-passing families
+    # at ~9,607 folded each ALL land -- each is its family's
+    # first finding for the claim, so the storage quotas admit
+    # it ahead of bulk even though the claim's stored bytes
+    # pass 100,000 in total; counting never sees a budget.
     _PARA = ("the river runs high today and the water covers "
              "the north road while the bridge crew watches the "
              "gauge rise past the red mark and the valley towns "
@@ -1309,10 +1353,13 @@ def main():
                           + _PLACES[_i] + " crew confirms the reading",
                           family=f"fam-{_i}", source=f"src-c{_i}",
                           parents=()))
-        check("fix round 1: counted cap holds the eleventh family",
-              len(_cd.pending()) == 10 and _cd.held() == ["c10"]
-              and "100000" in (_cd.held_reason("c10") or "")
-              and _cd.counted_folded("river") <= 100000)
+        check("fix round 2: counted cap gone, all eleven families land",
+              len(_cd.pending()) == 11
+              and _cd._stored_bytes_claim["river"] > 100000)
+        _cd.select("c-batch", {f"c{_i}": ["gather", "sift"]
+                               for _i in range(11)})
+        check("fix round 2: all eleven families count",
+              _cd.corroboration("river") == 11)
 
     # Break 4 at Dot's door: a Finding's quote is refused at
     # the TRUE folded length -- 5,000 U+1FB3 fold to exactly
@@ -1327,6 +1374,320 @@ def main():
         _io_err = str(_e)
     check("fix round 1: Dot 5001 iota-subscripts refuse (10002 folded)",
           "per-quote folded bound" in _io_err and "10002" in _io_err)
+
+    # ---- Fix round 2 pins: Vesper's five + Claude's probes ----
+    from fold_bounds import folded_length as _flen
+
+    def _err(fn):
+        try:
+            fn()
+        except ValueError as e:
+            return str(e)
+        return ""
+
+    # Vesper pin 2: a contradiction stuck in the work queue
+    # marks its claim disputed-pending FROM ADMISSION -- stored,
+    # receipted, visible in claim state, never absent.
+    with tempfile.TemporaryDirectory() as tdp2:
+        _p2 = DotRanker(str(Path(tdp2) / "p2.db"))
+        _p2text = ("the river runs high today and the water "
+                   "covers the north road ") * 30
+        _p2.propose(F("p2-c", "bee-p2", claim="storm",
+                      text=_p2text, quote="z" * 8500,
+                      family="storm-fam", source="src-p2",
+                      parents=(), relation="contradicts"))
+        _st2 = _p2.claim_state("storm")
+        _sh2 = [r for r in _p2.receipts("storm")
+                if r["kind"] == "contradiction-shadow"]
+        check("pin 2: queued contradiction marks disputed from admission",
+              _p2.pending_assessment() == ["p2-c"]
+              and _st2["disputed_pending"] is True
+              and _st2["pending_assessment"] == ["p2-c"]
+              and len(_sh2) == 1
+              and _sh2[0]["stance"] == "contradicts"
+              and _sh2[0]["review_state"] == "unreviewed"
+              and "work queue" in _sh2[0]["queueing_reason"]
+              and _sh2[0]["family"] == "storm-fam"
+              and len(_sh2[0]["finding_hash"]) == 64)
+
+    # Vesper pin 3: shuffled arrival, same counted set -- the
+    # counted set is a function of the eligible set, recomputed,
+    # never accumulated by arrival order.
+    _P3Q = ["The sky is blue over the north field today",
+            "The sky is blue over the south field today",
+            "The sky is blue over the east field today",
+            "The sky is blue over the west field today",
+            "The sky is blue over the high field today"]
+    _p3sets = []
+    for _order in ([0, 1, 2, 3, 4], [3, 0, 4, 1, 2]):
+        with tempfile.TemporaryDirectory() as tdp3:
+            _p3 = DotRanker(str(Path(tdp3) / "p3.db"))
+            for _i in _order:
+                _p3.propose(F(f"p3-{_i}", f"bee-p3-{_i}",
+                              quote=_P3Q[_i], family=f"pfam-{_i}",
+                              source=f"psrc-{_i}", parents=()))
+            _p3.select("p3-batch",
+                       {f"p3-{_i}": ["gather", "sift"] for _i in range(5)})
+            _p3sets.append((sorted(r["finding_id"]
+                                   for r in _p3._fresh_witnesses("sky")),
+                            _p3.corroboration("sky")))
+    check("pin 3: shuffled arrival, same counted set",
+          _p3sets[0] == _p3sets[1] and _p3sets[0][1] == 5
+          and len(_p3sets[0][0]) == 5)
+
+    # Vesper pin 4: a respelled family votes once -- σοφία and
+    # σοφίᾳ fold to one canonical family for counting; display
+    # spellings are preserved on the rows, never identity.
+    with tempfile.TemporaryDirectory() as tdp4:
+        _p4 = DotRanker(str(Path(tdp4) / "p4.db"))
+        _p4.propose(F("p4-a", "bee-p4-a", claim="wisdom",
+                      text="Wisdom is honored",
+                      quote="Wisdom is honored in the city today",
+                      family="σοφία", source="gr-a", parents=()))
+        _p4.propose(F("p4-b", "bee-p4-b", claim="wisdom",
+                      text="Wisdom is honored",
+                      quote="Wisdom is honored in the agora today",
+                      family="σοφίᾳ", source="gr-b", parents=()))
+        _p4.select("p4-batch", {"p4-a": ["gather", "sift"],
+                                "p4-b": ["gather", "sift"]})
+        check("pin 4: respelled family, one vote",
+              _p4.corroboration("wisdom") == 1)
+    # The family registry: declarations are versioned and
+    # receipted; fold collisions between distinct canonical ids
+    # are FLAGGED in the snapshot and merged conservatively for
+    # counting (one vote), never silently resolved.
+    with tempfile.TemporaryDirectory() as tdp4b:
+        _rg = DotRanker(str(Path(tdp4b) / "rg.db"))
+        _v1 = _rg.declare_family("river-reports", ["River Reports"])
+        _rg.declare_family("alpha-house", ["Shared Name"])
+        _rg.declare_family("beta-house", ["shared name"])
+        _snap = _rg.family_registry()
+        check("pin 4: registry versions, receipts, flags collisions",
+              _v1 == 1 and _snap["version"] == 3
+              and "river-reports" in _snap["families"]
+              and _snap["families"]["river-reports"]
+              == ["River Reports", "river-reports"]
+              and len(_snap["collisions"]) == 1
+              and any(r["kind"] == "family-declared"
+                      for r in _rg.receipts()))
+        _rg.propose(F("rg-a", "bee-rg-a", claim="names",
+                      text="Wisdom is honored",
+                      quote="Wisdom is honored in the city today",
+                      family="Shared Name", source="ns-a", parents=()))
+        _rg.propose(F("rg-b", "bee-rg-b", claim="names",
+                      text="Wisdom is honored",
+                      quote="Wisdom is honored in the agora today",
+                      family="shared name", source="ns-b", parents=()))
+        _rg.select("rg-batch", {"rg-a": ["gather", "sift"],
+                                "rg-b": ["gather", "sift"]})
+        check("pin 4: colliding families merge conservatively (one vote)",
+              _rg.corroboration("names") == 1)
+
+    # Vesper pin 5: a future-dated finding quarantines ITSELF
+    # and touches nothing else -- the Arabic guard receipt
+    # already in the log stands intact, unpruned, beside it.
+    with tempfile.TemporaryDirectory() as tdp5:
+        _p5 = DotRanker(str(Path(tdp5) / "p5.db"))
+        _p5.propose(F("ar9", "bee-ar9", claim="river2",
+                      text="the river runs high today",
+                      quote="النهر يرتفع اليوم فوق الجسر الشمالي",
+                      family="arabic-fam", source="src-ar9", parents=()))
+        _ar_hash = _p5.quarantine("river2")[0]["receipt_hash"]
+        _e5 = _err(lambda: _p5.propose(
+            F("fut", "bee-fut", claim="river2",
+              text="the river runs high today",
+              quote="the river runs high today after the rains",
+              family="f2", source="src-fut", parents=(), at=500.0),
+            now=100.0))
+        _q5 = _p5.quarantine("river2")
+        _ar5 = [r for r in _q5 if r["finding_id"] == "ar9"]
+        _fu5 = [r for r in _q5 if r["finding_id"] == "fut"]
+        check("pin 5: future-dated quarantines itself, Arabic receipt intact",
+              "future-dated" in _e5 and "fut" not in _p5.pending()
+              and len(_q5) == 2 and len(_ar5) == 1 and len(_fu5) == 1
+              and _ar5[0]["receipt_hash"] == _ar_hash
+              and _ar5[0]["token_count"] == 0
+              and _fu5[0]["guard_reason"] == "future-dated"
+              and _p5.receipt(_ar_hash)["finding_id"] == "ar9")
+
+    # Claude probe (i): three long honest findings from ONE
+    # family -- each is a new root for the claim, so storage
+    # admits all three; the family still counts once. And the
+    # same-root variant: copies past the family's stored-byte
+    # quota are refused as STORAGE (teaching names the bound),
+    # never as a counting decision.
+    with tempfile.TemporaryDirectory() as tdq1:
+        _q1 = DotRanker(str(Path(tdq1) / "q1.db"))
+        for _i, _pl in enumerate(("alder", "birch", "cedar")):
+            _q1.propose(F(f"q1-{_i}", f"bee-q1-{_i}", claim="river",
+                          text="the river runs high today",
+                          quote=_PARA * 33 + "and the " + _pl
+                          + " crew confirms the reading",
+                          family="onefam", source=f"src-p{_i}",
+                          parents=()))
+        _q1.select("q1-batch", {f"q1-{_i}": ["gather", "sift"]
+                                for _i in range(3)})
+        check("probe i: three long honest findings, one family counts 1",
+              _q1.corroboration("river") == 1)
+    with tempfile.TemporaryDirectory() as tdq1b:
+        _q1b = DotRanker(str(Path(tdq1b) / "q1b.db"))
+        _q1b.propose(F("s1", "bee-s1", claim="river",
+                       text="the river runs high today",
+                       quote=_PARA * 33 + "and the alder crew "
+                       "confirms the reading",
+                       family="onefam", source="src-solo", parents=()))
+        _e1 = _err(lambda: _q1b.propose(F(
+            "s2", "bee-s2", claim="river",
+            text="the river runs high today",
+            quote=_PARA * 33 + "and the birch crew confirms "
+            "the reading",
+            family="onefam", source="src-solo", parents=())))
+        check("probe i: same-root copies refused as storage, not counting",
+              "s1" in _q1b.pending() and "s2" not in _q1b.pending()
+              and "per-family stored-byte quota" in _e1
+              and "shorten the quote or split" in _e1)
+
+    # Claude probe (ii): copies of one source fill the family's
+    # stored bytes; a SECOND source of the same family is still
+    # admitted (first-of-root) and the family counts.
+    with tempfile.TemporaryDirectory() as tdq2:
+        _q2 = DotRanker(str(Path(tdq2) / "q2.db"))
+        for _i, _pl in enumerate(("alder", "birch")):
+            _q2.propose(F(f"a{_i}", f"bee-a{_i}", claim="river",
+                          text="the river runs high today",
+                          quote=_PARA * 22 + "and the " + _pl
+                          + " crew confirms the reading",
+                          family="fam-x", source="src-A", parents=()))
+        _e2 = _err(lambda: _q2.propose(F(
+            "a2", "bee-a2", claim="river",
+            text="the river runs high today",
+            quote=_PARA * 22 + "and the cedar crew confirms "
+            "the reading",
+            family="fam-x", source="src-A", parents=())))
+        _q2.propose(F("b1", "bee-b1", claim="river",
+                      text="the river runs high today",
+                      quote=_PARA * 22 + "and the elm crew "
+                      "confirms the reading",
+                      family="fam-x", source="src-B", parents=()))
+        _q2.select("q2-batch", {"a0": ["gather", "sift"],
+                                "b1": ["gather", "sift"]})
+        check("probe ii: family storage full, second source still counts",
+              "per-family stored-byte quota" in _e2
+              and "a2" not in _q2.pending()
+              and _q2.corroboration("river") == 1)
+
+    # Claude probe (iii): twelve honest families with ~9,000-
+    # char findings each -- all stored, all count.
+    with tempfile.TemporaryDirectory() as tdq3:
+        _q3 = DotRanker(str(Path(tdq3) / "q3.db"))
+        for _i in range(12):
+            _q3.propose(F(f"d{_i}", f"bee-d{_i}", claim="river",
+                          text="the river runs high today",
+                          quote=_PARA * 49 + "and the "
+                          + _PLACES[_i % len(_PLACES)]
+                          + f" crew post {_i} confirms the reading",
+                          family=f"pfam-{_i}", source=f"src-d{_i}",
+                          parents=()))
+        _q3.select("q3-batch", {f"d{_i}": ["gather", "sift"]
+                                for _i in range(12)})
+        check("probe iii: twelve honest families at ~9,000 chars count 12",
+              len(_q3._admitted) == 12
+              and _q3.corroboration("river") == 12)
+
+    # REGRADE-1 break 7: changed claim TEXTS under one claim
+    # key are each charged their own assessment cost -- eleven
+    # distinct texts each push their finding over the work
+    # bound and queue; under the round-1 per-KEY accounting
+    # only the first text would have been charged.
+    with tempfile.TemporaryDirectory() as tdb7:
+        _b7 = DotRanker(str(Path(tdb7) / "b7.db"))
+        for _i in range(11):
+            _fid = f"m{_i}"
+            _b7.propose(F(_fid, f"bee-m{_i}", claim="manytexts",
+                          text=("the river runs high today " * 38)
+                          + f"gauge{_i}",
+                          quote="y" * (9500 - len(_fid)) + _fid,
+                          family=f"mfam-{_i}", source=f"msrc-{_i}",
+                          parents=()))
+        check("break 7: eleven distinct texts each charged, all queue",
+              len(_b7.pending_assessment()) == 11
+              and _b7.pending() == [])
+
+    # REGRADE-1 break 11, boundary pins: the work bound at the
+    # bound and one past it. Assessment cost is verified from
+    # fold_bounds itself, not assumed.
+    with tempfile.TemporaryDirectory() as tdb8:
+        _b8 = DotRanker(str(Path(tdb8) / "b8.db"))
+        _b8.propose(F("w0", "bee-w0", claim="wb",
+                      text="the river runs high today",
+                      quote="the river runs high today",
+                      family="wfam", source="wsrc", parents=()))
+        assert _flen("ᾳ" * 5000)[0] == 10000
+        _b8.propose(F("w1", "bee-w1", claim="wb",
+                      text="the river runs high today",
+                      quote="ᾳ" * 5000,
+                      family="wfam", source="wsrc2", parents=()))
+        assert _flen("ab")[0] == 2 and _flen("y" * 9999)[0] == 9999
+        _b8.propose(F("w2", "bee-w2", claim="wb", text="ab",
+                      quote="y" * 9999,
+                      family="wfam", source="wsrc3", parents=()))
+        check("break 11: work cost 10000 lands, 10001 queues",
+              "w1" in _b8.pending()
+              and _b8.pending_assessment() == ["w2"])
+
+    # REGRADE-1 break 11, boundary pins: the per-family stored-
+    # byte quota at the bound and one finding past it. Sizes
+    # are exact byte counts (quote bytes + claim-text bytes).
+    with tempfile.TemporaryDirectory() as tdb9:
+        _b9 = DotRanker(str(Path(tdb9) / "b9.db"))
+        _etext = "the river runs high today"  # 25 bytes
+        for _fid, _pad in (("e1", 4975), ("e2", 4975)):
+            _b9.propose(F(_fid, f"bee-{_fid}", claim="edge",
+                          text=_etext,
+                          quote="x" * (_pad - len(_fid)) + _fid,
+                          family="edgefam", source="src-edge",
+                          parents=()))
+        _e9 = _err(lambda: _b9.propose(F(
+            "e3", "bee-e3", claim="edge", text=_etext, quote="q",
+            family="edgefam", source="src-edge", parents=())))
+        check("break 11: family stored bytes at 10000 stand, next refused",
+              _b9._stored_bytes_family["edge"]["edgefam"] == 10000
+              and "e3" not in _b9.pending()
+              and "per-family stored-byte quota" in _e9
+              and "10000" in _e9)
+
+    # REGRADE-1 break 11, boundary pins: the per-claim stored-
+    # byte quota -- eleven families fill the claim to exactly
+    # 100,000 stored bytes family by family; the next charged
+    # finding is refused on the CLAIM bound (its family's own
+    # quota still has room once the exempt first finding of
+    # family 11 lands).
+    with tempfile.TemporaryDirectory() as tdb10:
+        _b10 = DotRanker(str(Path(tdb10) / "b10.db"))
+        _ctext = "the river runs high today"  # 25 bytes
+        for _k in range(11):
+            _f1 = f"k{_k}a"
+            _b10.propose(F(_f1, f"bee-{_f1}", claim="bigclaim",
+                           text=_ctext,
+                           quote="x" * (9875 - len(_f1)) + _f1,
+                           family=f"cfam-{_k}", source=f"csrc-{_k}",
+                           parents=()))
+            if _k < 10:
+                _f2 = f"k{_k}b"
+                _b10.propose(F(_f2, f"bee-{_f2}", claim="bigclaim",
+                               text=_ctext,
+                               quote="x" * (75 - len(_f2)) + _f2,
+                               family=f"cfam-{_k}",
+                               source=f"csrc-{_k}", parents=()))
+        _e10 = _err(lambda: _b10.propose(F(
+            "k10b", "bee-k10b", claim="bigclaim", text=_ctext,
+            quote="x" * 71 + "k10b",
+            family="cfam-10", source="csrc-10", parents=())))
+        check("break 11: claim stored bytes refuse past 100000",
+              _b10._stored_bytes_claim["bigclaim"] == 109900
+              and "k10b" not in _b10.pending()
+              and "per-claim stored-byte quota" in _e10
+              and "110000" in _e10)
 
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
