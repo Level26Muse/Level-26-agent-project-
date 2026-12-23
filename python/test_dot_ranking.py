@@ -1636,58 +1636,73 @@ def main():
               and _b8.pending_assessment() == ["w2"])
 
     # REGRADE-1 break 11, boundary pins: the per-family stored-
-    # byte quota at the bound and one finding past it. Sizes
-    # are exact byte counts (quote bytes + claim-text bytes).
+    # byte quota -- a finding that would bring the family total
+    # to exactly bound+1 (10,001) is refused, and a finding that
+    # lands it on exactly the bound (10,000) stands. Sizes are
+    # exact byte counts (quote bytes + claim-text bytes), so a
+    # mutant that moves the bound by one flips one of the two.
     with tempfile.TemporaryDirectory() as tdb9:
         _b9 = DotRanker(str(Path(tdb9) / "b9.db"))
         _etext = "the river runs high today"  # 25 bytes
-        for _fid, _pad in (("e1", 4975), ("e2", 4975)):
+        for _fid, _size in (("e1", 5000), ("e2", 4975)):
             _b9.propose(F(_fid, f"bee-{_fid}", claim="edge",
                           text=_etext,
-                          quote="x" * (_pad - len(_fid)) + _fid,
+                          quote="x" * (_size - 25 - len(_fid)) + _fid,
                           family="edgefam", source="src-edge",
                           parents=()))
         _e9 = _err(lambda: _b9.propose(F(
             "e3", "bee-e3", claim="edge", text=_etext, quote="q",
             family="edgefam", source="src-edge", parents=())))
-        check("break 11: family stored bytes at 10000 stand, next refused",
+        _b9.propose(F("e4", "bee-e4", claim="edge",
+                      text="the river runs high toda", quote="q",
+                      family="edgefam", source="src-edge",
+                      parents=()))
+        check("break 11: family bytes 10001 refuse, exactly 10000 stand",
               _b9._stored_bytes_family["edge"]["edgefam"] == 10000
-              and "e3" not in _b9.pending()
+              and "e3" not in _b9.pending() and "e4" in _b9.pending()
               and "per-family stored-byte quota" in _e9
-              and "10000" in _e9)
+              and "10001" in _e9)
 
     # REGRADE-1 break 11, boundary pins: the per-claim stored-
-    # byte quota -- eleven families fill the claim to exactly
-    # 100,000 stored bytes family by family; the next charged
-    # finding is refused on the CLAIM bound (its family's own
-    # quota still has room once the exempt first finding of
-    # family 11 lands).
+    # byte quota -- ten families fill the claim to 99,975 stored
+    # bytes; a charged finding that would bring it to exactly
+    # bound+1 (100,001) is refused ON THE CLAIM BOUND (the claim
+    # check fires before its family's own quota), while a
+    # first-of-family finding is still admitted past the bound
+    # (diversity ahead of bulk).
     with tempfile.TemporaryDirectory() as tdb10:
         _b10 = DotRanker(str(Path(tdb10) / "b10.db"))
         _ctext = "the river runs high today"  # 25 bytes
-        for _k in range(11):
+        for _k in range(10):
             _f1 = f"k{_k}a"
             _b10.propose(F(_f1, f"bee-{_f1}", claim="bigclaim",
                            text=_ctext,
                            quote="x" * (9875 - len(_f1)) + _f1,
                            family=f"cfam-{_k}", source=f"csrc-{_k}",
                            parents=()))
-            if _k < 10:
-                _f2 = f"k{_k}b"
-                _b10.propose(F(_f2, f"bee-{_f2}", claim="bigclaim",
-                               text=_ctext,
-                               quote="x" * (75 - len(_f2)) + _f2,
-                               family=f"cfam-{_k}",
-                               source=f"csrc-{_k}", parents=()))
+        for _k in range(10):
+            _f2 = f"k{_k}b"
+            _sz = 75 if _k == 9 else 100
+            _b10.propose(F(_f2, f"bee-{_f2}", claim="bigclaim",
+                           text=_ctext,
+                           quote="x" * (_sz - 25 - len(_f2)) + _f2,
+                           family=f"cfam-{_k}",
+                           source=f"csrc-{_k}", parents=()))
         _e10 = _err(lambda: _b10.propose(F(
-            "k10b", "bee-k10b", claim="bigclaim", text=_ctext,
-            quote="x" * 71 + "k10b",
-            family="cfam-10", source="csrc-10", parents=())))
-        check("break 11: claim stored bytes refuse past 100000",
-              _b10._stored_bytes_claim["bigclaim"] == 109900
-              and "k10b" not in _b10.pending()
+            "k9c", "bee-k9c", claim="bigclaim", text=_ctext,
+            quote="q", family="cfam-9", source="csrc-9",
+            parents=())))
+        _b10.propose(F("new1", "bee-new1", claim="bigclaim",
+                       text=_ctext,
+                       quote="x" * (9875 - 4) + "new1",
+                       family="cfam-new", source="csrc-new",
+                       parents=()))
+        check("break 11: claim bytes 100001 refuse on the claim bound",
+              _b10._stored_bytes_claim["bigclaim"] == 109875
+              and "k9c" not in _b10.pending()
+              and "new1" in _b10.pending()
               and "per-claim stored-byte quota" in _e10
-              and "110000" in _e10)
+              and "100001" in _e10)
 
     print(f"test_dot_ranking ALL PASS ({CHECKS} checks)")
 
