@@ -3263,30 +3263,44 @@ NON_CORROBORATING={"attribution","hypothetical","truncated","question",
  "semantic-negation","strong","weak","distant","antonym-contradiction",
  "role-reversal","absent"}
 CORROBORATING={"asserted","hedge","double-negation"}
+def _guard_results(claim,quote):
+    # Stall joint, shape 1: ONE shared guard evaluation. The old
+    # support_assessment ran support_score AND guard_fired, and each
+    # of those ran all four guards -- every guard was paid twice per
+    # assessment, the expensive semantic_guard included. The guards
+    # are pure functions of (claim,quote), so computing them once
+    # and handing the same results to both consumers changes no
+    # value. Standalone support_score / guard_fired calls still
+    # compute their own results exactly as before.
+    return (negation_assessment(claim,quote),
+            assertion_guard(claim,quote),content_floor(claim,quote),
+            semantic_guard(claim,quote))
+def _fired_from(results):
+    fired=[]
+    k,f=results[0]
+    if k!="none": fired.append((k,f))
+    for k,cap in results[1:]:
+        if k not in ("asserted","content-ok","semantic-ok"):
+            fired.append((k,cap))
+    return fired
 def guard_fired(claim,quote):
     """Full fired set [(kind,cap/factor),...] (Qwen audit defect:
     stored guard_kind was lowest cap, not cause -- "The sky is"
     stored truncated while content-missing also fired). The row now
     stores every fired guard; guard_kind remains most-restrictive."""
-    fired=[]
-    k,f=negation_assessment(claim,quote)
-    if k!="none": fired.append((k,f))
-    for k,cap in (assertion_guard(claim,quote),content_floor(claim,quote),
-                  semantic_guard(claim,quote)):
-        if k not in ("asserted","content-ok","semantic-ok"):
-            fired.append((k,cap))
-    return fired
+    return _fired_from(_guard_results(claim,quote))
 def support_assessment(claim,quote):
     """(score, guard_kind): most restrictive guard wins; ties favour
     the non-corroborating kind so the stored kind never flatters.
     Role-reversal flag (cap 1.0, withdrawn cap) still wins the kind
     over asserted so the row abstains."""
-    score=support_score(claim,quote)
-    cands=[(cap,k) for k,cap in guard_fired(claim,quote)]
+    results=_guard_results(claim,quote)
+    score=_score_from(claim,quote,results)
+    cands=[(cap,k) for k,cap in _fired_from(results)]
     if not cands: return (score,"asserted")
     cands.sort(key=lambda c:(c[0],c[1] in CORROBORATING))
     return (score,cands[0][1])
-def support_score(claim,quote):
+def _score_from(claim,quote,results):
     ct,qt=token_list(claim),token_list(quote); it=iter(qt)
     subseq=all(any(t==q for q in it) for t in ct) if ct else False
     if norm(claim) and norm(claim) in norm(quote): base=0.95
@@ -3295,12 +3309,13 @@ def support_score(claim,quote):
     if semantic_coverage(claim,quote)>=1.0 and \
        len([t for t in ct if t not in STOP])>=2:
         base=max(base,0.85)  # full canonical paraphrase, below exact 0.95
-    kind,factor=negation_assessment(claim,quote)
+    kind,factor=results[0]
     score=base*factor
-    for _k,cap in (assertion_guard(claim,quote),content_floor(claim,quote),
-                   semantic_guard(claim,quote)):
+    for _k,cap in results[1:]:
         score=min(score,cap)
     return round(score,4)
+def support_score(claim,quote):
+    return _score_from(claim,quote,_guard_results(claim,quote))
 
 class GradeLedgerWriter:
     def __init__(self,path,writer_token,hmac_key=None):
