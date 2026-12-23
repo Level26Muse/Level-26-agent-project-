@@ -12,7 +12,7 @@ rejection: abstain is not accept, and not hidden."""
 import hashlib, json, sqlite3, sys, tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-from grade_ledger import GradeLedger, support_score, support_assessment, guard_fired, CORROBORATING
+from grade_ledger import GradeLedger, support_score, support_assessment, guard_fired, semantic_guard, CORROBORATING
 
 CLAIMS=[
  ("The sky is blue","The sky is not blue"),
@@ -3290,5 +3290,33 @@ def main():
         assert L.corroboration("c1")==1  # forgery does not mint family f2
         assert not L.verify_chain()
     print("HMAC forgery PASS (keyed: correct-hash forgery refused)")
+    # Stall-joint pins (Claude's grade of ec7fc7c, Dec 22, 2026):
+    # the unit precompute / pre-grouping rewrite of semantic_guard's
+    # transposition and pivot passes shipped with no pins of its
+    # own -- six of her nine mutants survived every suite. These
+    # six cases are hers, one per surviving mutant shape: greedy
+    # in every unit (the named trap), last-occurrence unit scan,
+    # unit boundary off by one, be-verb taken from another unit,
+    # passive units not skipped, dative check without its verb
+    # test. Verdicts are asserted at semantic_guard, the surface
+    # the joint rewrote: three quotes omit a claim token, so the
+    # headline support_assessment kind there is content-partial --
+    # a different guard -- and would mask the role verdict;
+    # guard_fired must agree. WITHDRAW if any of the six disagrees.
+    stall_pins=[("dog bit man","dog . dog man dog bit","semantic-ok"),
+                ("dog bit man","bit man dog man . bit","role-reversal"),
+                ("dog bit man","bit . dog","semantic-ok"),
+                ("dog bit man","was . bit by dog","role-reversal"),
+                ("dog gave man book","was man gave by dog","semantic-ok"),
+                ("dog ran to man","dog man dog ran","role-reversal")]
+    for claim,quote,want in stall_pins:
+        kind=semantic_guard(claim,quote)[0]
+        print(f"stall pin {kind:14} {claim}  <-  {quote}")
+        assert kind==want,(claim,quote,kind,want)
+        fired=dict(guard_fired(claim,quote))
+        assert ("role-reversal" in fired)==(want=="role-reversal"), \
+            (claim,quote,fired)
+    print(f"stall pins PASS {len(stall_pins)}/{len(stall_pins)} "
+          f"(semantic_guard verdicts, guard_fired agrees)")
     print("ALL PASS")
 if __name__=="__main__": main()

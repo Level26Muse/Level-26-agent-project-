@@ -16,7 +16,7 @@ working-but-certified only when its guard kind corroborates and
 support>0; otherwise disputed. Support/ranking/search are not
 territory, so none of these joints mints proven.
 """
-import hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
+import bisect, hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
 from pathlib import Path
 
 VERDICTS={"proven","working-but-certified","disputed","refused"}
@@ -1291,8 +1291,36 @@ def semantic_guard(claim,quote):
     if _number_mismatch(claim_raw,qtoks,craw):
         return ("role-reversal",1.0)  # number mismatch: abstain
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
-    def unit_of(i):
-        return max(b for b in bounds if b<=i)
+    # Stall joint, shape 1: unit id of every quote position, computed
+    # once. unit_of(i) was max(b for b in bounds if b<=i) -- an
+    # O(len(bounds)) scan per call, ~2.7M calls in one 1600-char
+    # assessment. bounds holds unit START indices, so the id of
+    # position i is the greatest start <= i: one bisect pass builds
+    # the whole map, every later lookup is O(1). Same values.
+    _sorted_bounds=sorted(bounds)
+    unit_at=[_sorted_bounds[bisect.bisect_right(_sorted_bounds,i)-1]
+             for i in range(len(qtoks))]
+    unit_of=unit_at.__getitem__
+    # Stall joint, shape 1: the dative test's claim-side pieces are
+    # loop-invariant but were rebuilt per matched pair. {canon(t)
+    # for t in craw} is set(cseq); "some to/for in claim_raw stands
+    # immediately before craw[b]" depends on b only through the set
+    # of raw tokens a to/for precedes. Hoisted verbatim -- note the
+    # original precedence A or (B and C) is preserved exactly.
+    _dative_verb=bool(set(cseq)&{"give","send","show","tell","offer",
+                                 "hand","pass","teach","bring","lend"})
+    _prep_targets={claim_raw[i+1] for i in range(len(claim_raw)-1)
+                   if claim_raw[i] in {"to","for"}}
+    # Stall joint, shape 2: quote content positions grouped by
+    # assertion unit, once. Both reversal passes only ever ACT on
+    # matches inside one unit (every leaf test enforces unit
+    # equality), so the searches below run per unit and cross-unit
+    # combinations are never enumerated. pos (token -> occurrence
+    # positions) moves up here from the pivot section; same dict.
+    pos={}
+    for i,t in qpos: pos.setdefault(t,[]).append(i)
+    qpos_by_unit={}
+    for i,t in qpos: qpos_by_unit.setdefault(unit_at[i],[]).append((i,t))
     if len(cseq)>=3:
         for a in range(len(cseq)):
             for b in range(a+1,len(cseq)):
@@ -1302,9 +1330,25 @@ def semantic_guard(claim,quote):
                                               craw[a],craw[b])):
                     continue  # adverb fronting, meaning preserved
                 swapped=list(cseq); swapped[a],swapped[b]=swapped[b],swapped[a]
-                # greedy subsequence match of swapped in qpos
+                # Greedy subsequence match of swapped in qpos,
+                # restricted to the ONE unit that can hold it
+                # (stall joint, shape 2). The full scan's matched
+                # list is position-increasing and units are
+                # intervals, so a match lying in one unit must lie
+                # in the unit of swapped[0]'s first occurrence --
+                # the scan cannot advance before that occurrence.
+                # Scanning only that unit's block reproduces the
+                # full scan's matched list exactly when it is one
+                # unit; when the block scan does not complete, the
+                # full scan either fails or completes spanning
+                # units -- no flag either way. (Scanning EVERY unit
+                # separately would not be equivalent: it can
+                # complete inside a later unit where the full scan,
+                # started at an earlier occurrence, spans units.)
+                _first=pos.get(swapped[0])
+                if not _first: continue
                 matched=[]; need=0
-                for i,t in qpos:
+                for i,t in qpos_by_unit[unit_at[_first[0]]]:
                     if need<len(swapped) and t==swapped[need]:
                         matched.append(i); need+=1
                 if need<len(swapped): continue
@@ -1317,13 +1361,7 @@ def semantic_guard(claim,quote):
                 # dative shift is genuine shape, not reversal:
                 # "gave bob the book" == "gave the book to bob"
                 _dative=((agent>0 and qtoks[agent-1] in {"to","for"})
-                         or any(claim_raw[i] in {"to","for"}
-                                and i+1<len(claim_raw)
-                                and claim_raw[i+1]==craw[b]
-                                for i in range(len(claim_raw)))
-                         and bool({canon(t) for t in craw}&
-                                  {"give","send","show","tell","offer",
-                                   "hand","pass","teach","bring","lend"}))
+                         or (craw[b] in _prep_targets and _dative_verb))
                 if not passive and not _dative:
                     return ("role-reversal",1.0)  # flag, not cap: abstain
         # Pivot crossing (Qwen predicted walk, Dec 19, 2026): a fronted
@@ -1339,8 +1377,6 @@ def semantic_guard(claim,quote):
         # Structural passive stays exempt, same local test as above:
         # "by" immediately before the crossed agent token and a be-verb
         # between the crossed patient token and that agent.
-        pos={}
-        for i,t in qpos: pos.setdefault(t,[]).append(i)
         # Units carrying a structural passive of this claim (be-verb,
         # claim-token participle immediately before the by-phrase,
         # claim-token agent) do not flag on crossing: fronted passive
@@ -1352,9 +1388,14 @@ def semantic_guard(claim,quote):
             if t not in cseq: continue
             by=_by_agent(qtoks,agent)
             if by is None: continue
+            # Stall joint, shape 2: positions i<by with
+            # unit_of(i)==unit_of(agent) are exactly the interval
+            # [unit_at[agent], by) -- by<agent always (_by_agent
+            # scans backwards), and the agent's unit runs from its
+            # start to past the agent. Scan the interval directly.
             if by>0 and canon(qtoks[by-1]) in cseq and any(
                     qtoks[i] in _BE
-                    and unit_of(i)==unit_of(agent) for i in range(by)):
+                    for i in range(unit_at[agent],by)):
                 passive_units.add(unit_of(agent))
         # Compound-head reversal under fronting ("dog owner bit man
         # yesterday" -> "yesterday owner dog bit man") defeats both
@@ -1371,34 +1412,44 @@ def semantic_guard(claim,quote):
                         unit_of(qpos[j][0])==unit_of(qpos[j+1][0]) and \
                         unit_of(qpos[j][0]) not in passive_units:
                     return ("role-reversal",1.0)
-        for k in range(1,len(cseq)-1):
-            for piv in pos.get(cseq[k],[]):
-                if unit_of(piv) in passive_units: continue
-                for a in range(k):
-                    if cseq[a]==cseq[k]: continue
-                    for agent in pos.get(cseq[a],[]):
-                        if agent<=piv or unit_of(agent)!=unit_of(piv):
-                            continue
-                        for b in range(k+1,len(cseq)):
-                            # trailing ADJUNCT fronting ("... yesterday"
-                            # -> "yesterday quickly dog bit man") crosses
-                            # on the tail token only. A trailing
-                            # ARGUMENT is not exempt: claim "dog
-                            # silently bit man" / quote "silently man
-                            # bit dog" walked because the tail man was
-                            # excluded and no single transposition
-                            # matched (adjunct+reversal shape hole).
-                            if b==len(cseq)-1 and (craw[b] in ADVERB_WORDS
-                                    or craw[b].endswith("ly")): continue
-                            if cseq[b] in (cseq[k],cseq[a]): continue
-                            for patient in pos.get(cseq[b],[]):
-                                if patient>=piv or unit_of(patient)!=unit_of(piv):
-                                    continue
-                                passive=(_by_agent(qtoks,agent) is not None
-                                         and any(qtoks[i] in _BE
-                                                 for i in range(patient,agent)))
-                                if not passive:
-                                    return ("role-reversal",1.0)
+        # Stall joint, shape 2: the crossing search runs per unit.
+        # The old loops enumerated every occurrence triple in the
+        # whole quote and let the leaf unit tests discard cross-unit
+        # ones; grouping occurrences by unit up front generates
+        # exactly the surviving leaves. The pass returns on the
+        # first non-passive leaf and the leaf test is pure, so
+        # enumeration order cannot change the result.
+        pos_by_unit={}
+        for t,occ in pos.items():
+            for i in occ:
+                pos_by_unit.setdefault(unit_at[i],{}).setdefault(t,[]).append(i)
+        for _unit,_upos in pos_by_unit.items():
+            if _unit in passive_units: continue
+            for k in range(1,len(cseq)-1):
+                for piv in _upos.get(cseq[k],[]):
+                    for a in range(k):
+                        if cseq[a]==cseq[k]: continue
+                        for agent in _upos.get(cseq[a],[]):
+                            if agent<=piv: continue
+                            for b in range(k+1,len(cseq)):
+                                # trailing ADJUNCT fronting ("... yesterday"
+                                # -> "yesterday quickly dog bit man") crosses
+                                # on the tail token only. A trailing
+                                # ARGUMENT is not exempt: claim "dog
+                                # silently bit man" / quote "silently man
+                                # bit dog" walked because the tail man was
+                                # excluded and no single transposition
+                                # matched (adjunct+reversal shape hole).
+                                if b==len(cseq)-1 and (craw[b] in ADVERB_WORDS
+                                        or craw[b].endswith("ly")): continue
+                                if cseq[b] in (cseq[k],cseq[a]): continue
+                                for patient in _upos.get(cseq[b],[]):
+                                    if patient>=piv: continue
+                                    passive=(_by_agent(qtoks,agent) is not None
+                                             and any(qtoks[i] in _BE
+                                                     for i in range(patient,agent)))
+                                    if not passive:
+                                        return ("role-reversal",1.0)
     return ("semantic-ok",1.0)
 
 def _sentence_negation(claim,quote):
@@ -3251,30 +3302,44 @@ NON_CORROBORATING={"attribution","hypothetical","truncated","question",
  "semantic-negation","strong","weak","distant","antonym-contradiction",
  "role-reversal","absent"}
 CORROBORATING={"asserted","hedge","double-negation"}
+def _guard_results(claim,quote):
+    # Stall joint, shape 1: ONE shared guard evaluation. The old
+    # support_assessment ran support_score AND guard_fired, and each
+    # of those ran all four guards -- every guard was paid twice per
+    # assessment, the expensive semantic_guard included. The guards
+    # are pure functions of (claim,quote), so computing them once
+    # and handing the same results to both consumers changes no
+    # value. Standalone support_score / guard_fired calls still
+    # compute their own results exactly as before.
+    return (negation_assessment(claim,quote),
+            assertion_guard(claim,quote),content_floor(claim,quote),
+            semantic_guard(claim,quote))
+def _fired_from(results):
+    fired=[]
+    k,f=results[0]
+    if k!="none": fired.append((k,f))
+    for k,cap in results[1:]:
+        if k not in ("asserted","content-ok","semantic-ok"):
+            fired.append((k,cap))
+    return fired
 def guard_fired(claim,quote):
     """Full fired set [(kind,cap/factor),...] (Qwen audit defect:
     stored guard_kind was lowest cap, not cause -- "The sky is"
     stored truncated while content-missing also fired). The row now
     stores every fired guard; guard_kind remains most-restrictive."""
-    fired=[]
-    k,f=negation_assessment(claim,quote)
-    if k!="none": fired.append((k,f))
-    for k,cap in (assertion_guard(claim,quote),content_floor(claim,quote),
-                  semantic_guard(claim,quote)):
-        if k not in ("asserted","content-ok","semantic-ok"):
-            fired.append((k,cap))
-    return fired
+    return _fired_from(_guard_results(claim,quote))
 def support_assessment(claim,quote):
     """(score, guard_kind): most restrictive guard wins; ties favour
     the non-corroborating kind so the stored kind never flatters.
     Role-reversal flag (cap 1.0, withdrawn cap) still wins the kind
     over asserted so the row abstains."""
-    score=support_score(claim,quote)
-    cands=[(cap,k) for k,cap in guard_fired(claim,quote)]
+    results=_guard_results(claim,quote)
+    score=_score_from(claim,quote,results)
+    cands=[(cap,k) for k,cap in _fired_from(results)]
     if not cands: return (score,"asserted")
     cands.sort(key=lambda c:(c[0],c[1] in CORROBORATING))
     return (score,cands[0][1])
-def support_score(claim,quote):
+def _score_from(claim,quote,results):
     ct,qt=token_list(claim),token_list(quote); it=iter(qt)
     subseq=all(any(t==q for q in it) for t in ct) if ct else False
     if norm(claim) and norm(claim) in norm(quote): base=0.95
@@ -3283,12 +3348,13 @@ def support_score(claim,quote):
     if semantic_coverage(claim,quote)>=1.0 and \
        len([t for t in ct if t not in STOP])>=2:
         base=max(base,0.85)  # full canonical paraphrase, below exact 0.95
-    kind,factor=negation_assessment(claim,quote)
+    kind,factor=results[0]
     score=base*factor
-    for _k,cap in (assertion_guard(claim,quote),content_floor(claim,quote),
-                   semantic_guard(claim,quote)):
+    for _k,cap in results[1:]:
         score=min(score,cap)
     return round(score,4)
+def support_score(claim,quote):
+    return _score_from(claim,quote,_guard_results(claim,quote))
 
 class GradeLedgerWriter:
     def __init__(self,path,writer_token,hmac_key=None):
