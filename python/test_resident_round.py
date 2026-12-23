@@ -49,9 +49,12 @@ r=run_round(pkt([{"root":"a","quote":SKY},{"root":"b","quote":"The sky is blue t
 check("independent false skipped",r["gate_verdict"]=="BLOCKED" and len(r["skipped"])==1 and r["selection_rows"]==[])
 r=run_round({"claims":[{"id":"sky","claim":SKY,"drawer":"working-but-certified","sources":[{"root":"a","quote":SKY},{"root":"b","quote":"The sky is blue today."}],"contradictions":[{"id":"c1","reason":"grey","source":"checker"}]}]})
 check("contradiction blocked",r["gate_verdict"]=="BLOCKED" and r["selection_rows"]==[])
-# parents null: bee proposes, birds abstain, no root/selection for it
+# parents null (fix round 2, ruling 2): undeclared lineage is
+# refused at Dot's door with the teaching reason -- the finding
+# lands in the round's refused list, never pending, never voted
+# on, no root minted; the round itself still runs.
 r=run_round(pkt([{"root":"a","quote":SKY,"parents":None},{"root":"b","quote":"The sky is blue today."},{"root":"c","quote":"Blue sky over the field today."}]),anchored_roots={"a","b","c"})
-check("parents null held pending",r["gate_verdict"]!="BLOCKED" and "f0-0" in r["pending"] and "f0-0" not in r["votes"])
+check("parents null refused at the door, never pending",r["gate_verdict"]!="BLOCKED" and "f0-0" not in r["pending"] and "f0-0" not in r["votes"] and any(e["finding"]=="f0-0" and "lineage undeclared" in e["reason"] for e in r["refused_echoes"]))
 # measured fidelity through bee/bird files into rank
 hist=[[10,20]]*20; good=[[0,0.1]]*20
 r=run_round(pkt([
@@ -61,10 +64,11 @@ r=run_round(pkt([
  anchored_roots={"a","b","c"})
 row=r["rank"][0]
 check("resident fidelity measured",row["many_wrongs"]["fidelity_basis"]=="measured-history" and row["many_wrongs"]["fidelity_basis_detail"]==["measured-history"] and row["many_wrongs"]["fidelity_n"]==60 and row["many_wrongs"]["estimate"]<50)
-# absent parents key: held pending through gate+bee+bird, no origin minted
+# absent parents key (fix round 2, ruling 2): same door refusal
+# through gate+bee+bird, no origin minted, gate counts 2 roots
 raw={"claims":[{"id":"sky","claim":SKY,"drawer":"developing","sources":[{"root":"a","quote":SKY},{"root":"b","quote":"The sky is blue today.","parents":[]},{"root":"c","quote":"Blue sky over the field today.","parents":[]}]}]}
 r=run_round(raw,anchored_roots={"a","b","c"})
-check("parents absent held pending", "f0-0" in r["pending"] and "f0-0" not in r["votes"] and r["gate"]["claims"][0]["root_count"]==2)
+check("parents absent refused at the door, no origin minted", "f0-0" not in r["pending"] and "f0-0" not in r["votes"] and any(e["finding"]=="f0-0" and "lineage undeclared" in e["reason"] for e in r["refused_echoes"]) and r["gate"]["claims"][0]["root_count"]==2)
 # mixed fidelity: one measured route + declared routes labelled mixed
 r=run_round(pkt([
  {"root":"a","quote":SKY,"estimate":100,"fidelity_history":hist},

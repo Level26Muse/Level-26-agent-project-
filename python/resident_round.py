@@ -166,7 +166,8 @@ def run_round(packet, *, batch_id="resident-1", ledger_path=None,
         dot = DotRanker(ledger_path, birds=BIRDS, quorum=2)
         proposed, refused = [], []
         for p in proposals:
-            parents = p.get("parents")  # absent = undeclared, held
+            parents = p.get("parents")  # absent = undeclared:
+            # Dot's door refuses it (ruling 2) into refused below
             try:
                 dot.propose(Finding(
                     p["finding_id"], p["bee_id"], p["claim_id"],
