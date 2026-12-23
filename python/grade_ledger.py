@@ -16,7 +16,7 @@ working-but-certified only when its guard kind corroborates and
 support>0; otherwise disputed. Support/ranking/search are not
 territory, so none of these joints mints proven.
 """
-import hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
+import bisect, hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
 from pathlib import Path
 
 VERDICTS={"proven","working-but-certified","disputed","refused"}
@@ -1291,8 +1291,16 @@ def semantic_guard(claim,quote):
     if _number_mismatch(claim_raw,qtoks,craw):
         return ("role-reversal",1.0)  # number mismatch: abstain
     qpos=[(i,canon(t)) for i,t in enumerate(qtoks) if t not in STOP]
-    def unit_of(i):
-        return max(b for b in bounds if b<=i)
+    # Stall joint, shape 1: unit id of every quote position, computed
+    # once. unit_of(i) was max(b for b in bounds if b<=i) -- an
+    # O(len(bounds)) scan per call, ~2.7M calls in one 1600-char
+    # assessment. bounds holds unit START indices, so the id of
+    # position i is the greatest start <= i: one bisect pass builds
+    # the whole map, every later lookup is O(1). Same values.
+    _sorted_bounds=sorted(bounds)
+    unit_at=[_sorted_bounds[bisect.bisect_right(_sorted_bounds,i)-1]
+             for i in range(len(qtoks))]
+    unit_of=unit_at.__getitem__
     if len(cseq)>=3:
         for a in range(len(cseq)):
             for b in range(a+1,len(cseq)):
