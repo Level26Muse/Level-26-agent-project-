@@ -16,9 +16,57 @@ working-but-certified only when its guard kind corroborates and
 support>0; otherwise disputed. Support/ranking/search are not
 territory, so none of these joints mints proven.
 """
-import hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
-from functools import lru_cache
+import hashlib, hmac, json, os, re, sqlite3, sys, tempfile, unicodedata
+from collections import namedtuple
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fold_bounds import CharBoundedCache  # noqa: E402
+
+_CacheInfo = namedtuple("CacheInfo",
+                        ["hits", "misses", "maxsize", "currsize"])
+
+
+class _CharMemo:
+    """A pure str->str function memoised by TOTAL cached
+    characters (fold_bounds.CharBoundedCache), exposing the
+    cache_info()/cache_clear() surface the gate suite pins.
+    Fix round 2 (REGRADE-1 break 8): _clean and norm wore
+    lru_cache(maxsize=1024), which bounds ENTRIES -- and a
+    cleaned value can run to ~180,000 chars (a folded monster
+    reaching the cleaner directly, past the gate's door), so
+    1,024 entries were unbounded memory in everything but
+    name; Claude measured 52 MB held in one stream. The
+    memo's answers are the function's answers, recomputed
+    when not retained; only the retention is bounded. A value
+    past the cache's per-value threshold is never stored, so
+    refused monsters are not kept."""
+
+    def __init__(self, fn):
+        self._fn = fn
+        self._cache = CharBoundedCache()
+        self._hits = 0
+        self._misses = 0
+        self.__name__ = fn.__name__
+        self.__doc__ = fn.__doc__
+
+    def __call__(self, s):
+        hit = self._cache.get(s)
+        if hit is not None:
+            self._hits += 1
+            return hit
+        self._misses += 1
+        value = self._fn(s)
+        self._cache.put(s, value)
+        return value
+
+    def cache_info(self):
+        return _CacheInfo(self._hits, self._misses,
+                          self._cache.max_chars, len(self._cache))
+
+    def cache_clear(self):
+        self._cache = CharBoundedCache()
+        self._hits = self._misses = 0
 
 VERDICTS={"proven","working-but-certified","disputed","refused"}
 # Negation hardening (Dec 18, 2026, Patrick's lean: negation before Dot
@@ -241,7 +289,7 @@ _AXES=[{"monday","tuesday","wednesday","thursday","friday",
 # changing first-pass outputs, which is main's behaviour
 # changed; the pins in the gate suite pin the single-pass
 # truth, both passes named.
-@lru_cache(maxsize=1024)
+@_CharMemo
 def _clean(s):
     # Shape joint: spelling shape must not decide polarity or
     # content. NFKC folds fullwidth/ligatures, curly apostrophes
@@ -277,7 +325,7 @@ def _clean(s):
     s=re.sub(r"\d+(?:[.,]\d+)*",_num,s)
     s=re.sub(r"(?<=\d)(?=[a-z](?!\d))|(?<![0-9]p)(?<=[a-z])(?=\d)"," ",s)
     return s
-@lru_cache(maxsize=1024)
+@_CharMemo
 def norm(s):
     # edge apostrophes are quote marks, not word parts: "'the" and
     # "blue'" must tokenise as the/blue or a quoted claim loses
