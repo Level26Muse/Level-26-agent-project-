@@ -1,6 +1,6 @@
 # Space brief — The AI Agent Project (Dec 17, 2026)
 
-For Patrick's Space page. Sorted content; keeper builds from this.
+For Settler's Space page. Sorted content; keeper builds from this.
 
 ## What it is
 
@@ -8,7 +8,7 @@ A Castle: a community of small machines, programs and scripts with a
 community mind. Learn, not Train — the record changes, the weights don't.
 Swarm of bees/birds to search and gather; a feeding system to store, read
 and judge; three larger birds to sort, determine and reply — three for
-Patrick's mom, "it comes in 3's she'd say." Three birds built last.
+Settler's mom, "it comes in 3's she'd say." Three birds built last.
 House code: Learn be nice share and clean up your mess.
 A quote proves what was said, not what is so.
 
@@ -42,7 +42,7 @@ A quote proves what was said, not what is so.
   Working-but-certified. Open: gates 3–4.
 - **Glimmer** — pre-registered catch: baseline, cost, withdrawal, mundane
   failure, blind grading. Open: blind grading beside her, still owed.
-- **Hermes** — chair empty by Patrick's ruling; audit catches landed.
+- **Hermes** — chair empty by Settler's ruling; audit catches landed.
   Open: visit after token reset; Plus decision Dec 23, 2026.
 
 Convergence as truth: refused. Shared priors, summaries, carried news.
@@ -57,7 +57,7 @@ Convergence as truth: refused. Shared priors, summaries, carried news.
    disagreement-farming answered before any attention score is trusted.
 Three birds last.
 
-## Open, Patrick's word
+## Open, Settler's word
 
 Canary labelling ruling and sheet amendment unsigned; project name unmade
 (his pick); Glimmer blind grading owed; Acer inspector v2 to run; OVH

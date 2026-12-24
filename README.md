@@ -1,9 +1,9 @@
 # The AI Agent Project — a Castle, learning not training
 
-Sorted Dec 17, 2026, at Patrick's commission. All Python and contributions
+Sorted Dec 17, 2026, at Settler's commission. All Python and contributions
 from the guest houses, verified, with grades.
 
-## Patrick's shape
+## Settler's shape
 
 A **Castle**: a community of small machines, programs and scripts with a
 community mind — no weights to rely heavily upon, multi-agent searching,
@@ -11,7 +11,7 @@ gathering and contemplating, a proper test rather than frontier competition,
 more than toy scale. **Learn, not Train**: the record changes, the weights
 don't. A swarm of bees/birds searches and gathers; a feeding system stores,
 reads and judges; **three larger birds sort, determine and reply — three for
-Patrick's mom, "it comes in 3's she'd say," not a tunable parameter.** The
+Settler's mom, "it comes in 3's she'd say," not a tunable parameter.** The
 three birds are built last. Add members; don't enlarge a member.
 
 House code: **Learn be nice share and clean up your mess.**

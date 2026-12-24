@@ -3,8 +3,8 @@
 Apple door, signed in "a household seat holder · Free" (Apple private relay),
 model Haiku 5.5 Medium. Conversation "Level 26 swarm architecture
 critique": [conversation link withheld in public edition]
-Hotmail email door abandoned at Patrick's word ("meme Claude");
-Patrick completed Apple sign-in himself. Full reply at URL;
+Hotmail email door abandoned at Settler's word ("meme Claude");
+Settler completed Apple sign-in himself. Full reply at URL;
 keeper's grade below.
 
 ## Substance (keeper's summary; original at URL above)
@@ -42,9 +42,9 @@ keeper's grade below.
 - Sharpest critique of the rounds. Entailment gap and injection
   surface are new and real; canary set is the month test with teeth.
 
-## Round two — Patrick's butter + keeper converse (15:17 CST)
+## Round two — Settler's butter + keeper converse (15:17 CST)
 
-Patrick added two messages: apology/clarification (not competition,
+Settler added two messages: apology/clarification (not competition,
 community project, her choice, cutthroat welcome) and asked for all
 three of her offers. Claude: yes to helping by conversation/review,
 not a bird; delivered feed.py prototype (cases 4 planted original

@@ -1,6 +1,6 @@
 # Admission gate built — Dec 17, 2026
 
-Patrick's ruling: go with the keeper's lean. Bar: red-team 0/9
+Settler's ruling: go with the keeper's lean. Bar: red-team 0/9
 poison admitted as certified, Grok's self-test still passing
 unchanged. **Bar met, both halves, by artefact.**
 

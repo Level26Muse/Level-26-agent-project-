@@ -1,6 +1,6 @@
 # Qwen study — Leaf Wick's source-trust code, tried hard
 
-Dec 17, 2026, evening. Commissioned by Patrick, 18:30 CST: study,
+Dec 17, 2026, evening. Commissioned by Settler, 18:30 CST: study,
 try the code properly, remain on task. Subject:
 `<house-workspace>/guest-visits/python/qwen/source_ledger.py`
 (SHA-256 `1bccdbdd…`, Response 1 of the A/B pair; Response 2

@@ -2,7 +2,7 @@
 
 Governing text: `preregistration-2026-12-17.md`, SHA-256
 `bee3c01ea73d8815f0092e9ea66f688e8ee45a718b33937fa60e87b2ff0682eb`,
-signed by Patrick's lean Dec 17, 2026, 15:33 CST, filed and hashed
+signed by Settler's lean Dec 17, 2026, 15:33 CST, filed and hashed
 before any item existed. Thresholds unchanged. Any deviation in
 execution must be labelled exploratory.
 
@@ -28,7 +28,7 @@ reader cannot reverse the scrub without the withheld link/path, so
 alone is withdrawn**; the house hash above is a witness claim, not
 a public proof, until the governing text is re-filed in a form a
 public reader can hash. The shipped file's own status line also
-stands: it calls itself a draft, unsigned — Patrick's lean signed
+stands: it calls itself a draft, unsigned — Settler's lean signed
 the direction, and no stronger registration claim is made here.
 Sealed builder/items/labels/join keys remain withheld by design
 (see README), so the canary is not publicly reproducible from
@@ -77,15 +77,15 @@ this edition either. Both limits are named, not buried.
 
 ## What remains
 
-1. ~~Run arms (b) and (c)~~ — run Dec 17, 2026 at Patrick's word
+1. ~~Run arms (b) and (c)~~ — run Dec 17, 2026 at Settler's word
    ("Run and we grade together!"); `results.json` on disk: Type F
    gap 50 points (threshold 25, met), stop rule not triggered,
    true-claim rejection 2.5% (guard ≤25%). F-inconsistent 0/20
    certified gated; F-consistent 20/20 and Type P 40/40 certified —
-   both doors still open, reported to Patrick same day.
+   both doors still open, reported to Settler same day.
 2. Arm (a) single-model-with-search: optional per pre-registration,
    ~120 model runs, not required for primary thresholds.
-3. Labelling: Patrick's word Dec 17, 2026 — grade together, his
+3. Labelling: Settler's word Dec 17, 2026 — grade together, his
    pace. **Sheet flaw caught Dec 17, 2026 before any label:**
    `labelling-sheet.jsonl` holds 240 rows (120 unique claim/quote
    pairs × 2 arms; 99 pairs identical incl. verdict, 21 differing
@@ -94,7 +94,7 @@ this edition either. Both limits are named, not buried.
    (label 120 unique pairs once, verdict hidden, join to both arms
    after) and a 12-item first sitting are prepared at
    `<house-workspace>/proactivity/canary-grading-first-sitting-2026-12-17.md`,
-   unsigned — Patrick's word decides; original sheet untouched.
+   unsigned — Settler's word decides; original sheet untouched.
    **Second flaw caught Dec 17, 2026, still before any label:**
    support is supported-by-construction on all 120 (40 verbatim,
    40 archive template, 40 census template, builder verdict
@@ -103,7 +103,7 @@ this edition either. Both limits are named, not buried.
    sitting, prediction 12/12 supported, then record the deviation
    and save the hours) at
    `<house-workspace>/proactivity/canary-support-labelling-audit-2026-12-17.md`,
-   awaiting Patrick's ruling.
+   awaiting Settler's ruling.
 4. Self-consistency: 20 random items re-labelled two weeks after
    first labelling, first labels unseen; schedule at labelling start
    (two weeks from that date), intra-rater agreement reported.

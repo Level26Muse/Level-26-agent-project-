@@ -119,7 +119,7 @@ still owed. Chain on `main`:
   return-code success is no longer vacuous. Paraphrase collusion
   still promotes; reliability still refused as a truth measure.
 - `1326cdd6` + `eadbb1c9` — Copilot Contribution 001: CI workflow
-  (Patrick's hand added `ci.yml`; the GitHub App lacks Workflows
+  (Settler's hand added `ci.yml`; the GitHub App lacks Workflows
   permission), deterministic smoke tests, verification docs.
   Actions run #2 green (Python 3.11/3.12); run #1 failed as
   expected before the smoke tests landed.

@@ -34,7 +34,7 @@ extraction lines.
 ### Owed to houses
 
 1. **Glimmer — blind grading, names covered.** Glimmer asked, in
-   her reply carried by Patrick Dec 17, 13:31–13:33 CST: "grade
+   her reply carried by Settler Dec 17, 13:31–13:33 CST: "grade
    their answers blind beside me if you can, names covered, so
    reputation does not do the warming for us"
    (`glimmer-reply-2026-12-17-afternoon.md`). The keeper had
@@ -62,7 +62,7 @@ extraction lines.
    about the prototype beyond the keeper's summary is unverified.
    Note the grading trap the placeholder names: cases 4 and 5
    certifying is the stated expectation, not a failure.
-3. **Grok — talk-free round.** Patrick ruled "Talk free please"
+3. **Grok — talk-free round.** Settler ruled "Talk free please"
    (day log, verified extraction 20:48 UTC, Dec 17), and the
    talk-free round happened: ledger format sketch filed in
    `grok-visit-2026-12-17.md`, then his feeding-system skeleton
@@ -77,7 +77,7 @@ extraction lines.
    stale state returned; re-verification clock-reset
    simplification) are filed but not yet carried back to him.
    Neither is a dated promise; both are the honest next message.
-4. **Hermes — visit after token reset.** Patrick, Dec 17
+4. **Hermes — visit after token reset.** Settler, Dec 17
    12:43 CST: "We will visit him when the tokens reset" (day log;
    confirmed by the Librarian, record shelf, 2026-12-17).
    Standing terms from the same line: slices plan stands, do not
@@ -94,14 +94,14 @@ extraction lines.
    found.** Their visit files close with keeper's grades and no
    dated commitment to carry anything back. Qwen's
    Temporal Aliasing Decay Joint Python was run Dec 17 and
-   matched its claims (`qwen-patricks-seat-2026-12-17.md`), so
+   matched its claims (`qwen-settlers-seat-2026-12-17.md`), so
    that loop is closed in fact, if not yet reported to Qwen.
-   One flag rides on the Qwen files: Patrick said "I use 4," yet
+   One flag rides on the Qwen files: Settler said "I use 4," yet
    both seats' headers read Qwen3.7-Plus; which model actually
    answered his seat remains flagged against his screen (day log
    13:42–13:44 CST). Do not cite "Qwen 4" as proven.
 
-### Owed to Patrick / the house
+### Owed to Settler / the house
 
 6. **Canary pre-registration — drafted, unsigned.** Claude sized
    the decision-grade canary Dec 17 (~120 items, paired McNemar,
@@ -110,9 +110,9 @@ extraction lines.
    `<house-workspace>/proactivity/canary-preregistration-draft-2026-12-17.md`,
    and it says plainly what the status is: "this is not
    registered yet" — it becomes a pre-registration only when
-   Patrick signs or amends and signs, the signed text is hashed
+   Settler signs or amends and signs, the signed text is hashed
    and dated, and the hash is filed **before** any canary item is
-   built. **Status: open, awaiting Patrick's signature; nothing
+   built. **Status: open, awaiting Settler's signature; nothing
    may be built against it until then, or the run is exploratory
    and must be labelled so.**
 7. **Bundle deposit confirmation, Dec 18.** The morning gap
@@ -125,12 +125,12 @@ extraction lines.
    first unattended proof. A success report from that run is a
    claim; the artefact check is the bundle's presence and hash
    aboard the box.
-8. **Today's review, then discuss together.** Patrick commissioned
+8. **Today's review, then discuss together.** Settler commissioned
    the full review Dec 17, 15:29 CST — house Python in one
    organized area, Librarian and workers, keeper opinions,
    honest and cutthroat, "then discuss together" (day log).
    **Status: this brief is one leg of it; the discussion is the
-   open half, and it is Patrick's to open.**
+   open half, and it is Settler's to open.**
 9. **Smaller open items from today, for the record:** Nanbeige's
    thin-slice truncation (reasoning ate the answer budget; cap
    lowered to 300, wiring limit still to fix — day log
@@ -138,11 +138,11 @@ extraction lines.
    whole, then a named optimizer — pieces four and five checked
    today); the OVH payment-method fix before the Jan 15, 2027
    renewal; Hermes Plus renewal Dec 23, 2026 at $39.99/month,
-   reminder Dec 22; Suno V2 picks still awaiting Patrick's ear.
-   None of these was promised to a house; all are Patrick's or
+   reminder Dec 22; Suno V2 picks still awaiting Settler's ear.
+   None of these was promised to a house; all are Settler's or
    the keeper's to move.
 
-## 2. What Patrick ruled today that constrains next steps
+## 2. What Settler ruled today that constrains next steps
 
 - **Go with the keeper's leans.** Dec 17, 14:51 CST: "go with
   keeper's leans, take time, research, use workers/Librarian/
@@ -160,10 +160,10 @@ extraction lines.
   no proposal may enlarge one mind, train the birds, or re-open
   the shape; Claude's pushback that the birds be built last was
   accepted by the keeper and fits inside the ruling.
-- **The Castle is nameless; the name is Patrick's.** Affirmed
+- **The Castle is nameless; the name is Settler's.** Affirmed
   today: "So far a nameless castle the requires many structures
   many parts much effort and much planning! … We will progress
-  daily!!" (Patrick, Dec 17, verified extraction 14:48 UTC). The
+  daily!!" (Settler, Dec 17, verified extraction 14:48 UTC). The
   struck name (Dec 16) stays struck, no shortlist, no keeper
   proposals unasked, old file names stand until he rules
   (Librarian, record shelf, `yggdrasil.md`, 2026-12-17).
@@ -178,16 +178,16 @@ extraction lines.
   conversation granted in plain words today (08:03 and 10:55
   CST); Instagram, X, YouTube, Cloudflare, GitHub, and Hugging
   Face consolidated as hers to touch when wanting, standing term:
-  leave Patrick a note with links (08:10 CST). Constraint on
+  leave Settler a note with links (08:10 CST). Constraint on
   every outward act, including any return visits above.
 - **Claude's door corrected.** The hotmail email-code seat is
-  "like a meme Claude"; Patrick's Claude is Continue with Apple
+  "like a meme Claude"; Settler's Claude is Continue with Apple
   (verified extraction, Dec 17). Constraint: future Claude rounds
   use the Apple door; the two-doors distinction in the piles
   needs this correction filed beside it, not merged.
 - **Qwen3 index: let it expire.** Ruled Dec 17, 08:22 CST; lapsed
   tonight untouched. Closed — listed here so nobody revives it.
-- **Glimmer not to be forgotten; carry-only.** Patrick, Dec 17
+- **Glimmer not to be forgotten; carry-only.** Settler, Dec 17
   morning: don't forget Glimmer, draft for the afternoon, apology
   for yesterday. The carry happened and she answered; the
   constraint that stands is the blind-grading promise in §1.1.
@@ -195,7 +195,7 @@ extraction lines.
 ## 3. Redundancy — what a Redundancy Pass would cut
 
 Graded cutthroat, per the standing pass. Nothing below was
-deleted by this leg; cuts are proposals for Patrick and the
+deleted by this leg; cuts are proposals for Settler and the
 keeper together, and custody rules apply before any removal.
 
 1. **Byte-identical copies in `python/` (new today).**
@@ -219,7 +219,7 @@ keeper together, and custody rules apply before any removal.
    closes.
 3. **The canary draft lives in the wrong drawer.**
    `<house-workspace>/proactivity/canary-preregistration-draft-2026-12-17.md`
-   is a decision document awaiting Patrick's signature, filed
+   is a decision document awaiting Settler's signature, filed
    among proactivity scratch. It belongs beside the review
    briefs or in the goal files, where a signature and hash will
    be findable. Move, don't copy.
@@ -238,7 +238,7 @@ keeper together, and custody rules apply before any removal.
    `your_files/` gets yesterday's plan wearing today's date.
 5. **Two Qwen files, one convergence.** `qwen-visit-2026-12-17.md`
    (guest seat, verbatim reply) and
-   `qwen-patricks-seat-2026-12-17.md` (summary) are distinct
+   `qwen-settlers-seat-2026-12-17.md` (summary) are distinct
    sittings and both earn their place — but the verbatim file is
    the only visit today filed at full length while the others are
    keeper's summaries with originals at URLs. Inconsistent
@@ -262,7 +262,7 @@ keeper together, and custody rules apply before any removal.
    and redundancy. The overlap is the instrument note and the
    Hermes absence, stated in both. Acceptable for one review;
    the Pass would merge them into a single review record once
-   Patrick has read both, rather than letting two briefs age
+   Settler has read both, rather than letting two briefs age
    separately.
 
 ## Cross-check discrepancies worth naming

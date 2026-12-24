@@ -612,7 +612,7 @@ def main():
     assert deriv_rejected/len(deriv_genuine)<=0.05
     print("derivational PASS extended140 flagged genuine60 both "
           "directions shrilly asserts")
-    # Inverted-default -ly joint (Patrick trust/instinct, Dec 19,
+    # Inverted-default -ly joint (Settler trust/instinct, Dec 19,
     # 2026): seed rule false-rejected genuine adverbs with
     # unseeded stems. Default inverts -- unknown -ly is adverb;
     # only known -ly nouns/adjectives (LY_ARGUMENTS) flag.
@@ -652,7 +652,7 @@ def main():
           f"accepted={inverted_accepted}")
     assert inverted_accepted==0
     print("inverted PASS unseeded60 asserts walks262 flagged")
-    # Swap-context joint (Patrick trust/instinct, Dec 19, 2026):
+    # Swap-context joint (Settler trust/instinct, Dec 19, 2026):
     # classify the swap, not the token. Genuine fronting crosses
     # the determiner boundary (adjunct before "the"+argument /
     # verb-adjacent after it); a compound swap stays inside the
@@ -708,7 +708,7 @@ def main():
         "Wistfully dog bit man")[1]=="role-reversal"
     print("swapclass PASS unknown60 flagged homograph16 asserts "
           "inside16 flagged")
-    # Positive-fronting-evidence joint (Patrick trust/instinct,
+    # Positive-fronting-evidence joint (Settler trust/instinct,
     # Dec 19, 2026): exemption needs positive evidence --
     # determiner/possessive crossing or bare-plural subject.
     # Possessive genuine (incl. its, 's) and bare-plural genuine
@@ -725,10 +725,10 @@ def main():
                 f"{adv.capitalize()} {poss} dog bit man"))
             poss_genuine.append((f"{adv.capitalize()} {poss} dog bit man",
                 f"{poss.capitalize()} dog {adv} bit man"))
-    poss_genuine.append(("Patrick's dog wistfully bit man",
-        "Wistfully Patrick's dog bit man"))
-    poss_genuine.append(("Wistfully Patrick's dog bit man",
-        "Patrick's dog wistfully bit man"))
+    poss_genuine.append(("Settler's dog wistfully bit man",
+        "Wistfully Settler's dog bit man"))
+    poss_genuine.append(("Wistfully Settler's dog bit man",
+        "Settler's dog wistfully bit man"))
     assert len(poss_genuine)==62
     poss_rejected=sum(1 for c,q in poss_genuine
         if support_assessment(c,q)[1]!="asserted")
@@ -783,7 +783,7 @@ def main():
         assert accepted==0
     print("positive PASS possessive62 bare60 asserts inside12 "
           "bare-compound12 determinerless6 flagged")
-    # Hoist-evidence joint (Patrick trust/instinct, Dec 19,
+    # Hoist-evidence joint (Settler trust/instinct, Dec 19,
     # 2026): positive evidence was required only of unknown
     # -ly; ADVERB_WORDS/homograph branches exempted on identity,
     # so six determiner-less singular frames asserted while the
@@ -849,7 +849,7 @@ def main():
         "Ponds dragonfly flooded field")[1]=="role-reversal"
     print("hoist PASS walks24 flagged genuine22 asserts "
           "shrilly bare-plural asserts")
-    # Subject-evidence joint (Patrick trust/instinct, Dec 19,
+    # Subject-evidence joint (Settler trust/instinct, Dec 19,
     # 2026): (1) content -ly subject -- _content_argument
     # rejected every -ly argument, so genuine fronting over
     # "the dragonfly / the family" false-rejected, while
@@ -879,10 +879,10 @@ def main():
                 (f"{det.capitalize()} {subj} wistfully watched gate",
                  f"Wistfully {det} {subj} watched gate"))
     subj_genuine += [
-        ("Wistfully Patrick's family watched gate",
-         "Patrick's family wistfully watched gate"),
-        ("Patrick's family wistfully watched gate",
-         "Wistfully Patrick's family watched gate"),
+        ("Wistfully Settler's family watched gate",
+         "Settler's family wistfully watched gate"),
+        ("Settler's family wistfully watched gate",
+         "Wistfully Settler's family watched gate"),
         ("Wistfully sheep were watching gate",
          "Sheep wistfully were watching gate"),
         ("Sheep wistfully were watching gate",
@@ -937,7 +937,7 @@ def main():
     assert subj_accepted==0
     print("subject PASS genuine56 asserts walks54 flagged "
           "content-ly possessive-STOP positive-plural")
-    # Position-plural joint (Patrick trust/instinct, Dec 19,
+    # Position-plural joint (Settler trust/instinct, Dec 19,
     # 2026): (1) position gate removed -- bare-plural evidence
     # and the fronting exemption no longer require the pair at
     # the claim head / same side of the pivot, so genuine
@@ -1010,7 +1010,7 @@ def main():
         "Summons zorblaxly were issued")[1]=="role-reversal"
     print("position PASS adjunct20 asserts singular12 flagged "
           "positive-plural-only")
-    # Plural-number joint (Patrick trust/instinct, Dec 19,
+    # Plural-number joint (Settler trust/instinct, Dec 19,
     # 2026): number marking, not s-spelling, carries plural
     # evidence. A coined plural (zorblaxes) asserts when a
     # plural determiner/quantifier/numeral or plural verb
@@ -1118,7 +1118,7 @@ def main():
     assert singular_rejected==0
     print("plural-number PASS plural72 asserts singular48 flagged "
           "unmarked8 abstain singular genuine asserts")
-    # Collective joint (Patrick trust/instinct, Dec 19, 2026):
+    # Collective joint (Settler trust/instinct, Dec 19, 2026):
     # plural-only collectives (cattle, police, clergy, dice,
     # lice, vermin, gentry, personnel) carry positive plural
     # evidence unmarked; invariant collectives (offspring,
@@ -1427,7 +1427,7 @@ def main():
       ("he silently bit the man","Silently he bit the man."),
       ("alice gave bob the book","Alice gave the book to bob."),
       ("alice gave the book to bob","Alice gave bob the book."),
-      ("patrick's dog bit the man","Patrick\u2019s dog bit the man."),
+      ("settler's dog bit the man","Settler\u2019s dog bit the man."),
       ("the cafe is open","The caf\u00e9 is open."),
       ("the dog bit 1000 men","The dog bit 1,000 men."),
       ("the price is 3.5 dollars","The price is 3.50 dollars."),

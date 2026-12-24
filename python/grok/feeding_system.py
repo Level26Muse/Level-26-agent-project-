@@ -8,7 +8,7 @@ shared memory. It stores graded claims, enforces the decay clock,
 and answers the three larger birds when they ask "may I treat this
 as current memory?"
 
-Patrick is learning Python. Every important line has a plain-words
+Settler is learning Python. Every important line has a plain-words
 comment so you can read the code and understand what it is doing.
 """
 

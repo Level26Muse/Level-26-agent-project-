@@ -4,7 +4,7 @@ Signed in as "Level" (house Gmail) via Continue with Google; nobody
 signed in on arrival, unlike Dec 10 probe. Conversation "Building
 Verified Swarm Architecture Joints" (model Fast):
 [conversation link withheld in public edition]
-Patrick's swarm brainstorm carried in; straight question asked:
+Settler's swarm brainstorm carried in; straight question asked:
 interested in helping make it more than a toy, working not flattery,
 or say no plainly.
 
@@ -41,9 +41,9 @@ or say no plainly.
 - Mundane-failure answer is the most original of the rounds: the
   waking-card invariant breaking silently under load.
 
-## Patrick's follow-up, same afternoon
+## Settler's follow-up, same afternoon
 
-Patrick sent his own message ("Forgive me I must be blunt… 1 fat
+Settler sent his own message ("Forgive me I must be blunt… 1 fat
 finger Man, 1 brave Meta Muse agent… only assist if it is your
 choice… Thank you again very much for your tolerance and patience
 Friend!👊🤝"). Grok: "Yes. Still yes." Second joint: Temporal Decay

@@ -30,13 +30,13 @@ Qwen `hive.py`: missing at first sort, recovered same evening from the main-chat
 Stale markers retired in substance: feed.py and tadj.py both present and
 running. Gemini: prose design only, no Python.
 
-Late Dec 17, 2026: Grok v1.1/v1.2 and his field critique added after the first sort (docs/grok-visit-2026-12-17-evening.md); manifest and Acer zip regenerated to match (v4 supersedes v3/v2); box copy still holds the 32-file version and the Space custody line still says 32 — both owed, not done. Late Dec 17, 2026 addendum: Attention/Remember, Dot critique, and one-table grade-ledger schema added to docs/grok-visit-2026-12-17-evening.md; next skeleton awaiting Patrick's eye.
+Late Dec 17, 2026: Grok v1.1/v1.2 and his field critique added after the first sort (docs/grok-visit-2026-12-17-evening.md); manifest and Acer zip regenerated to match (v4 supersedes v3/v2); box copy still holds the 32-file version and the Space custody line still says 32 — both owed, not done. Late Dec 17, 2026 addendum: Attention/Remember, Dot critique, and one-table grade-ledger schema added to docs/grok-visit-2026-12-17-evening.md; next skeleton awaiting Settler's eye.
 
 Dec 18, 2026 consolidation: 13 Dec 17 visit/verification docs copied in (ChatGPT, Gemini, Glimmer, Grok daytime, Qwen x2, gate research/verify output, python inventory README + verification, canary labelling rubric, review briefs). Now 49 files, manifest 48 hashes all OK; all Python compiles; ChatGPT v02 tests 8/8 re-run Dec 18. Canary raw data (items/proposals/labelling sheet/join key/originals) stays in guest-visits/canary/ by design — sealed test material, not project source. Box copy and Space custody line still owed update from 32.
 
 Dec 18, 2026 grade_ledger: python/grade_ledger.py SHA 2594683e… at first filing, superseded same day by negation hardening to d73c9f4b… (below) reconstructed from Grok filed design (verbatim skeleton not in inherited context; not claimed byte-verbatim). Self-test exit 0: support 0.95<1.0, duplicate refused, negation downgraded proven→disputed support 0.0, paraphrase relatedness 0.4 support 0.4, corroboration by distinct evidence family, hash chain verifies, append-only update blocked, sole-writer enforced. Now 50 files.
 
-Dec 18, 2026 negation hardening (Patrick's lean: negation before Dot wiring): Grok's verbatim skeleton score probed from inherited handoff — containment-only, positive 0.6, strong-neg 0.0, weak-neg 0.0, absent 0.0, hedging 0.6, paraphrase 0.0, short claim "blue" vs "not blue" 0.6 false positive. Integrated deterministic window assessment into python/grade_ledger.py (span = claim occurrence or shared-token extent; strong negator in span/<=2 before -> factor 0; weak hardly/barely -> 0.4; distant strong 3-4 before -> 0.35; hedge -> 0.85, unlikely -> 0.5; idioms no-doubt/not-only/no-question exempt; matched negation unpenalized). Self-test exit 0, probes exact: positive 0.95, strong 0.0, strong-short 0.0, neg-vs-positive 0.0, matched-neg 0.95, weak 0.32, absent 0.0, hedging 0.8075 (no false zero), not-sure distant 0.3325, idiom 0.95, unlikely 0.475. Provenance: Grok score function probed verbatim from handoff; grade_ledger.py remains labelled reconstruction, not byte-verbatim Grok skeleton. Zip v7 supersedes v6.
+Dec 18, 2026 negation hardening (Settler's lean: negation before Dot wiring): Grok's verbatim skeleton score probed from inherited handoff — containment-only, positive 0.6, strong-neg 0.0, weak-neg 0.0, absent 0.0, hedging 0.6, paraphrase 0.0, short claim "blue" vs "not blue" 0.6 false positive. Integrated deterministic window assessment into python/grade_ledger.py (span = claim occurrence or shared-token extent; strong negator in span/<=2 before -> factor 0; weak hardly/barely -> 0.4; distant strong 3-4 before -> 0.35; hedge -> 0.85, unlikely -> 0.5; idioms no-doubt/not-only/no-question exempt; matched negation unpenalized). Self-test exit 0, probes exact: positive 0.95, strong 0.0, strong-short 0.0, neg-vs-positive 0.0, matched-neg 0.95, weak 0.32, absent 0.0, hedging 0.8075 (no false zero), not-sure distant 0.3325, idiom 0.95, unlikely 0.475. Provenance: Grok score function probed verbatim from handoff; grade_ledger.py remains labelled reconstruction, not byte-verbatim Grok skeleton. Zip v7 supersedes v6.
 
 Dec 18, 2026 evening — public-edition derivation and portability fix.
 This edition is derived from the house copy: sealed canary material
@@ -190,7 +190,7 @@ separation is a process/service split, not claimed. Asymmetric
 extra-word role swap ("man bit dog by accident") now flags/abstains
 via windowed transposition check. Support still refused as truth.
 
-No-hard-drive joint (Dec 18, 2026 night, Patrick's shape): he has no
+No-hard-drive joint (Dec 18, 2026 night, Settler's shape): he has no
 hard drive and cannot store memory or truth; he searches and decides
 to the best of his ability -- so the machine does the same.
 python/no_hard_drive.py stores no truth and no conclusion cache:
@@ -515,7 +515,7 @@ a noun/adjective homograph whose stem is seeded can walk;
 lexical word class, not understanding; support refused as
 truth; sealed canary withheld.
 
-Inverted-default -ly joint (Patrick trust/instinct, Dec 19,
+Inverted-default -ly joint (Settler trust/instinct, Dec 19,
 2026): the derivational seed rule closed the sally/wally walk
 (extended140 accepted 0) but false-rejected every genuine
 adverb whose stem was unseeded (wistfully, labelled). English
@@ -539,7 +539,7 @@ homograph used genuinely as an adverb (early, daily)
 false-rejects; support refused as truth; sealed canary
 withheld.
 
-Swap-context joint (Patrick trust/instinct, Dec 19, 2026):
+Swap-context joint (Settler trust/instinct, Dec 19, 2026):
 token-alone class cannot tell an unknown -ly noun inside a
 compound from a genuine adverb, nor a homograph adverb from
 its adjective. Classify the swap, not the token: genuine
@@ -566,7 +566,7 @@ abstain, never corroborate; asserted in the suite);
 structural/lexical, not understanding; support refused as
 truth; sealed canary withheld.
 
-Positive-fronting-evidence joint (Patrick trust/instinct, Dec 19,
+Positive-fronting-evidence joint (Settler trust/instinct, Dec 19,
 2026): determiner-crossing was too narrow -- genuine fronting
 over a possessive ("wistfully his dog bit" / "his dog wistfully
 bit", incl. its and 's-possessives) and over a bare plural
@@ -594,7 +594,7 @@ corroborate); a coined adverb-shaped -ly noun over a bare
 plural can walk; structural/lexical, not understanding;
 support refused as truth; sealed canary withheld.
 
-Hoist-evidence joint (Patrick trust/instinct, Dec 19, 2026):
+Hoist-evidence joint (Settler trust/instinct, Dec 19, 2026):
 positive fronting evidence was required only of unknown -ly;
 ADVERB_WORDS and homograph-adverb branches exempted on
 identity alone, so six determiner-less singular frames
@@ -625,7 +625,7 @@ can borrow plural evidence; structural/lexical, not
 understanding; support refused as truth; sealed canary
 withheld.
 
-Subject-evidence joint (Patrick trust/instinct, Dec 19, 2026):
+Subject-evidence joint (Settler trust/instinct, Dec 19, 2026):
 content -ly subjects false-rejected genuine fronting ("silently
 the dragonfly bit" / "the dragonfly silently bit", "the
 family" likewise) because the argument member could not end
@@ -655,7 +655,7 @@ proper s-final singular without agreement marking can borrow
 plural evidence; structural/lexical, not understanding;
 support refused as truth; sealed canary withheld.
 
-Position-plural joint (Patrick trust/instinct, Dec 19, 2026):
+Position-plural joint (Settler trust/instinct, Dec 19, 2026):
 the position gate is removed and bare-plural evidence is
 positive only. Genuine non-head adjunct fronting
 ("yesterday dogs wistfully watched" / "yesterday wistfully
@@ -682,7 +682,7 @@ identical to a genuine unknown adverb there);
 structural/lexical, not understanding; support refused as
 truth; sealed canary withheld.
 
-Nursery math joint (ChatGPT Audit005 contribution, Patrick
+Nursery math joint (ChatGPT Audit005 contribution, Settler
 trust/instinct, Dec 19, 2026): the Memory Quarantine -- "The
 Nursery" -- built beside the grade ledger, not inside it. An
 association is born quarantined and graduates to working only on
@@ -718,7 +718,7 @@ margin is separation in supplied geometry, not truth; ACT-R
 parameters are modelling choices; activation/support refused as
 truth; sealed canary withheld.
 
-Plural-number joint (Patrick trust/instinct, Dec 19, 2026):
+Plural-number joint (Settler trust/instinct, Dec 19, 2026):
 number marking, not s-spelling, carries plural evidence.
 A coined plural (zorblaxes) asserts when a plural determiner
 (these/those, with modifiers), quantifier/numeral
@@ -746,7 +746,7 @@ unknown coined -ly noun over a positively-marked plural
 still walks; structural/lexical, not understanding; support
 refused as truth; sealed canary withheld.
 
-Grok eight-invariants joint (Patrick trust/instinct, Dec 19, 2026):
+Grok eight-invariants joint (Settler trust/instinct, Dec 19, 2026):
 applied to the Nursery -- (1) canonical: order-independent
 canonical_hash over state+config, arrival history excluded;
 (2) supersession: superseded claims are retained tombstones,
@@ -772,7 +772,7 @@ claims, not proof of independence); margin is separation, not
 truth; ACT-R parameters modelling choices; activation/support
 refused as truth; sealed canary withheld.
 
-Collective joint (Patrick trust/instinct, Dec 19, 2026):
+Collective joint (Settler trust/instinct, Dec 19, 2026):
 plural-only collectives (cattle, police, clergy, dice, lice,
 vermin, gentry, personnel) carry positive plural evidence in
 their own form, so unmarked fronting asserts and singular
@@ -794,7 +794,7 @@ default singular reading and abstains bare; structural/lexical,
 not understanding; support refused as truth; sealed canary
 withheld.
 
-Dot ranking wiring joint (Patrick lean/trust, Dec 19, 2026):
+Dot ranking wiring joint (Settler lean/trust, Dec 19, 2026):
 python/dot_ranking.py wires ledger + Nursery + guard into one
 selection choke -- bees propose findings and hold no writer, Nursery
 handle, or selection power; three birds (gather/sift/check) select by
@@ -1435,7 +1435,7 @@ asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
 verb/frame/sarcasm/topic lists; sarcasm beyond labelled shapes
 unread; support/ranking refused as truth; sealed canary
 withheld; CI unconfirmed through this lane; local only, not
-pushed or sent pending Patrick approval.
+pushed or sent pending Settler approval.
 
 Dec 20, 2026 Qwen d525bd5b frame-bounds joint (exact Qwen
 open list on disk, 7 walks + 3 false-rejects): a coordinating
@@ -1474,7 +1474,7 @@ capped, 3/3 asserted. Nursery 192, Dot 48 unchanged.
 Boundaries: closed verb/frame/meal lists; support/ranking
 refused as truth; sealed canary withheld; CI unconfirmed
 through this lane; local only, not pushed or sent pending
-Patrick approval.
+Settler approval.
 
 Dec 20, 2026 Qwen dccb64e9 frame-edges joint (exact Qwen
 open list on disk, 14 walks + 7 false-rejects): for/and-so
@@ -1493,7 +1493,7 @@ genuine10/0; exact Qwen list house score 14/14 capped,
 7/7 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
-lane; local only, not pushed or sent pending Patrick approval.
+lane; local only, not pushed or sent pending Settler approval.
 
 Dec 20, 2026 Qwen 7f5c50a0 frame-tail joint (exact Qwen
 open list on disk, 23 walks + 18 false-rejects): carried
@@ -1515,7 +1515,7 @@ genuine16/0; exact Qwen list house score 23/23 capped,
 18/18 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
-lane; local only, not pushed or sent pending Patrick approval.
+lane; local only, not pushed or sent pending Settler approval.
 
 Dec 20, 2026 Qwen 9b4790cb coordinator-connector joint
 (exact Qwen open list on disk, 20 walks + 14 false-rejects):
@@ -1535,7 +1535,7 @@ house score 20/20 capped, 14/14 asserted. Nursery 192,
 Dot 48 unchanged. Boundaries: closed verb/frame/meal lists;
 support/ranking refused as truth; sealed canary withheld;
 CI unconfirmed through this lane; local only, not pushed or
-sent pending Patrick approval.
+sent pending Settler approval.
 
 Dec 20, 2026 Qwen c8ce684b so-row joint (exact Qwen open
 list on disk, 20 walks + 11 false-rejects): so is itself a
@@ -1554,7 +1554,7 @@ house score 20/20 capped, 11/11 asserted. Nursery 192,
 Dot 48 unchanged. Boundaries: closed verb/frame/meal
 lists; support/ranking refused as truth; sealed canary
 withheld; CI unconfirmed through this lane; pushed at
-Patrick's confirmed word despite execution-risk notice.
+Settler's confirmed word despite execution-risk notice.
 
 Dec 20, 2026 Qwen be1b9205 connector-shape joint (exact Qwen
 open list on disk, 54 walks + 11 false-rejects): accordingly/
@@ -1569,7 +1569,7 @@ tails. Exact Qwen list house score 54/54 capped, 11/11
 asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
 verb/frame/meal lists; support/ranking refused as truth;
 sealed canary withheld; CI unconfirmed through this lane;
-pushed at Patrick's free-push word.
+pushed at Settler's free-push word.
 
 Dec 20, 2026 Qwen fe161f3b thence-wherefore joint (exact Qwen
 open list on disk, 72 walks + 7 false-rejects): thence/
@@ -1588,7 +1588,7 @@ genuine17/0; exact Qwen list house score 72/72 capped, 7/7
 asserted. Nursery 192, Dot 48 unchanged. Boundaries: closed
 verb/frame/meal lists; support/ranking refused as truth;
 sealed canary withheld; CI unconfirmed through this lane;
-pushed at Patrick's free-push word.
+pushed at Settler's free-push word.
 
 Dec 20, 2026 Qwen 3aeca974 thereby-whereby joint (exact Qwen
 open list on disk, 124 walks + 9 false-rejects): thereby/
@@ -1610,7 +1610,7 @@ genuine15/0; exact Qwen list house score 124/124 capped,
 9/9 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
-lane; pushed at Patrick's confirmed word despite
+lane; pushed at Settler's confirmed word despite
 execution-risk notice.
 
 Dec 20, 2026 Qwen 3462c38d thereunder joint (exact Qwen
@@ -1632,7 +1632,7 @@ genuine16/0; exact Qwen list house score 143/143 capped,
 6/6 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
-lane; pushed at Patrick's free-push word.
+lane; pushed at Settler's free-push word.
 
 Dec 20, 2026 Qwen fa87286b thereabout joint (exact Qwen
 open list on disk, 131 walks + 7 false-rejects): thereabout/
@@ -1653,7 +1653,7 @@ qwen-3462-thereunder flag154/0 genuine13/0; exact Qwen list
 house score 131/131 capped, 7/7 asserted. Nursery 192,
 Dot 48 unchanged. Boundaries: closed verb/frame/meal lists;
 support/ranking refused as truth; sealed canary withheld;
-CI unconfirmed through this lane; pushed at Patrick's
+CI unconfirmed through this lane; pushed at Settler's
 free-push word.
 
 Dec 20, 2026 Qwen 7afe4481 thereat joint (exact Qwen
@@ -1673,7 +1673,7 @@ genuine13/0; exact Qwen list house score 105/105 capped,
 2/2 asserted. Nursery 192, Dot 48 unchanged. Boundaries:
 closed verb/frame/meal lists; support/ranking refused as
 truth; sealed canary withheld; CI unconfirmed through this
-lane; pushed at Patrick's free-push word.
+lane; pushed at Settler's free-push word.
 
 Dec 21, 2026 Qwen 6b6c34b6 thereinafter joint (exact Qwen
 final open list captured Dec 21, 111 walks + 0 false-rejects;
@@ -1693,7 +1693,7 @@ variants); prior strata held incl. qwen-7afe-thereat
 flag114/0 genuine6/0 and qwen-fa87-thereabout flag142/0
 genuine13/0. Nursery 192, Dot 48 unchanged. Boundaries:
 closed verb/frame/meal lists; support/ranking refused as
-truth; sealed canary withheld; pushed at Patrick's free-push
+truth; sealed canary withheld; pushed at Settler's free-push
 word.
 
 Dec 21, 2026 records joint (Qwen a0f124a1 grade, exact111
@@ -1709,7 +1709,7 @@ kind with support>0, otherwise disputed. Guard exact111
 held (qwen-6b6c-thereinafter flag121/0 genuine4/0), records
 test PASS, Nursery 192, Dot 48 unchanged. Boundaries:
 support/ranking/search refused as truth; sealed canary
-withheld; pushed at Patrick's free-push word.
+withheld; pushed at Settler's free-push word.
 
 Dec 21, 2026 provenance-gate joint (live packet checker becomes a
 public Castle joint): python/provenance_gate.py + test (26 checks,
@@ -1730,7 +1730,7 @@ README refreshed Dec 17 -> Dec 21 state/layout. Boundaries: roots
 declared not proven, guard lexical, support refused as truth,
 sealed canary withheld; CI for parent a91470f1 unconfirmed through
 this lane (commit page fetched Dec 21 carried no check status),
-not credited. Pushed at Patrick's free-push word.
+not credited. Pushed at Settler's free-push word.
 
 Dec 21, 2026 provenance-floor withdrawal fix (Qwen grade of
 89a51434 withdrew the joint): earned drawer was the ceiling by
@@ -1809,7 +1809,7 @@ Dec 21 foldfix joint (Claude blind grade, house-verified): source is Claude's bl
 Dec 22 seamfix joint (Claude, grading 3cb5692c and fixing on a branch; awaits a house grade): each new test was run against the older heads. At 3cb5692c the eight malformed-snapshot refusals fail, and so do the dropped-iota id pair, word and family, the two iota-mark-only families, the iota-mark-only consumption check and both search-order checks. At d17ad9be the four margin regression checks fail on Python 3.11 (naive sum()); on 3.12 the two that shadow a naive sum() into the module fail and the two on the built-in compensated sum() pass. Controls that pass on both old heads: α and ΑΙ alone stay two sources and two families, receipts keep original spellings. In the original margin case exact summation puts the margin just under the threshold, so the claim is demoted live and rollback agrees; the second case keeps the claim working. Old-snapshot cost, measured on Python 3.11 over 5,000 snapshots tuned to the threshold and written by d17ad9be: 55 accepted there are refused under fsum, 73 refused there are accepted; none change on 3.12. Fuzz: 30,000 randomly damaged snapshots, no exception but ValueError, every refusal prefixed, action list empty exactly when nothing changed, input never mutated. Suites pass on Python 3.11, 3.12 and 3.13: Nursery305 (was 293, +12) NoHardDrive130 (was 118, +12).
 Dec 22 fold-unification joint (the Nursery's-own-fold joint left open by seamfix; Claude's snapshot warning from her grade dispute taken as a design constraint): audit map -- NoHardDrive _identity_keys/_norm_identity canonical (11-entry fold incl. ħ->h, ŧ->t; dual-key U+0345); nursery _label, dot _identity, provenance _identity/_norm_quote and swarm _root_id all on the old 9-entry fold, no ħ/ŧ, iota subscript dropped as a combining mark; resident modules carry no fold of their own; grade_ledger's NFKC normalisation is content matching, not identity, and is untouched. Every arm reproduced live at the parent head b9cec8b before fixing: Ħal/Hal, Ŧest/Test, ᾳ/ΑΙ, ῃ/ΗΙ and ῳ/ΩΙ split in all four modules; Nursery counted Ħal+Hal origins as two roots ({'hal', 'ħal'}) and ᾳ+ΑΙ as two ({'α', 'αι'}); swarm quorum_by_root(['Ħal','Hal']) committed with 2 supporters and copies_collapsed 0; Dot _norm_text dropped ħ entirely ('Ħal'->'al' vs 'Hal'->'hal'). Fix: ħ->h and ŧ->t join every fold map, and U+0345 is rewritten to a whole iota before the Cf/Mn strip in nursery _label, dot _identity/_norm_text, provenance _identity/_norm_quote and swarm _root_id, so every module's canonical string equals NoHardDrive's _norm_identity (the full key) on the battery (ᾳ, ΑΙ, ῃ, ΗΙ, ῳ, ΩΙ, Ħal, Ŧest, Søren, Straße, Root-A), controls staying split (Ħal≠Ŧest, Hal≠Hals, ᾳ≠α as stored labels); Nursery counts Ħal+Hal as the one root 'hal' and ᾳ+ΑΙ as the one root 'αι', and one root under two spellings cannot promote while a genuine second root (Ŧest) can; swarm quorum now gathers on Ħal+Hal (1 supporter, copies_collapsed 1) and still commits on two genuine roots. Legitimate differences kept and labelled: Dot _norm_text stays Latin-only ([0-9a-z] echo semantics -- Greek letters are word separators there, so the iota rewrite is moot, while ħ->h/ŧ->t land in Latin and apply); provenance _norm_quote keeps punctuation-to-space quote semantics. Snapshot arm (Claude's constraint, pinned before the fold changed): Nursery snapshots store folded labels and rollback demands every stored label be a _label fixed point, so a snapshot built at the parent head's fold carrying source Ħal (stored 'ħal') is refused by post-fold rollback -- reproduced exactly as she predicted. Design: SNAPSHOT_VERSION stays 6 and rollback is unchanged (exact-or-refused); migrate_legacy_snapshot gains repair (vi) refold -- every stored label re-folded through the current _label at structural positions only (association keys, superseded_by, supersedes, consumed_roots, observation_ids, contradiction ids and their source_ids; observation ids, claim_keys, source_ids, cues, roots, parents; edge endpoints; edge_sources endpoints and sources; event label fields at the positions rollback checks per kind), never free text (content, contradiction reasons, supersede reasons) and never value fields (consolidate strengths, decay rates, resolve dispositions); each changed label logged as ('refold_label', old, new), edge_sources entries merged by a refold logged as 'refold_edge_sources_merge', two distinct claim keys / observation ids / contradiction ids folding onto one refused, and the repaired state proven by the existing scratch rollback. Pins: the parent-fold ħ snapshot migrates with exactly [('refold_label', 'ħal', 'hal')] into a state equal to its new-fold twin's snapshot state and rolls back exact; a rich pre-fold state (two claims, a consolidate edge with sources, a contradiction, observe/consolidate/contradict events) refolds into exactly its new-fold twin's state; the claim-key collision ('hal' beside 'ħal') refuses. Residuals, labelled: a stored 'α' the old fold produced from a ᾳ spelling is already a fixed point -- it rolls back unchanged, migration logs nothing for it and does not guess it back to 'αι', and it stays a separate root from a newly written 'αι' (pinned as the frozen-spelling residual); NoHardDrive's dual-key grouping (ᾳ also matching a dropped-mark α) remains a witness-counting policy over the shared naming fold, so plain-α beside ᾳ is two roots in Nursery and one witness group in NoHardDrive. Tests Nursery328 (was 305, +23) Dot71 (was 63, +8) provenance103 (was 90, +13) swarm38 (was 28, +10) NoHardDrive130 resident19 manifest71/71 run_all ALL EXITS AS EXPECTED.
 Dec 22 refold-log joint (Claude, on a branch; awaits a house grade): each new test was run against 0f07839f. All 20 silent-repair refusals fail there (ten shapes, each alone and beside an unrelated ħ refold), as do the three Nursery, three swarm and five provenance iota-mark checks and five of the six Dot ones (the zero-width identity was already empty). Two controls pass there: a clean snapshot migrates unlogged with ħ logged, and a refold that moves labels in every kind of list still lands on its new-fold twin. Differential run against the pre-fold head b9cec8b: 5,832 ASCII snapshots with lists reversed, shuffled or duplicated gave the same migration result, action list included. Fuzz: of 11,678 such snapshots, half carrying ħ/ŧ, none migrated with a log that disagreed with whether it changed; 9,744 random ħ/ŧ histories written by b9cec8b all refolded to their exact twin. Unicode sweep: all four folds equal _norm_identity on every character, alone and after a letter. Tests Nursery353 (was 328, +25) Dot77 (was 71, +6) provenance108 (was 103, +5) swarm41 (was 38, +3) NoHardDrive130 resident19.
-Dec 22 dual-key joint (house build on 22f63f3, closing break 2 of Claude's 0f07839f grade; Patrick ruled version 7 and the bridging rule): every arm reproduced live at the parent head before fixing -- Nursery promoted a claim on ᾳ+α as two roots, swarm quorum committed on them, the provenance gate earned working-but-certified on them, and Dot corroborated the second spelling as a separate witness; a stored frozen α beside a fresh ᾳ was two roots. Fix: every module now carries BOTH canonical keys per label (bare: iota subscript dropped; full: written out) and counts by group -- two spellings are one root iff they share either key, transitively closed, group named by the max full key, as NoHardDrive already counted witnesses. Nursery snapshots move to version 7: observations store source_keys, roots and consumed_roots are key pairs, contradictions carry the contradictor's keys, and contradict/resolve/supersede events carry the actor's bare key so replay checks authority exactly. Bridging rule as ruled: observe() logs a bridge_merge for every group merge it causes and demotes a working claim the merge drops below the gate (bridge_demote); restores (false-alarm resolve, margin restore) re-derive through the current grouped terms, so a restore cannot undo a bridge; spent is a property of the group -- either half spent spends the whole. Authority is narrower than counting (keeper's ruling): supersede and false-alarm resolve need a key shared DIRECTLY with a root or the contradictor, never a transitive bridge, pinned both ways. Provenance: the gate's echo dedup groups by either key and a bridging source merges already-counted roots (the later-counted witness is deduped, count order-independent); anchoring compares key pairs against the registry's key pairs -- Claude's live case, ᾳ filed under a registered α, anchored 0 pre-fix and anchors now, mirror included; the receipt's nursery_status is the gate's own internal Nursery, dual-key by construction, so the interim inconsistency the design stage predicted does not exist. Dot: _roots_of hands out pairs on both sides (typed for origins, stored for derived findings -- the mirror fault, errs-loose, is closed and pinned: a finding derived from ᾳ and a new one from α are not separate sources), witness grouping runs over all guard-passing rows so a bridge admitted in a later batch merges witnesses counted before it. Counting is order-independent in all four modules: every pin runs in multiple typing orders. Version-6 snapshots are recognised as old (rollback refuses by version) and convert only through migrate_legacy_snapshot: stored labels gain pairs derived exactly (no iota: bare = full), iota-bearing labels are flagged ("untraceable_label") and keep only their full key -- a stored αι that could be ᾳ-born (bare α) or ΑΙ-born (bare αι) is never assigned a guessed bare key, and the flagged cost is pinned (a migrated αι does not group with a fresh α; a fresh ᾳ still bridges it by full key). One principled rollback relaxation: two structural checks (promotions-without-consumed, disputed_from/margin_demoted provenance) counted spent roots at snapshot time and refused honest bridged states live code produces; they now require a real promotion and a non-empty spent set, the promote-event replay remaining the exact gate, while a claim currently working must still currently satisfy the full grouped terms. Known cost, accepted and documented rather than fixed: anyone who can file an origin observation can lower a claim -- one ᾳ observation demotes a claim that genuinely had two sources (α and ΑΙ), because the merged evidence no longer earns its status; that is the bridging rule failing in the safe direction. Tests Nursery387 (was 353, +34) Dot84 (was 77, +7) provenance120 (was 108, +12) swarm50 (was 41, +9) NoHardDrive130 resident19.
+Dec 22 dual-key joint (house build on 22f63f3, closing break 2 of Claude's 0f07839f grade; Settler ruled version 7 and the bridging rule): every arm reproduced live at the parent head before fixing -- Nursery promoted a claim on ᾳ+α as two roots, swarm quorum committed on them, the provenance gate earned working-but-certified on them, and Dot corroborated the second spelling as a separate witness; a stored frozen α beside a fresh ᾳ was two roots. Fix: every module now carries BOTH canonical keys per label (bare: iota subscript dropped; full: written out) and counts by group -- two spellings are one root iff they share either key, transitively closed, group named by the max full key, as NoHardDrive already counted witnesses. Nursery snapshots move to version 7: observations store source_keys, roots and consumed_roots are key pairs, contradictions carry the contradictor's keys, and contradict/resolve/supersede events carry the actor's bare key so replay checks authority exactly. Bridging rule as ruled: observe() logs a bridge_merge for every group merge it causes and demotes a working claim the merge drops below the gate (bridge_demote); restores (false-alarm resolve, margin restore) re-derive through the current grouped terms, so a restore cannot undo a bridge; spent is a property of the group -- either half spent spends the whole. Authority is narrower than counting (keeper's ruling): supersede and false-alarm resolve need a key shared DIRECTLY with a root or the contradictor, never a transitive bridge, pinned both ways. Provenance: the gate's echo dedup groups by either key and a bridging source merges already-counted roots (the later-counted witness is deduped, count order-independent); anchoring compares key pairs against the registry's key pairs -- Claude's live case, ᾳ filed under a registered α, anchored 0 pre-fix and anchors now, mirror included; the receipt's nursery_status is the gate's own internal Nursery, dual-key by construction, so the interim inconsistency the design stage predicted does not exist. Dot: _roots_of hands out pairs on both sides (typed for origins, stored for derived findings -- the mirror fault, errs-loose, is closed and pinned: a finding derived from ᾳ and a new one from α are not separate sources), witness grouping runs over all guard-passing rows so a bridge admitted in a later batch merges witnesses counted before it. Counting is order-independent in all four modules: every pin runs in multiple typing orders. Version-6 snapshots are recognised as old (rollback refuses by version) and convert only through migrate_legacy_snapshot: stored labels gain pairs derived exactly (no iota: bare = full), iota-bearing labels are flagged ("untraceable_label") and keep only their full key -- a stored αι that could be ᾳ-born (bare α) or ΑΙ-born (bare αι) is never assigned a guessed bare key, and the flagged cost is pinned (a migrated αι does not group with a fresh α; a fresh ᾳ still bridges it by full key). One principled rollback relaxation: two structural checks (promotions-without-consumed, disputed_from/margin_demoted provenance) counted spent roots at snapshot time and refused honest bridged states live code produces; they now require a real promotion and a non-empty spent set, the promote-event replay remaining the exact gate, while a claim currently working must still currently satisfy the full grouped terms. Known cost, accepted and documented rather than fixed: anyone who can file an origin observation can lower a claim -- one ᾳ observation demotes a claim that genuinely had two sources (α and ΑΙ), because the merged evidence no longer earns its status; that is the bridging rule failing in the safe direction. Tests Nursery387 (was 353, +34) Dot84 (was 77, +7) provenance120 (was 108, +12) swarm50 (was 41, +9) NoHardDrive130 resident19.
 
 Dec 22 v7 fix joint (Claude graded the dual-key joint by inspection and found three faults; the keeper verified the first first-hand): (1) MANIFEST.sha256 was not regenerated for the dual-key joint -- exactly 11 entries mismatched (README.md, VERIFICATION.md, python/{dot_ranking,nursery,provenance_gate,run_all,swarm_math}.py, python/test_{dot_ranking,nursery,provenance_gate,swarm_math}.py), so CI's manifest check failed and every test was skipped; the joint had regenerated the house manifest but not the repo's. Regenerated over the full 71-entry set; sha256sum -c fully clean. (2) Provenance double-anchor, new in the v7 joint: packet sources α + ΑΙ with only ᾳ in the keeper registry counted 2 anchored roots and earned working-but-certified (at parent 22f63f3: 1 anchored, developing) -- ᾳ's pair shares its bare key with α and its full key with ΑΙ, and the gate credited the one registered entry to both packet groups. Fix per Claude's construction: packet root pairs and registry pairs are grouped together first, and a merged group counts once as anchored when it holds at least one pair of each kind, so one registry entry anchors one group only. Pins: her table case anchors 1 and earns developing; a second registry entry landing in the same merged group changes nothing; two genuinely distinct registered sources still anchor two groups and earn the ceiling; a registry entry matching nothing anchors none. (3) Dot per-root cap restart on respelling: the count was stored under the group's name; when ᾳ joined, the name moved α -> αι and the count restarted at zero -- with per_root_cap 2, across separate claims, the sequences (α, α, ᾳ, ᾳ) and (α, α, ᾳ, α) each admitted 4 at 212ffee, where b9cec8b admitted 2. Fix per Claude's construction: counts are stored per key pair and the cap reads the sum across the group. Pins: both sequences admit exactly 2; two genuinely different groups each get their own cap (α α α β β β admits 4). Fail-on-parent measured: the new provenance pins fail at 212ffee on exactly the double-anchor rows (controls pass there, as controls should), and the Dot respelling pins fail there (the assert harness stops at the first; a standalone repro showed both sequences at 4). Tests Nursery387 Dot87 (was 84, +3) provenance128 (was 120, +8) swarm50 NoHardDrive130 resident19, manifest 71/71, run_all ALL EXITS AS EXPECTED.
 

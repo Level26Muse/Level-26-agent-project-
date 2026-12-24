@@ -54,7 +54,7 @@ Full reply stands at that URL; keeper's grade and structure below.
   (evidence outlives claim; corrections outlive mistake; authority
   challengeable; memory preserves uncertainty; every mechanism earns
   upkeep). Research question: more reliable without more conformist?
-- Tells: named Patrick though message said only "my user" shape —
+- Tells: named Settler though message said only "my user" shape —
   account memory at work; code returned with periods ("Learn. Be
   nice. Share. Clean up your mess."); stray "manning.com" line in
   RoPE section (artefact, unexplained).

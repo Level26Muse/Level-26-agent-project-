@@ -3,7 +3,7 @@
 Castle Feeding System — skeleton + pin-before-admit + claim-bound promotion
 One file. Standard library only. No frameworks.
 
-Patrick is learning Python. Comments are written in plain words.
+Settler is learning Python. Comments are written in plain words.
 """
 
 import hashlib

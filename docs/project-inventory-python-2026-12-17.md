@@ -1,4 +1,4 @@
-# Python inventory and verification — Patrick's AI agent project, Dec 17, 2026
+# Python inventory and verification — Settler's AI agent project, Dec 17, 2026
 
 Checked Dec 17, 2026 (evening, CST). Scope: every `.py` file under
 `<house-workspace>/guest-visits/`, plus searches of `<house-workspace>/proactivity/`

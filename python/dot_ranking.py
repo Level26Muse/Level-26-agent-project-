@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dot ranking wiring: swarm proposes, three birds select, Dot ranks.
 
-The Castle joint Patrick picked by lean (Dec 19, 2026): efficiency and
+The Castle joint Settler picked by lean (Dec 19, 2026): efficiency and
 progress come from wiring the pieces that already have teeth -- the
 grade ledger, the Nursery, and the assertion guard -- into one
 selection choke-point, instead of adding another mathematical
