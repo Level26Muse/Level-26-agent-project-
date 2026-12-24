@@ -17,6 +17,20 @@ edition scrubs private material, so the shipped
 | House governing text | 5,336 | `bee3c01ea73d8815f0092e9ea66f688e8ee45a718b33937fa60e87b2ff0682eb` |
 | Public scrubbed text | 5,329 | `9ee541e29d5dd802908fd22fe4bdb7b50682fb9058e0b887d7a77166b8c6740e` |
 
+**Update (Dec 24, 2026):** on Dec 23, 2026 the shipped public text
+was edited once more — every occurrence of the Settler's first name
+was replaced by his role, and no other text changed (the pre-edit
+file stands in this repo's history at `90b7a5b`; the diff is exactly
+the name replacements). The replacement is length-preserving, so the
+shipped file is still 5,329 bytes, but it now hashes to
+`56c71b2208891f738dd72bcfbc21a896f795b3bb12e6a637709c12ed7f44b384`.
+The table above stands as the Dec 18, 2026 record; its "exactly two
+substitutions" described that edition. The smoke test's pin was
+updated to the current digest in the same commit as this note — the
+staleness was caught by an outside reader (Grok's review, Dec 23,
+2026) after the name edit's own verification ran the manifest and
+the behaviour suite but not this smoke suite.
+
 Exactly two substitutions separate them: a conversation link
 replaced by `[conversation link withheld in public edition]`, and
 one local house path replaced by a `<house-workspace>/…`

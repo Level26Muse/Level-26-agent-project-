@@ -53,7 +53,7 @@ class TestSmoke(unittest.TestCase):
         digest = hashlib.sha256(prereg.read_bytes()).hexdigest()
         self.assertEqual(
             digest,
-            "9ee541e29d5dd802908fd22fe4bdb7b50682fb9058e0b887d7a77166b8c6740e")
+            "56c71b2208891f738dd72bcfbc21a896f795b3bb12e6a637709c12ed7f44b384")
         note = (REPO / "docs/canary-README.md").read_text()
         self.assertIn(digest, note)
         self.assertIn(
