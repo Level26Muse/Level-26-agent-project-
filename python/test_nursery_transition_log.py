@@ -1,0 +1,107 @@
+"""Transition log (Nursery joint 1, Dec 24, 2026): every status
+transition is signed -- kind, actor, reason, per-claim version.
+
+The habit comes from ChatGPT's recovered Nursery specification
+(Dec 14, 2026 room, filed Dec 24), graded in the comparison paper
+of Dec 24, 2026: the spec logged actor + reason + version on every
+transition; ours logged almost nothing. What did NOT come across:
+the spec's default actor name. An unsigned transition here records
+actor=None -- the log shows the absence; it never invents a signer.
+
+Pins: signed and unsigned promotion, contradiction / resolution /
+supersession entries, per-claim versions, snapshot carriage, the
+pre-log snapshot clearing rule, and canonical-hash neutrality
+(the log is audit, not state).
+"""
+from nursery import Nursery
+
+PASS = 0
+
+
+def check(name, condition):
+    global PASS
+    assert condition, name
+    PASS += 1
+    print(f"PASS {name}")
+
+
+def seeded():
+    n = Nursery()
+    n.observe("a1", "alpha", "alpha", "root-a", observed_at=0.0,
+              vector=(1.0, 0.0), cues=("shared", "alpha-cue"),
+              parents=())
+    n.observe("b1", "beta", "beta", "root-b", observed_at=0.0,
+              vector=(0.0, 1.0), cues=("shared",), parents=())
+    n.observe("a12", "alpha", "alpha", "root-z", observed_at=12.0,
+              vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
+    return n
+
+
+# 1. Unsigned promotion records its unsignedness.
+n = seeded()
+check("eligible", n.promote("alpha")["eligible"])
+log = n.transitions("alpha")
+check("one entry", len(log) == 1)
+check("kind promote", log[0]["kind"] == "promote")
+check("unsigned actor is None", log[0]["actor"] is None)
+check("unsigned reason empty", log[0]["reason"] == "")
+check("first version is 1", log[0]["version"] == 1)
+
+# 2. Signed promotion records the signature.
+n = seeded()
+n.promote("alpha", actor="keeper", reason="two roots, margin clear")
+log = n.transitions("alpha")
+check("signed actor", log[0]["actor"] == "keeper")
+check("signed reason", log[0]["reason"] == "two roots, margin clear")
+
+# 3. Contradiction and resolution are signed by their own machinery.
+n.contradict("alpha", "c1", "a witness recanted", source_id="root-a")
+log = n.transitions("alpha")
+check("contradict logged", log[-1]["kind"] == "contradict")
+check("contradict actor is the contradictor",
+      log[-1]["actor"]
+      == n.associations["alpha"].contradictions["c1"]["source_id"])
+check("contradict reason carried",
+      log[-1]["reason"] == "a witness recanted")
+check("version increments per claim", log[-1]["version"] == 2)
+n.resolve("alpha", "c1", source_id="root-a",
+          disposition="false_alarm")
+log = n.transitions("alpha")
+check("resolve logged", log[-1]["kind"] == "resolve")
+check("resolve reason is the disposition",
+      log[-1]["reason"] == "false_alarm")
+check("version 3", log[-1]["version"] == 3)
+
+# 4. Supersession signs the tombstone.
+n.supersede("alpha", "beta", source_id="keeper",
+            reason="alpha was a draft of beta")
+log = n.transitions("alpha")
+check("supersede logged", log[-1]["kind"] == "supersede")
+check("supersede actor", log[-1]["actor"] == "keeper")
+check("supersede reason", log[-1]["reason"]
+      == "alpha was a draft of beta")
+check("beta has its own version line",
+      all(e["version"] >= 1 for e in n.transitions("beta")))
+
+# 5. Snapshot carriage: the log rides and restores.
+snap = n.snapshot()
+check("snapshot carries the log",
+      snap["transition_log"] == n.transition_log)
+before = [dict(e) for e in n.transition_log]
+n.rollback(snap)
+check("rollback restores the log", n.transition_log == before)
+
+# 6. A pre-log snapshot (no key) restores with an empty log.
+old_style = {"sha256": snap["sha256"], "state": snap["state"]}
+n.rollback(old_style)
+check("pre-log snapshot clears the log", n.transition_log == [])
+
+# 7. The log is audit, not state: signatures never move the
+# canonical hash.
+x, y = seeded(), seeded()
+x.promote("alpha")
+y.promote("alpha", actor="keeper", reason="signed")
+check("canonical hash ignores signatures",
+      x.canonical_hash() == y.canonical_hash())
+
+print(f"ALL PASS ({PASS} checks)")

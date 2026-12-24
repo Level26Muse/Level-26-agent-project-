@@ -53,6 +53,8 @@ ENTRIES = [
      "memory quarantine self-test; lineage gates promotion", {}),
     ("test_nursery.py", ["test_nursery.py"], 0,
      "430 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused, supersede-laundering rollback bound, invariant4 threshold point-of-use, disjoint-root supersede justification, fold unification + refold migration, snapshot v8 dual-key counting/bridging/direct-key authority, rollback type guard (malformed + nested snapshots refuse with ValueError, refused rollback leaves state untouched)", {}),
+    ("test_nursery_transition_log.py", ["test_nursery_transition_log.py"], 0,
+     "nursery transition log: every transition signed (actor, reason, per-claim version); unsigned records None, never a default name; snapshot carriage; canonical-hash neutral (joint 1, Dec 24, 2026)", {}),
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,
