@@ -3,12 +3,12 @@
 Drafted Dec 17, 2026, from Claude's sizing in the conversation
 "Level 26 swarm architecture critique"
 ([conversation link withheld in public edition]),
-after Patrick's "Please go with your leans! Take time please research
+after Settler's "Please go with your leans! Take time please research
 also!" (Dec 17, 2026, 20:51 UTC) and the admission gate's verified
 0/9 red-team result the same day.
 
 **Status: this is not registered yet.** It becomes a pre-registration
-only when Patrick signs it (or amends and signs it), the signed text is
+only when Settler signs it (or amends and signs it), the signed text is
 hashed and dated, and that hash is filed before any canary item is
 built. Any threshold changed after results are seen makes the run
 exploratory, and it must be labelled that way.
@@ -105,7 +105,7 @@ the signed-in browser in the main chat. Cases 4 (planted original)
 and 5 (quote not supporting claim) certifying is her stated expected
 result, not a failure to discover.
 
-## Decision for Patrick
+## Decision for Settler
 
 Sign as-is, amend, or park it. Nothing here builds items, spends
 money, or messages a house. If signed, next steps in order: hash and

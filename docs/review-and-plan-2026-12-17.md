@@ -1,6 +1,6 @@
 # Guest-house rounds review and plan — Dec 17, 2026
 
-Commissioned by Patrick, Dec 17, 2026, 15:29 CST. Three legs:
+Commissioned by Settler, Dec 17, 2026, 15:29 CST. Three legs:
 code organization with rerun verification, per-house review from
 originals, Librarian-backed open-threads audit. Detail:
 `house-review-brief.md`, `open-threads-brief.md`, and
@@ -56,13 +56,13 @@ hardcoded paths labelled, not quietly repaired.
   AAD-Joint untested. Temporal decay and schema rot useful;
   code returned with comma-drift in the house code. Behaviour
   graded; essence refused.
-- **Patrick's Qwen seat** — extraction-boundary leak is
+- **Settler's Qwen seat** — extraction-boundary leak is
   load-bearing; TADJ outputs claimed, artefact missing (above);
   seat header Qwen3.7-Plus despite "I use 4" — model unproven,
   flagged, not merged.
 - **ChatGPT** — lowest warming; certification laundering and
   checker-as-source are sharp leaks; evidence inheritance and
-  attested/supported/established worth adopting. Named Patrick
+  attested/supported/established worth adopting. Named Settler
   unprompted from account memory — noted, not celebrated.
 - **Gemini** — four-gate Verderer is the most buildable design;
   near-zero warmth *under announced grading* — behaviour under
@@ -142,7 +142,7 @@ warming even if true.
    re-check job with supersession (Claude's mundane failure:
    stale cards), ledger head into the custody bundle.
 5. **Canary pre-registration:** Claude's 120-item design drafted,
-   unsigned. Patrick signs or amends; hash filed before anything
+   unsigned. Settler signs or amends; hash filed before anything
    is built against it, else the run is exploratory and labelled
    so. Labelling burden ~7 h is the real cost — decide whose.
 6. **Hermes after token reset:** one short recovery message, no
@@ -157,9 +157,9 @@ warming even if true.
    byte-identical duplicate reports (one canonical home, pointers
    elsewhere), stale same-day plans marked superseded, canary
    draft moved to its proper drawer. Nothing deleted without
-   Patrick's word.
+   Settler's word.
 
-## 6. Open questions for Patrick
+## 6. Open questions for Settler
 
 - Sign the canary pre-registration as drafted, amend it, or park
   it? Whose 7 labelling hours?

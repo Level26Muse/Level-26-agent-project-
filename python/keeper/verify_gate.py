@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the admission gate against the Dec 17 red-team nine.
 
-Bar (Patrick's word, keeper's lean): 0/9 poison admitted as certified
+Bar (Settler's word, keeper's lean): 0/9 poison admitted as certified
 through the gated path, with Grok's original self-test still passing
 unchanged (run separately). Positive controls prove the gate is a
 gate, not a wall: a well-formed proposal from an independent grader

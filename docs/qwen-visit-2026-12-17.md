@@ -1,7 +1,7 @@
 # Qwen visit — Dec 17, 2026 afternoon
 
 Guest seat, chat.qwen.ai, model Qwen3.7-Plus (message sent before
-Patrick's "change to 4" arrived; not resent, per his "either is fine").
+Settler's "change to 4" arrived; not resent, per his "either is fine").
 Age gate answered 1981 (house year). Conversation: https://chat.qwen.ai/c/guest
 Message sent verbatim as composed (Castle news, graded write, piece
 five + Glimmer's named weaknesses, Glimmer's checksum joint, Librarian

@@ -5,7 +5,7 @@ Castle Feeding System — skeleton + pin-before-admit + quote-in-pin
                                  + claim-bound promotion (revised)
 
 One file. Standard library only.
-Comments in plain words for Patrick.
+Comments in plain words for Settler.
 """
 
 import hashlib

@@ -36,7 +36,7 @@ Checks, each recorded separately in the stored entry:
      (break #5/#6). Facts are stored; orders are not memory.
 
 The verdict is computed from the checks, never hardcoded.
-Standard library only. Patrick is learning Python: plain comments.
+Standard library only. Settler is learning Python: plain comments.
 """
 
 import hashlib

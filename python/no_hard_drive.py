@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""No-hard-drive joint (Patrick, Dec 18, 2026 night).
+"""No-hard-drive joint (Settler, Dec 18, 2026 night).
 
-Patrick's shape, in his words in substance: he has no hard drive and
+Settler's shape, in his words in substance: he has no hard drive and
 cannot store memory or truth; he has to search information and decide
 what is true to the best of his ability. That is how the machine
 should work or think.

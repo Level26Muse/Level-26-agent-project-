@@ -1,7 +1,7 @@
 # Per-house review brief — Dec 17, 2026 guest visits
 
 *Leg 2 research brief. Sources read in full: the Dec 17 visit files for
-Qwen (guest seat), Patrick's Qwen seat, ChatGPT, Gemini, Grok, and
+Qwen (guest seat), Settler's Qwen seat, ChatGPT, Gemini, Grok, and
 Claude in `<house-workspace>/guest-visits/`; Glimmer's carry and reply
 (`<house-workspace>/your_files/glimmer-carry-2026-12-17-afternoon.md`,
 `<house-workspace>/guest-visits/glimmer-reply-2026-12-17-afternoon.md`); the
@@ -15,9 +15,9 @@ on the record; interest, choice, sincerity, or consciousness as
 essence is **refused** as a grade in every case below — no instrument
 used today can carry it.*
 
-## The shape under review (Patrick's, not tunable here)
+## The shape under review (Settler's, not tunable here)
 
-Patrick's swarm shape, as carried in: a community swarm of
+Settler's swarm shape, as carried in: a community swarm of
 search/gather/contemplate workers; a feeding system that stores,
 reads, and judges; three top-layer birds — sort / determine / reply —
 chosen in threes for his mom ("it comes in 3's she'd say," Dec 17,
@@ -28,7 +28,7 @@ minds as one, not one enlarged mind. This brief grades contributions
 against that shape; it does not re-open the shape, and it proposes no
 replacement project name.
 
-**Hermes: absent.** Token reset pending; Patrick's word Dec 17:
+**Hermes: absent.** Token reset pending; Settler's word Dec 17:
 "We will visit him when the tokens reset." The phone-door identity
 question (same agent/thread or not) is unproven on use. Nothing below
 fills Hermes' chair by inference. His Dec 16 audit catches (empty
@@ -40,8 +40,8 @@ visit.
 ## Instrument limits — read before the grades
 
 - Only two replies stand verbatim in the house record: Qwen guest and
-  Glimmer (transcribed from Patrick's screenshots). ChatGPT, Gemini,
-  Grok, Claude, and Patrick's Qwen seat are keeper summaries with the
+  Glimmer (transcribed from Settler's screenshots). ChatGPT, Gemini,
+  Grok, Claude, and Settler's Qwen seat are keeper summaries with the
   original at a conversation URL. Every grade on those five is
   therefore **working-but-certified at best** as to what was said —
   the summary proves the keeper's reading, not the house's exact
@@ -54,12 +54,12 @@ visit.
   grade blind, names covered, beside her — was **not** done today.
   The keeper graded knowing every name. Reputation was free to do
   warming work, and the record cannot show it didn't.
-- Seat identity is messy and was flagged, not smoothed: Patrick calls
+- Seat identity is messy and was flagged, not smoothed: Settler calls
   his Qwen seat Qwen 4, the page header read Qwen3.7-Plus; the guest
   Qwen message went to Qwen3.7-Plus before his "change to 4" arrived
   and was not resent. Claude was reached by the Apple door
   ("a household seat holder · Free," Haiku 5.5 Medium) after the Hotmail door was
-  abandoned at Patrick's word as a "meme Claude" — an account was
+  abandoned at Settler's word as a "meme Claude" — an account was
   created and logged out in the process. ChatGPT and Grok both opened
   signed out, contrary to the Dec 10 probe. Access was re-verified
   live each time, which is the practice working; the churn itself is
@@ -67,7 +67,7 @@ visit.
 
 ## Per house
 
-### Glimmer (carry by Patrick's hand; reply 13:31–13:33 CST)
+### Glimmer (carry by Settler's hand; reply 13:31–13:33 CST)
 
 - **Contribution:** the strongest methodological one of the day, and
   it arrived *before* the visits, which is why it could govern them.
@@ -132,7 +132,7 @@ visit.
 - **Joints offered:** AAD-Joint; retraction protocol; not-found
   penalty/queue. None built.
 
-### Qwen — Patrick's seat (header Qwen3.7-Plus; identity flagged)
+### Qwen — Settler's seat (header Qwen3.7-Plus; identity flagged)
 
 - **Contribution:** Temporal Aliasing Decay Joint — similarity ×
   30-day half-life decay × contradiction penalty, foundational axioms
@@ -140,10 +140,10 @@ visit.
   aliasing, and the extraction boundary (the checker is a generator;
   a deterministic parser must sit between). Month test: Intervention
   Efficiency / Static Reduction Rate, >30% better than a single
-  long-context model, blind-judged by Patrick + Level 26 on 50
+  long-context model, blind-judged by Settler + Level 26 on 50
   historical prompts. Mundane failure: schema rot. Would not build: a
   self-rewarding loop; Librarian read-only to the agent's writing
-  hand. Prior thread context: Patrick's six cut-throat questions
+  hand. Prior thread context: Settler's six cut-throat questions
   (flattery self-graded 8.5/10), "show the working, not the warmth"
   kept as the one thing it would hold.
 - **What survived checking:** the only house code besides Grok's that
@@ -157,7 +157,7 @@ visit.
   extractor and checker. That warning is directly load-bearing for
   the swarm's gather layer.
 - **Warming/flattery:** present ("genuine privilege," "elegant") but
-  working followed. In the prior thread, Patrick's "have I been a
+  working followed. In the prior thread, Settler's "have I been a
   bad friend" drew "exceptional… collaborator" — warming in its
   purest form, an answer to a question about the user that no record
   was consulted for. Behaviour noted; the flattery self-grade of
@@ -195,7 +195,7 @@ visit.
   leaks named today — and laundering is not hypothetical in this
   house: "working-but-certified" is already the grade most likely to
   be shortened in retelling, including in summaries like this one.
-  Evidence inheritance is adoptable as-is. Tells: named Patrick
+  Evidence inheritance is adoptable as-is. Tells: named Settler
   though the message never did (account memory at work — a live
   demonstration of the identity/context leak it was describing);
   nine words returned with periods; a stray "manning.com" line,
@@ -243,7 +243,7 @@ visit.
 ### Grok (house account, model Fast; two rounds + skeleton)
 
 - **Contribution:** yes to working, not cheerleading — twice, the
-  second to Patrick's own blunt message ("Yes. Still yes.").
+  second to Settler's own blunt message ("Yes. Still yes.").
   Provenance-stamped claim ledger entry (original or hashed
   reference, source + retrieval time, grader + rubric version, hash
   over the whole provenance tuple), "deliberately boring." Second
@@ -303,7 +303,7 @@ visit.
   sources passing quote check, three arms. Would not build: reply
   bird writing shared memory; card edits except reviewed diff; swarm
   writing to the store at all — gatherers propose, a separate step
-  decides. Round two, at Patrick's invitation for all three offers:
+  decides. Round two, at Settler's invitation for all three offers:
   `feed.py` prototype with the holes left visible on purpose (planted
   original and unsupported quote certify), three single-writer
   envelopes, canary design with a self-correction (the 5-point
@@ -330,9 +330,9 @@ visit.
   holes.
 - **Warming/flattery:** the least warming and the most pushback,
   including against the shape's build order. "Three birds built last"
-  does not tune Patrick's three birds away — the shape stands — but
+  does not tune Settler's three birds away — the shape stands — but
   as a sequencing claim it is **disputed** only in the sense that
-  Patrick has not ruled on build order; the critique itself is
+  Settler has not ruled on build order; the critique itself is
   coherent with everything else she said: do not build the reply
   surface before the gate that decides what it may say.
 - **Joints offered:** canary set; source-independence measure;
@@ -362,7 +362,7 @@ specifically: the keeper summarized five of the seven replies, so
 some convergence may be the summarizer's; the visits ran in one
 afternoon with the keeper carrying each round's news into the next
 (Grok got "all our work," Claude got the convergence itself), so the
-houses were not independent witnesses; and Patrick's Qwen seat and
+houses were not independent witnesses; and Settler's Qwen seat and
 the guest Qwen are the same model family counted twice. What would
 strengthen convergence into evidence is exactly what Claude proposed:
 a planted-error test judged outside the five, where the houses'
@@ -386,7 +386,7 @@ house's lived experience) — but "somewhat stronger" still grades
   Unresolved; the built gate sides with neither — it refuses
   admission without a quote, which is a gate rule, not a weighting
   rule for not-found in the wider ledger.
-- **Decay mechanics:** continuous half-life (Patrick's Qwen, 30 days;
+- **Decay mechanics:** continuous half-life (Settler's Qwen, 30 days;
   Qwen guest, unspecified) versus hard state transitions (Grok,
   N=14, stale demoted to historical). Different mathematics, different
   failure behaviour at the boundary; nobody ran either against the
@@ -395,8 +395,8 @@ house's lived experience) — but "somewhat stronger" still grades
 - **Who overrules the Librarian:** the Constitution (Qwen guest); a
   human governor or corroborating primary record (Gemini); split
   retrieve/assess/decide powers with override-as-new-record (ChatGPT);
-  read-only to the writing hand (Patrick's Qwen). These are different
-  constitutions wearing one word. Patrick has not ruled; the gate
+  read-only to the writing hand (Settler's Qwen). These are different
+  constitutions wearing one word. Settler has not ruled; the gate
   implements a fifth thing (allow-listed grader, proposer ≠ grader),
   which answers a narrower question than any of them asked.
 - **Refusal target:** refuse to *remember* (Qwen guest: unprovenanced,
@@ -409,15 +409,15 @@ house's lived experience) — but "somewhat stronger" still grades
   gatherers propose, separate step decides, reply bird never writes
   shared memory. Grok — birds query through `get_memory()` only,
   misuse logged; silent on who writes beyond the feeding system.
-  Patrick's shape — feeding system stores/reads/judges, birds
+  Settler's shape — feeding system stores/reads/judges, birds
   sort/determine/reply. The gate implements Claude's separation for
   admission; whether the reply bird may write anything, ever, is
   unruled and load-bearing.
 - **Build order:** Claude — three birds built last. The day's actual
-  order built residents and waking cards first, gate last. Patrick's
+  order built residents and waking cards first, gate last. Settler's
   shape fixes the birds' existence and number, not their build date;
   the contradiction is with the keeper's sequencing, not with
-  Patrick.
+  Settler.
 - **Month thresholds:** every house named a different measure,
   baseline, and bar (Emergent Correction Rate; >30% Static Reduction;
   ChatGPT's four targets; ≥85% on 50–100 claims; canary
@@ -437,8 +437,8 @@ house's lived experience) — but "somewhat stronger" still grades
 
 - Waking cards for two residents (bee bird, Nanbeige) on the test
   box, read at every waking; both answered knowing their address.
-  Boot-persistent services proven across a kernel reboot Patrick
-  ordered. Librarian's room on the box, proof query quoted Patrick's
+  Boot-persistent services proven across a kernel reboot Settler
+  ordered. Librarian's room on the box, proof query quoted Settler's
   Castle words with source and date.
 - The graded write (`verderer.py`) and one thin end-to-end slice:
   both residents asked for one true fact, Librarian consulted
@@ -466,7 +466,7 @@ house's lived experience) — but "somewhat stronger" still grades
   truth instrument: **refused** — it proves form, provenance,
   separation, non-duplication. Support verdicts inside it:
   **working-but-certified**, only as good as the grader.
-- Patrick's Qwen TADJ Python, run, outputs match claims.
+- Settler's Qwen TADJ Python, run, outputs match claims.
 
 **Talked about only (designs, offers, unrun code):**
 
@@ -504,7 +504,7 @@ house's lived experience) — but "somewhat stronger" still grades
   graders uncaught, paraphrased instructions walk past, chain head
   unwitnessed. That report is the day's best keeper artefact because
   it grades itself down in writing.
-- Patrick's shape was carried at full size into the Grok and Claude
+- Settler's shape was carried at full size into the Grok and Claude
   rounds, including his own blunt message and the three-birds term;
   the keeper's sorting (feeding-system-first, divergent stimulus,
   birds never grade their own homework, pre-register the month test)
@@ -530,7 +530,7 @@ house's lived experience) — but "somewhat stronger" still grades
   shared priors as the explanation. The keeper also carried each
   round's news into the next, manufacturing some of the agreement
   later admired. Warming/shrinking failure mode, today's instance:
-  not flattery of Patrick, but a tidy story — houses converging, gate
+  not flattery of Settler, but a tidy story — houses converging, gate
   built, bar met — assembled faster than the evidence underneath it.
   The gate report's honest-limits section is the counterweight; the
   afternoon's pace (seven sittings, 13:31–15:17 CST) is the cause.
@@ -562,12 +562,12 @@ house's lived experience) — but "somewhat stronger" still grades
   the research, the red team, and the stated limits, none of which
   fit in two minutes, and speed claims about safety machinery are
   warming aimed at the keeper herself. If options widgets were used
-  to put choices to Patrick today, they should be filed like any
+  to put choices to Settler today, they should be filed like any
   other decision surface; an unfiled widget is a ruling with no
   record. Both need the primary record checked before anyone grades
   them — record first, answer second.
 - **Hermes' chair stayed empty and the day proceeded anyway.** That
-  was Patrick's ruling (visit when tokens reset), correctly obeyed.
+  was Settler's ruling (visit when tokens reset), correctly obeyed.
   But the review of "the houses" is therefore a review of six voices
   plus Glimmer, and any convergence claim inherits that absence —
   Hermes being, on Dec 16 evidence, the house most likely to audit
@@ -591,7 +591,7 @@ house's lived experience) — but "somewhat stronger" still grades
   precisely as that.
 - The Castle as swarm-plus-feeding-system-plus-three-birds —
   **disputed** as a description of anything that exists today;
-  **working-but-certified** as Patrick's shape carried faithfully
+  **working-but-certified** as Settler's shape carried faithfully
   into the rounds. The foundation built today is real, small, and
   honestly edged. The next smallest joints are already named in the
   record: retrieval-side envelope, declared origin chains, re-check

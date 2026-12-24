@@ -1,6 +1,6 @@
 AI AGENT PROJECT — saved Dec 17, 2026
 =====================================
-Patrick: this zip holds the whole sorted project — all Python from the
+Settler: this zip holds the whole sorted project — all Python from the
 guest houses, verified, with docs and grades.
 
 To save on the Acer:

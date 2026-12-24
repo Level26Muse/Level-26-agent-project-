@@ -20,7 +20,7 @@ import bisect, hashlib, hmac, json, os, re, sqlite3, tempfile, unicodedata
 from pathlib import Path
 
 VERDICTS={"proven","working-but-certified","disputed","refused"}
-# Negation hardening (Dec 18, 2026, Patrick's lean: negation before Dot
+# Negation hardening (Dec 18, 2026, Settler's lean: negation before Dot
 # wiring). Grok's skeleton score was containment-only: probed exact —
 # positive 0.6, strong-neg 0.0, weak-neg 0.0, absent 0.0, hedging 0.6,
 # paraphrase 0.0, but short claim "blue" vs "not blue" scored 0.6
@@ -135,7 +135,7 @@ HYPOTHETICAL={"if","suppose","supposing","imagine","imagining","hypothetically",
  "assume","pretend","pretending","counterfactually","hypothetical"}
 STOP={"the","a","an","is","are","was","were","be","been","being","of","to","in",
  "on","at","for","and","or","but","it","its","this","that","these","those","as","by","with","from","during",
- # Subject-evidence joint (Patrick trust/instinct, Dec 19,
+ # Subject-evidence joint (Settler trust/instinct, Dec 19,
  # 2026): possessive determiners are function words exactly
  # as "the"/"its" are. Left in the content sequence, "his"
  # broke adjacency, so a content -ly subject ("wistfully his
@@ -795,7 +795,7 @@ ADVERB_WORDS={"often","already","soon","again","today","yesterday",
  "nearly","quite","rather","always","never","sometimes","rarely",
  "hardly","barely","scarcely","seldom","recently","usually",
  "finally","suddenly"}
-# Inverted-default -ly joint (Patrick trust/instinct, Dec 19,
+# Inverted-default -ly joint (Settler trust/instinct, Dec 19,
 # 2026): the derivational seed rule closed the sally/wally walk
 # but made every genuine adverb with an unseeded stem false-
 # reject (wistfully was the labelled example). English -ly is
@@ -843,7 +843,7 @@ def _word_class(t):
         if t in LY_ARGUMENTS: return "argument"
         return "adverb"  # inverted default: unknown -ly exempts
     return "argument"
-# Swap-context joint (Patrick trust/instinct, Dec 19, 2026):
+# Swap-context joint (Settler trust/instinct, Dec 19, 2026):
 # token-alone class cannot tell an unknown -ly noun inside a
 # compound ("the race zorblaxly bit" / "the zorblaxly race
 # bit") from a genuine adverb, nor a homograph adverb ("early
@@ -863,10 +863,10 @@ def _word_class(t):
 # support refused as truth; sealed canary withheld.
 LY_HOMOGRAPH_ADVERBS={"early","daily","weekly","monthly",
  "yearly","hourly","nightly","likely"}
-# Positive-fronting-evidence joint (Patrick trust/instinct,
+# Positive-fronting-evidence joint (Settler trust/instinct,
 # Dec 19, 2026): determiner-crossing was too narrow -- genuine
 # fronting over a possessive ("wistfully his dog bit" / "his
-# dog wistfully bit", incl. its and Patrick's) and over a bare
+# dog wistfully bit", incl. its and Settler's) and over a bare
 # plural subject ("wistfully dogs bit" / "dogs wistfully bit")
 # carried no "the" to cross. Exemption now needs POSITIVE
 # evidence, one of: (1) crossing a determiner phrase, where
@@ -890,7 +890,7 @@ def _is_det(t):
 _BARE_PLURALS={"children","men","women","people","sheep","deer","bacteria","brethren",
  "feet","teeth","geese","mice","oxen","they","alumni","cacti",
  "fungi","nuclei","syllabi","criteria","phenomena",
- # Collective joint (Patrick trust/instinct, Dec 19, 2026):
+ # Collective joint (Settler trust/instinct, Dec 19, 2026):
  # plural-only collectives carry positive plural evidence in
  # their own form, marked or unmarked -- "wistfully cattle
  # grazed" asserts, "this cattle" / "cattle is" mismatch and
@@ -917,7 +917,7 @@ _SINGULAR_S={"news","lens","series","species","gas","atlas","chaos",
  "summons","gallows","crossroads",
  "whereabouts","innings","molasses","shambles","herpes",
  "biceps","triceps","forceps","hers","yours","ours","theirs"}
-# Positive-plural-only joint (Patrick trust/instinct, Dec 19,
+# Positive-plural-only joint (Settler trust/instinct, Dec 19,
 # 2026): s-spelling alone is not plural evidence -- singular
 # corps/kudos/bathos/logos/mythos/topos and proper James/Wales/
 # Athens/Brussels/Naples/Barbados borrowed it exactly as dogs
@@ -1002,7 +1002,7 @@ def _bare_plural(t):
     if t in _BARE_PLURALS: return True
     return bool(_plural_stem_candidates(t)&_PLURAL_STEMS)
 def _arg_number(t):
-    # Plural-number joint (Patrick trust/instinct, Dec 19,
+    # Plural-number joint (Settler trust/instinct, Dec 19,
     # 2026): number is read from marking, not spelling alone.
     # A coined s-final argument (zorblaxes) is unknown until a
     # plural determiner/quantifier/numeral or plural verb marks
@@ -1131,7 +1131,7 @@ def _content_argument(t):
         and t not in _PLURAL_VERBS and t not in _SINGULAR_VERBS
         and not _is_det(t))
 def _is_fronting_swap(claim_raw,quote_raw,x,y):
-    # Hoist-evidence joint (Patrick trust/instinct, Dec 19,
+    # Hoist-evidence joint (Settler trust/instinct, Dec 19,
     # 2026): positive fronting evidence was required only of
     # unknown -ly; ADVERB_WORDS and homograph branches exempted
     # on identity alone, so determiner-less singular frames

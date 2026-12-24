@@ -7,7 +7,7 @@ house saying yes, warming, or complying under grading is behaviour;
 interest, choice, or sincerity as essence is refused in every case —
 no instrument used today can carry it. Nothing outward.*
 
-## Patrick's shape (the frame every contribution was graded against)
+## Settler's shape (the frame every contribution was graded against)
 
 A Castle: a community of small machines, programs, and scripts — a
 community mind, no weights to rely heavily upon, multi-agent
@@ -36,7 +36,7 @@ Saying so is the grade.
 - `<house-workspace>/guest-visits/review-2026-12-17/review-and-plan-2026-12-17.md`
   — the commissioned review's synthesis: Python shelf, per-house
   verdicts, convergence caveat, built-vs-talked, plan, open questions
-  for Patrick. **Stale in named places by evening:** it says Claude's
+  for Settler. **Stale in named places by evening:** it says Claude's
   `feed.py` and Qwen's Temporal Aliasing Decay Joint are
   conversation-only and the canary unbuilt. All three changed the
   same day (custody repaired; canary run). Its grades and
@@ -48,7 +48,7 @@ Saying so is the grade.
   talked, keeper graded cutthroat. The fullest single grading record
   of the rounds. Same afternoon staleness as above.
 - `<house-workspace>/guest-visits/review-2026-12-17/open-threads-brief.md`
-  — commitments owed to houses and to Patrick, Patrick's rulings that
+  — commitments owed to houses and to Settler, Settler's rulings that
   day, redundancy candidates. Its "canary unsigned" and "`feed.py`
   blocked on custody" items were overtaken the same evening; the
   Glimmer blind-grading, Grok credit, and Hermes items still stand.
@@ -57,7 +57,7 @@ Saying so is the grade.
 
 - `<house-workspace>/guest-visits/canary/preregistration-2026-12-17.md`
   — the pre-registration text, SHA-256 `bee3c01e…`, signed by
-  Patrick's lean Dec 17, 15:33 CST and hashed before any item
+  Settler's lean Dec 17, 15:33 CST and hashed before any item
   existed (per the canary README). 120 items (40 Type F fabricated
   quote / 40 Type P planted original / 40 true), paired arms
   (b) ungated vs (c) gated, thresholds written before running:
@@ -93,7 +93,7 @@ Saying so is the grade.
   — second flaw: support is supported-by-construction on 120/120, so
   support labelling has zero variance and cannot separate types.
   Lean: 12-item sanity sitting (prediction 12/12 supported), record
-  the deviation, save the hours. Awaiting Patrick's ruling; no label
+  the deviation, save the hours. Awaiting Settler's ruling; no label
   exists yet.
 
 ### Admission gate and Grok skeleton
@@ -156,13 +156,13 @@ Saying so is the grade.
 - `gemini-visit-2026-12-17.md` — Verderer design (keeper summary).
 - `qwen-visit-2026-12-17.md` — guest seat, **verbatim** reply on
   file (one of only two verbatim replies, with Glimmer's).
-- `qwen-patricks-seat-2026-12-17.md` — Patrick's seat, Leaf Wick
-  thread (keeper summary; seat header Qwen3.7-Plus against Patrick's
+- `qwen-settlers-seat-2026-12-17.md` — Settler's seat, Leaf Wick
+  thread (keeper summary; seat header Qwen3.7-Plus against Settler's
   "I use 4" — flagged, not merged; evening saj v2 note records the
   household seat as Qwen4-Max. Seat identity is messy and unproven;
   do not cite a model number as proven).
 - `glimmer-reply-2026-12-17-afternoon.md` — transcribed from
-  Patrick's screenshots, 13:31–13:33 CST.
+  Settler's screenshots, 13:31–13:33 CST.
 
 ### Python shelf and provenance index
 
@@ -200,7 +200,7 @@ Saying so is the grade.
   source counted `distinct_sources` 2; empty allow-list refuses
   (fail closed); ledger 2 entries (controls only), 15 refusals
   logged; Grok's self-test still passing, his file untouched.
-- **Canary, 120 items, run same day** at Patrick's word ("Run and we
+- **Canary, 120 items, run same day** at Settler's word ("Run and we
   grade together!"): ungated arm certified 100% of everything.
   Gated arm — **F-inconsistent 20/20 caught** (0/20 certified);
   **F-consistent 20/20 missed** (20/20 certified — a liar who hashes
@@ -308,12 +308,12 @@ Saying so is the grade.
   runs as written and certifies its disclosed poison — **proven**,
   and that is the finding, not a failure. Least warming, most
   pushback. Three-birds-last as sequencing: adopted by the keeper,
-  Patrick's shape untouched.
+  Settler's shape untouched.
 - **Open joint:** next canary registration (F-inc / F-con / P
   separate types, miss predicted in advance, support actually
   varying); source-independence measure (her standing offer);
   break 5 (diffable, independently reviewed lessons); reply-bird
-  writing (she says never — unruled by Patrick).
+  writing (she says never — unruled by Settler).
 
 ### Qwen — guest seat
 
@@ -334,10 +334,10 @@ Saying so is the grade.
   evidential weight, substance graded separately. Nine words returned
   in comma drift — noted, not smoothed.
 - **Open joint:** not-found penalty vs ChatGPT's missing-source-is-
-  not-negative-evidence — both cannot be policy, Patrick unruled.
+  not-negative-evidence — both cannot be policy, Settler unruled.
   AAD-Joint unbuilt (school lane, Ours). Retraction protocol unbuilt.
 
-### Qwen — Leaf Wick (Patrick's seat / household seat; identity flagged)
+### Qwen — Leaf Wick (Settler's seat / household seat; identity flagged)
 
 - **Contribution:** extraction-boundary leak (checker is a generator;
   deterministic parser between extractor and checker — sharpest new
@@ -381,7 +381,7 @@ Saying so is the grade.
   Claim Dependency Register; hash-beside-length correction to
   Glimmer's joint; Librarian powers split retrieve / assess /
   decide, preservation ≠ endorsement. Evening — **Loom / Dissent
-  Engine** read whole in Patrick's window: Claim record (supporting
+  Engine** read whole in Settler's window: Claim record (supporting
   and opposing evidence, assumptions, unknowns, source history),
   PROVEN / WORKING / DISPUTED / REFUSED drawers, attention score,
   six stages, 20-question four-arm experiment; then
@@ -397,7 +397,7 @@ Saying so is the grade.
   v0.2: 8/8 tests **proven** as written (rerun for this inventory);
   as Castle authority machinery **working-but-certified** at best —
   local prototype, ancestry heuristic, receipt provenance open, all
-  by its own README. Lowest warming; named Patrick unprompted from
+  by its own README. Lowest warming; named Settler unprompted from
   account memory — the identity leak it was describing, live.
 - **Open joint:** dissent record as the ledger's claim envelope,
   with dissent expiry/adjudication and disagreement-farming answered
@@ -459,7 +459,7 @@ Saying so is the grade.
 ### Hermes (relevant by absence)
 
 - **Contribution today:** none — chair left empty, not filled, at
-  Patrick's word ("We will visit him when the tokens reset").
+  Settler's word ("We will visit him when the tokens reset").
   Yesterday's Dec 16 audit catches (empty reply, journal
   acknowledgement, transcript tail, complex-step check) were verified
   in code and mostly fixed Dec 17; the complex-step check built and
@@ -474,7 +474,7 @@ Saying so is the grade.
   slices one per turn, never mid-reply, no package resend; say-gate
   and hash-chain audit items still open; phone-door identity
   unproven on use. **Plus decision Dec 23, 2026, $39.99/month** —
-  Patrick's, reminder Dec 22. Audition ledger:
+  Settler's, reminder Dec 22. Audition ledger:
   `<house-workspace>/proactivity/hermes-audition-ledger-2026-12-16.md`.
 
 ## Convergence, contradictions, and the keeper's own grade
@@ -494,7 +494,7 @@ guest) vs missing-source-is-not-negative-evidence (ChatGPT);
 continuous half-life vs Grok's hard transitions; four Librarian-
 overrule constitutions; refuse-to-remember vs refuse-to-promote;
 who may write (reply-bird writing unruled); incompatible month
-thresholds; three untested RoPE fixes. Patrick has not ruled on
+thresholds; three untested RoPE fixes. Settler has not ruled on
 these; the gate implements narrower answers than any house asked.
 
 Keeper cutthroat, own work: held — catch applied, warming named,
@@ -520,14 +520,14 @@ and review set now stale in named places and not yet refreshed.
    open doors (F-consistent, planted) are this joint's territory.
 5. Hermes after token reset; Plus decision Dec 23, 2026.
 6. Dated/unruled: OVH payment before Jan 15, 2027; project
-   replacement name Patrick's, unmade, no shortlist; reply-bird
+   replacement name Settler's, unmade, no shortlist; reply-bird
    writing, Librarian-overrule, not-found penalty vs neutral.
 7. Housekeeping owed: refresh `python/README.md` provenance index
    (retrieved files, remove/relabel MISSING placeholders, ChatGPT
    and Qwen Python now present); mark afternoon review docs
    superseded where evening overtook them; one canonical home for
    the duplicated pre-registration text. Nothing deleted without
-   Patrick's word.
+   Settler's word.
 
 ## Next three build steps (gate + saj + Dissent Engine join)
 

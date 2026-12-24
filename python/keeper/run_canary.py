@@ -3,7 +3,7 @@
 
 Governed by preregistration-2026-12-17.md (SHA-256 bee3c01e…).
 Prepared Dec 17, 2026; NOT run at preparation time. Running it is
-the next step after Patrick's go, per the pre-registration order:
+the next step after Settler's go, per the pre-registration order:
 build items, run arms (b) and (c), label hidden, report both rates.
 
 Usage:

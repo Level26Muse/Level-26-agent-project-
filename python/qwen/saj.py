@@ -17,7 +17,7 @@ SNAPS = Path("saj_snapshots"); LEDGER = Path("saj_sources.jsonl")
 PRIOR = (1.0, 9.0); PEN = 3.0; FLOOR = 0.02; CEIL = 0.9
 PROMO_FLOOR = 0.15            # DEMO floor; production floor must be calibrated on labeled data
 MIN_QUOTE_CHARS = 20; MIN_QUOTE_WORDS = 4; NEAR_DUP = 0.8; POS_CAP = 25
-WRITERS = {"forager": "forager", "patrick": "adjudicator", "level26": "adjudicator"}
+WRITERS = {"forager": "forager", "settler": "adjudicator", "level26": "adjudicator"}
 
 def _sha(b): return hashlib.sha256(b).hexdigest()
 def _norm(s): return re.sub(r"\s+", " ", s.strip().lower())
@@ -202,8 +202,8 @@ def _self_test():
     _check("empty quote refused", certifies_said("science", "", h1) == False)
     _check("short quote refused", certifies_said("science", "hive", h1) == False)
     _check("forager cannot contradict", record_contradicted(ck, "science", "forager") is None)
-    _check("corrected without ref refused", record_corrected(ck, "science", "nope", h1, "patrick") is None)
-    for _ in range(100): record_corrected(ck, "science", "nope", h1, "patrick")
+    _check("corrected without ref refused", record_corrected(ck, "science", "nope", h1, "settler") is None)
+    for _ in range(100): record_corrected(ck, "science", "nope", h1, "settler")
     _check("corrigibility theatre yields no credit", reliability("science") < 0.5)
     (SNAPS / h1).write_text("mutated content that no longer matches the pin")
     _check("mutation refuses said + quarantines", certifies_said("science", "The hive stores quotes before claims", h1) == False)
@@ -212,7 +212,7 @@ def _self_test():
     _reset()
     admit("anon", b"anonymous text here for testing purposes only", "root://a", "forager")
     admit("bad",  b"bad source text here for testing purposes only", "root://b", "forager")
-    for i in range(10): record_contradicted(f"claim {i}", "bad", "patrick")
+    for i in range(10): record_contradicted(f"claim {i}", "bad", "settler")
     prior = PRIOR[0] / (PRIOR[0] + PRIOR[1])
     _check("contradicted stays below prior (no rehab by waiting)", reliability("bad") < prior)
     print(f'     bad={reliability("bad"):.4f} prior={prior:.4f} anon={reliability("anon"):.4f}')

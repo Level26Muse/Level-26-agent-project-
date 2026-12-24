@@ -29,7 +29,7 @@ review, the Qwen study, the saj v2 note. No new proposals.
   future timestamps, corrected-alone, quarantined backers.
   Paraphrase near-mirror still promotes — independence against
   paraphrase collusion refused; thresholds demo values.
-- **ChatGPT's Loom / Dissent Engine** read whole in Patrick's
+- **ChatGPT's Loom / Dissent Engine** read whole in Settler's
   window (household seat): Claim record, PROVEN/WORKING/DISPUTED/
   REFUSED, attention score, six stages, 20-question four-arm
   experiment. Design working-but-certified; nothing measured.
@@ -49,9 +49,9 @@ review, the Qwen study, the saj v2 note. No new proposals.
    (F-consistent, planted) are this joint's territory.
 5. **Hermes after token reset** — one short recovery message,
    slices one per turn, never mid-reply. Plus decision Dec 23.
-6. **Acer inspector v2** run by Patrick, report returned.
+6. **Acer inspector v2** run by Settler, report returned.
 7. Dated: OVH payment before Jan 15, 2027; project name
-   Patrick's, unmade; reply-bird writing, Librarian-overrule,
+   Settler's, unmade; reply-bird writing, Librarian-overrule,
    not-found penalty vs neutral — unruled.
 
 ## Next three build steps (gate + saj + Dissent Engine join)
