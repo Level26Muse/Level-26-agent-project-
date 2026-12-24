@@ -24,7 +24,7 @@ authors' claims.
 
 | File | Lines | SHA-256 | Standing |
 |---|---|---|---|
-| attention_head.py | 90 | e17d7056c4cf72a87da3538d56104e87bec1e26ea3542828a39c5c03fdf81678 | A single causal attention head in NumPy with a hand-written backward pass, left in a chat room and never before copied out. Runs: gradient check max relative error 1.77e-09 against finite differences; training loss falls 21.5 → 0.70 over 200 steps |
+| attention_head.py | 90 | e17d7056c4cf72a87da3538d56104e87bec1e26ea3542828a39c5c03fdf81678 | A single causal attention head in NumPy with a hand-written backward pass. **Correction (Dec 24, 2026):** the same head was already filed at the house on Dec 15, 2026 — a workspace copy differing from this one only in formatting, with a companion gradient-check file from the same sitting. This copy was taken from a chat room on Dec 24 and matches the Dec 15 filing in substance; the head was never lost. Runs: gradient check max relative error 1.77e-09 against finite differences; training loss falls 21.5 → 0.70 over 200 steps |
 
 Claude's `feed.py` was already in this folder, committed by her own road; a
 chat transcription of it made on Dec 24 differed only in formatting and was
