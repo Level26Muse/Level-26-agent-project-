@@ -1,10 +1,19 @@
 """Breaks-first pins for Nursery joint 2, RETIREMENT (Dec 24, 2026).
 
-Tests only, written against the design summary before any build:
-retire() does not exist yet, so every case below is expected to fail
-today, and to fail for that one reason. Which design sentence each
-case pins, and where the design could not be pinned as written, is
-in docs/claude-joint2-breaks-2026-12-24.md.
+Tests only, written before any build: retire() does not exist yet,
+so every case below is expected to fail today, and to fail for that
+one reason. Written against the design summary, then amended the same
+day by the design checks. Which sentence or ruling each case pins, and
+what could not be pinned as written, is in
+docs/claude-joint2-breaks-2026-12-24.md.
+
+THE AUTHORITY RULE PINNED HERE: the keeper retires a claim, or all of
+its roots together do. One root of several records its own withdrawal
+and nothing more. Observing a claim never buys the power to end it.
+
+NAMES THIS FILE HAD TO INVENT. The rulings ask for behaviour with no
+method named for it. Each invented name sits in one function under
+"placeholders" below, and that is the one place to change it.
 
 Exit codes, so that an absent feature and a broken test are never
 the same result:
@@ -17,23 +26,24 @@ Each case builds its set-up on the existing Nursery and asserts it
 with given() before it calls retire(). given() checks are fixtures,
 not pins, and are not counted.
 
-Two questions are open in the design and are not tested either way:
-whether rank/retrieve exclude or flag a retired claim, and how the
-ledger names what it retracts.
-
-WITHDRAW if: anyone but the keeper or a direct key-holder retires a
-claim; a retired claim changes status, takes evidence or doubt, or
+WITHDRAW if: anyone but the keeper, or all of a claim's roots
+together, retires it; a retired claim is served, or vanishes without
+being counted; its sources graduate the same content under a new
+name; a retired claim changes status, takes evidence or doubt, or
 is superseded; retiring frees a spent root or deletes anything; a
 snapshot loses, invents or contradicts a retirement; or the act goes
 unsigned in the transition log.
 """
+import ast
 import copy
 import hashlib
+import importlib.util
 import json
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from nursery import Nursery
+import nursery
+from nursery import Association, Nursery, migrate_legacy_snapshot
 
 PASS = 0
 CASES = []
@@ -108,6 +118,61 @@ def carried(snapshot):
 WHY = "the instrument was miscalibrated"
 
 
+# -- placeholders: behaviour the rulings require, names they do not ---
+# Each touches n.retire first, so an absent feature is reported as the
+# absent feature and never as a missing placeholder.
+def rests_on(n, dependent, base):
+    """Declare that one claim rests on another. NOTHING ON MAIN CAN
+    SAY THIS: observe() refuses a parent from another claim."""
+    n.retire
+    n.rest_on(dependent, base, source_id="keeper")
+
+
+def audited(n, claim):
+    """The explicit audit path: {"status", "retired_reason",
+    "contradictions": {id: {"standing": ...}}}."""
+    n.retire
+    return n.audit(claim)
+
+
+def excluded_count(found):
+    """retrieve() already returns a dict; the count rides in it."""
+    return found["excluded_retired"]
+
+
+def retrieve_hits(found):
+    return found["retired_hits"]
+
+
+def observe_hits(observation):
+    return observation.retired_hits
+
+
+MOOT = "moot-by-retirement"
+
+
+def served(found):
+    return [row["claim_key"] for row in found["ranked"]]
+
+
+def ranked(n, **kw):
+    return [row["claim_key"] for row in n.rank((), now=9.0, **kw)]
+
+
+def restored(n):
+    """A fresh Nursery that loaded n's snapshot, itself reproduced."""
+    snap = carried(n.snapshot())
+    m = Nursery()
+    given("the hash comes back",
+          m.rollback(copy.deepcopy(snap)) == snap["sha256"])
+    given("the snapshot comes back whole", m.snapshot() == snap)
+    return m
+
+
+def migrated(snapshot):
+    return migrate_legacy_snapshot(copy.deepcopy(snapshot))[0]
+
+
 # -- who may retire, and with what on the record -----------------------
 @case
 def reason_is_mandatory():
@@ -116,13 +181,13 @@ def reason_is_mandatory():
                        ("10001 chars", "x" * 10001),
                        ("None", None), ("a list", ["why"])):
         check(f"reason refused: {label}", refused_clean(
-            n, lambda: n.retire("alpha", source_id="root-a",
+            n, lambda: n.retire("alpha", source_id="keeper",
                                 reason=bad)))
     check("reason cannot be left out", refused_clean(
-        n, lambda: n.retire("alpha", source_id="root-a"), TypeError))
+        n, lambda: n.retire("alpha", source_id="keeper"), TypeError))
     check("source cannot be left out", refused_clean(
         n, lambda: n.retire("alpha", reason=WHY), TypeError))
-    n.retire("alpha", source_id="root-a", reason="x" * 10000)
+    n.retire("alpha", source_id="keeper", reason="x" * 10000)
     check("10000 chars is still a reason",
           n.status("alpha") == "retired")
 
@@ -150,6 +215,11 @@ def rival_cannot_clear_a_margin():
     for rival in ("root-b", "root-c"):
         check(f"rival author {rival} refused, no trace", refused_clean(
             n, lambda: n.retire("alpha", source_id=rival, reason=WHY)))
+    n.observe("a3", "alpha", "alpha", "root-b", parents=(),
+              observed_at=2.0, vector=(1.0, 0.0))
+    refused(lambda: n.retire("alpha", source_id="root-b", reason=WHY))
+    check("nor after observing the claim to become one of its roots",
+          n.status("alpha") == "quarantine")
     check("the margin still blocks beta",
           not n.promotion_check("beta")["eligible"])
 
@@ -165,10 +235,17 @@ def authority_needs_a_direct_key():
         n, lambda: n.retire("sky", source_id="ΑΙ", reason=WHY)))
     n.retire("sky", source_id="ᾳ", reason=WHY)
     check("directly shared key accepted", n.status("sky") == "retired")
-    n = seeded()
-    n.retire(" ALPHA ", source_id="ROOT-Z", reason=WHY)
-    check("any one root of the claim may retire it, in any spelling",
-          n.status("alpha") == "retired")
+    # Two hops, on one claim: ΑΙ shares a key with ᾳ and ᾳ with α.
+    # The three count as one root, but ΑΙ is not α, so "all roots
+    # together" is not an act ΑΙ can perform by itself.
+    n = Nursery()
+    n.observe("o1", "sky", "x", "α", parents=())
+    n.observe("o2", "sky", "x", "ᾳ", parents=())
+    given("the spellings count as one root",
+          len(n.roots_for("sky")) == 1)
+    refused(lambda: n.retire("sky", source_id="ΑΙ", reason=WHY))
+    check("a caller two hops from one root does not retire the claim",
+          n.status("sky") == "quarantine")
 
 
 @case
@@ -181,15 +258,103 @@ def unknown_claim_is_refused():
 
 
 @case
-def double_retire_is_refused():
+def a_retry_is_idempotent_and_a_conflict_is_refused():
     n = seeded()
-    n.retire("alpha", source_id="root-a", reason=WHY)
-    for actor in ("root-a", "root-z", "keeper"):
-        check(f"second retire by {actor} refused, no trace",
+    receipt = n.retire("alpha", source_id="keeper", reason=WHY)
+    check("retiring returns a receipt", receipt is not None)
+    before = n.snapshot()
+    check("same actor, same reason: the original receipt again",
+          n.retire("alpha", source_id="keeper", reason=WHY) == receipt)
+    check("in any spelling the labels fold to",
+          n.retire(" ALPHA ", source_id="KEEPER", reason=WHY)
+          == receipt)
+    check("and the retries wrote nothing", n.snapshot() == before)
+    for label, actor, reason in (
+            ("another reason", "keeper", "another reason"),
+            ("another actor", "root-a", WHY),
+            ("a stranger quoting the reason", "stranger", WHY),
+            ("another actor and reason", "root-z", "another reason")):
+        check(f"{label} is refused as a conflict, no trace",
               refused_clean(n, lambda: n.retire(
-                  "alpha", source_id=actor, reason="another reason")))
+                  "alpha", source_id=actor, reason=reason)))
+    check("a blank reason is no retry", refused_clean(
+        n, lambda: n.retire("alpha", source_id="keeper", reason=" ")))
     check("the first reason stands",
           n.associations["alpha"].retired_reason == WHY)
+
+
+@case
+def one_root_of_many_only_withdraws():
+    n = seeded()
+    log = len(n.transitions("alpha"))
+    n.retire("alpha", source_id="root-a", reason=WHY)
+    check("one of two roots does not retire the claim",
+          n.status("alpha") == "quarantine")
+    signed = n.transitions("alpha")[log:]
+    check("its withdrawal is on the record, signed and explained",
+          len(signed) == 1 and signed[0]["actor"] == "root-a"
+          and signed[0]["reason"] == WHY)
+    check("the claim carries no retirement reason",
+          not n.associations["alpha"].retired_reason)
+    check("and is still served", "alpha" in ranked(n))
+    refused(lambda: n.retire("alpha", source_id="ROOT-A", reason=WHY))
+    refused(lambda: n.retire("alpha", source_id="root-a",
+                             reason="asked again, louder"))
+    check("one root asking three times is still one root",
+          n.status("alpha") == "quarantine")
+    check("the other claim is untouched",
+          n.transitions("beta") == [] and n.status("beta")
+          == "quarantine")
+
+
+@case
+def all_roots_together_retire():
+    n = seeded()
+    n.retire("alpha", source_id="root-a", reason=WHY)
+    n = restored(n)
+    check("a lone withdrawal survives rollback as one",
+          n.status("alpha") == "quarantine")
+    n.retire("alpha", source_id="root-z", reason=WHY)
+    check("the last root to withdraw retires the claim",
+          n.status("alpha") == "retired"
+          and n.associations["alpha"].retired_reason == WHY)
+    check("and that round-trips",
+          restored(n).status("alpha") == "retired")
+    n = Nursery()
+    n.observe("o1", "solo", "solo", "root-s", parents=())
+    n.retire("solo", source_id="root-s", reason=WHY)
+    check("a claim's only root is all of its roots",
+          n.status("solo") == "retired")
+
+
+@case
+def attaching_as_a_root_buys_nothing():
+    # The two-call assassination: observe the target as an origin,
+    # then retire it as "a root". A refusal and a withdrawal that
+    # changes nothing are both accepted here; a retirement is not.
+    def solo():
+        n = Nursery()
+        n.observe("a1", "alpha", "alpha", "root-a", parents=())
+        return n
+
+    for label, make in (("quarantined", seeded), ("working", working),
+                        ("single-root", solo)):
+        n = make()
+        was = n.status("alpha")
+        for i, source in enumerate(("killer", "killer-2", "killer-3")):
+            n.observe(f"k{i}", "alpha", "alpha", source, parents=(),
+                      observed_at=2.0)
+        for source in ("killer", "killer-2", "killer-3"):
+            refused(lambda: n.retire("alpha", source_id=source,
+                                     reason="hostile"))
+        check(f"{label}: three attached roots cannot retire it",
+              n.status("alpha") == was)
+        check(f"{label}: it is still served", "alpha" in ranked(n))
+        check(f"{label}: nor after rollback",
+              restored(n).status("alpha") == was)
+        n.retire("alpha", source_id="keeper", reason=WHY)
+        check(f"{label}: the keeper still can",
+              n.status("alpha") == "retired")
 
 
 @case
@@ -209,7 +374,7 @@ def retire_after_supersede_is_refused():
 def promotion_is_closed():
     n = seeded()
     given("alpha is eligible", n.promotion_check("alpha")["eligible"])
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     before = n.snapshot()
     result = n.promote("alpha", actor="keeper", reason="try again")
     check("promote reports ineligible", result["eligible"] is False)
@@ -223,7 +388,7 @@ def promotion_is_closed():
 def observation_is_closed():
     for n in (seeded(), working()):
         was = n.status("alpha")
-        n.retire("alpha", source_id="root-a", reason=WHY)
+        n.retire("alpha", source_id="keeper", reason=WHY)
         for source in ("root-new", "root-a", "keeper"):
             check(f"retired from {was}: observe by {source} refused, "
                   "no trace", refused_clean(n, lambda: n.observe(
@@ -234,7 +399,7 @@ def observation_is_closed():
 @case
 def contradiction_is_closed():
     n = working()
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     for source in ("stranger", "keeper"):
         check(f"contradict by {source} refused, no trace",
               refused_clean(n, lambda: n.contradict(
@@ -261,7 +426,7 @@ def resolution_is_closed():
 @case
 def supersession_is_closed_on_both_sides():
     n = seeded()
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     check("retired claim cannot be superseded", refused_clean(
         n, lambda: n.supersede("alpha", "beta", source_id="keeper",
                                reason="restated")))
@@ -291,7 +456,7 @@ def margins_never_demote_it():
           twin.status("alpha") == "quarantine"
           and twin.associations["alpha"].margin_demoted)
     n = alone()
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     held = copy.deepcopy(n.associations["alpha"])
     rival_arrives(n)
     check("an arriving rival changes nothing on a retired claim",
@@ -324,7 +489,7 @@ def margins_never_restore_it():
     rival_leaves(twin)
     given("a live twin is restored", twin.status("alpha") == "working")
     n = demoted()
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     held = copy.deepcopy(n.associations["alpha"])
     rival_leaves(n)
     check("returning separation does not raise a retired claim",
@@ -343,7 +508,7 @@ def nothing_is_deleted():
     observations = copy.deepcopy(n.observations)
     events, log = list(n.events), n.transitions()
     old = copy.deepcopy(n.associations["alpha"])
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     now = n.associations["alpha"]
     check("every observation stands", n.observations == observations)
     check("the claim keeps its observations, doubts and counts",
@@ -362,7 +527,7 @@ def spent_roots_stay_spent():
     spent = n.associations["alpha"].consumed_roots
     shown = n.promotion_check("alpha")["consumed_roots"]
     given("graduating spent both roots", shown == ["root-a", "root-z"])
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     check("spent roots survive retirement",
           n.associations["alpha"].consumed_roots == spent)
     result = n.promotion_check("alpha")
@@ -381,7 +546,7 @@ def the_act_is_one_event_and_a_stored_reason():
     n = seeded()
     given("no retirement yet",
           not any(e[0] == "retire" for e in n.events))
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     acts = [e for e in n.events if e[0] == "retire"]
     check("exactly one retire event, naming the claim",
           len(acts) == 1 and "alpha" in acts[0][1:])
@@ -395,12 +560,12 @@ def the_act_is_one_event_and_a_stored_reason():
 def the_transition_log_signs_it():
     n = working()
     version = n.transitions("alpha")[-1]["version"]
-    n.retire("alpha", source_id="ROOT-A", reason=WHY)
+    n.retire("alpha", source_id=" KEEPER ", reason=WHY)
     entries = [e for e in n.transitions() if e["kind"] == "retire"]
     check("exactly one retire entry", len(entries) == 1)
     check("it names the claim", entries[0]["claim_key"] == "alpha")
     check("it names the actor, folded as every label is",
-          entries[0]["actor"] == "root-a")
+          entries[0]["actor"] == "keeper")
     check("it carries the reason", entries[0]["reason"] == WHY)
     check("it takes the claim's next version",
           entries[0]["version"] == version + 1)
@@ -426,11 +591,16 @@ def a_retired_claim_round_trips():
           and m.associations["alpha"].retired_reason == WHY)
     check("the signed entry survives",
           [e["kind"] for e in m.transitions("alpha")][-1] == "retire")
-    check("it is still terminal", refused_clean(
-        m, lambda: m.retire("alpha", source_id="keeper", reason=WHY))
-        and refused_clean(m, lambda: m.observe(
+    m.retire("alpha", source_id="keeper", reason=WHY)
+    check("a retry after rollback still writes nothing",
+          m.snapshot() == snap)
+    check("a conflict after rollback is still refused", refused_clean(
+        m, lambda: m.retire("alpha", source_id="root-a", reason=WHY)))
+    check("it is still terminal", refused_clean(m, lambda: m.observe(
             "a9", "alpha", "alpha", "root-new", parents=(),
             observed_at=9.0)))
+    check("migration leaves an honest current snapshot alone",
+          migrate_legacy_snapshot(copy.deepcopy(snap)) == (snap, []))
 
 
 @case
@@ -489,7 +659,7 @@ def replay_refuses_a_revival():
     # claim", asked inside replay, can refuse this one.
     n = seeded()
     given("alpha is eligible", n.promotion_check("alpha")["eligible"])
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     honest = carried(n.snapshot())
     target = Nursery()
     for label, reason in (("its reason wiped", ""),
@@ -511,7 +681,7 @@ def replay_refuses_life_after_retirement():
     # Self-consistent forgeries again: evidence that arrives after
     # the retirement, and a retired claim turned into a tombstone.
     n = seeded()
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    n.retire("alpha", source_id="keeper", reason=WHY)
     honest = carried(n.snapshot())
     target = Nursery()
 
@@ -603,25 +773,495 @@ PRE_JOINT = json.loads(
 
 @case
 def a_pre_joint_snapshot_still_loads():
-    given("the fixture predates the joint", not any(
+    given("the fixture predates the joint", PRE_JOINT["state"][
+        "version"] == 8 and not any(
         "retired_reason" in a
         for a in PRE_JOINT["state"]["associations"].values()))
     n = Nursery()
-    n.rollback(copy.deepcopy(PRE_JOINT))
-    given("its statuses come back", [n.status(k) for k in (
+    n.retire
+    check("a pre-joint version is not loaded as if it were current",
+          refused_clean(n, lambda: n.rollback(
+              copy.deepcopy(PRE_JOINT))))
+    snap, actions = migrate_legacy_snapshot(copy.deepcopy(PRE_JOINT))
+    check("migration converts it, and says so", (
+        "migrate_version", 8, nursery.SNAPSHOT_VERSION) in actions)
+    n.rollback(snap)
+    check("its statuses come back", [n.status(k) for k in (
         "alpha", "delta", "old", "head")] == [
         "working", "disputed", "superseded", "quarantine"])
-    n.retire("alpha", source_id="root-a", reason=WHY)
+    check("its audit log comes back",
+          n.transitions() == PRE_JOINT["transition_log"])
+    n.retire("alpha", source_id="keeper", reason=WHY)
     check("a claim from before the joint can be retired",
           n.status("alpha") == "retired"
           and n.associations["alpha"].retired_reason == WHY)
     check("no other claim gains a reason", not any(
         n.associations[k].retired_reason
         for k in ("delta", "old", "head")))
-    m = Nursery()
-    snap = carried(n.snapshot())
     check("and the result round-trips",
-          m.rollback(copy.deepcopy(snap)) == snap["sha256"])
+          restored(n).status("alpha") == "retired")
+
+
+# -- check-driven amendments -------------------------------------------
+@case
+def ordinary_reads_never_serve_it():
+    n = seeded(alpha=(1.0, 0.0), beta=(0.0, 1.0))
+    given("alpha is served first", served(n.retrieve((1.0, 0.0)))[0]
+          == "alpha" and "alpha" in ranked(n))
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    found = n.retrieve((1.0, 0.0))
+    check("retrieve does not serve a retired claim, even at its own "
+          "address", served(found) == ["beta"])
+    check("rank does not serve it", ranked(n) == ["beta"])
+    check("nor when the rank is seeded from a live claim",
+          ranked(n, seed_claims=("beta",)) == ["beta"])
+    row = audited(n, "alpha")
+    check("the audit path returns it, flagged and explained",
+          row["status"] == "retired" and row["retired_reason"] == WHY)
+    check("the audit path flags no live claim",
+          audited(n, "beta")["status"] == "quarantine")
+
+
+@case
+def an_empty_result_is_not_a_clean_slate():
+    n = seeded(alpha=(1.0, 0.0), beta=(0.0, 1.0))
+    n.retire
+    check("nothing retired, nothing counted",
+          excluded_count(n.retrieve((1.0, 0.0))) == 0)
+    n.retire("beta", source_id="keeper", reason=WHY)
+    check("one exclusion is counted beside a served claim",
+          excluded_count(n.retrieve((1.0, 0.0))) == 1)
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    found = n.retrieve((1.0, 0.0))
+    check("with everything retired the lookup abstains",
+          found["abstain"] is True and served(found) == [])
+    check("and says two were withheld", excluded_count(found) == 2)
+
+
+@case
+def re_proposing_retired_content_is_not_silent():
+    n = seeded(alpha=(1.0, 0.0), beta=(0.0, 1.0))
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    check("retrieve at the retired content names the retired claim",
+          "alpha" in retrieve_hits(n.retrieve((1.0, 0.0))))
+    seen = n.observe("n1", "alpha-again", "alpha", "root-new",
+                     parents=(), observed_at=3.0)
+    check("observing its content under a new key names it too",
+          "alpha" in observe_hits(seen))
+    fresh = n.observe("n2", "other", "something else entirely",
+                      "root-new", parents=(), observed_at=3.0)
+    check("unrelated content raises no signal",
+          not observe_hits(fresh))
+
+
+def rekeyed(n, claim="alpha-2", **kw):
+    for i, source in enumerate(("root-a", "root-z")):
+        n.observe(f"r{i}", claim, "alpha", source, parents=(),
+                  observed_at=5.0, **kw)
+
+
+@case
+def a_new_name_does_not_launder_it():
+    # Same content, same sources, new key. The promoted claim leaves
+    # spent roots behind; the disputed one leaves a doubt as well.
+    for label, disputed in (("spent", False),
+                            ("spent and disputed", True)):
+        for shape, kw in (("no vectors", {}),
+                          ("vectors", {"vector": (1.0, 0.0)})):
+            for when in ("after", "before"):
+                if when == "before" and not kw:
+                    continue  # already graduates on main; see the note
+                n = seeded(**({"alpha": (1.0, 0.0),
+                               "beta": (0.0, 1.0)} if kw else {}))
+                given("alpha graduates",
+                      n.promote("alpha")["eligible"])
+                if disputed:
+                    n.contradict("alpha", "c1", "doubt",
+                                 source_id="root-q")
+                if when == "before":
+                    rekeyed(n, **kw)
+                    given("the margin holds the copy back",
+                          not n.promotion_check("alpha-2")["eligible"])
+                n.retire("alpha", source_id="keeper", reason=WHY)
+                if when == "after":
+                    rekeyed(n, **kw)
+                n.promote("alpha-2")
+                check(f"{label}, {shape}, renamed {when} the "
+                      "retirement: the copy does not graduate",
+                      n.status("alpha-2") != "working")
+                check(f"{label}, {shape}, renamed {when} the "
+                      "retirement: nor after rollback", not
+                      restored(n).promotion_check("alpha-2")[
+                          "eligible"])
+    n = seeded()
+    given("alpha graduates", n.promote("alpha")["eligible"])
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    for i, source in enumerate(("root-a", "root-z")):
+        n.observe(f"s{i}", "unrelated", "a different finding", source,
+                  parents=(), observed_at=5.0)
+    check("the same sources may still graduate a different claim",
+          n.promotion_check("unrelated")["eligible"])
+
+
+@case
+def replay_refuses_a_laundered_name():
+    n = seeded()
+    given("alpha graduates", n.promote("alpha")["eligible"])
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    rekeyed(n)
+    snap = carried(n.snapshot())
+    snap["state"]["events"].append(["promote", "alpha-2"])
+    snap["state"]["associations"]["alpha-2"].update(
+        status="working", promotions=1,
+        consumed_roots=[["root-a", "root-a"], ["root-z", "root-z"]])
+    target = Nursery()
+    check("a history that graduates the renamed copy is refused",
+          refused_clean(target, lambda: target.rollback(
+              rehashed(snap))))
+
+
+def with_dependent():
+    """gamma rests on alpha; beta rests on nothing."""
+    n = working()
+    for oid, source in (("g1", "root-g"), ("g2", "root-h")):
+        n.observe(oid, "gamma", "gamma", source, parents=(),
+                  observed_at=1.0)
+    rests_on(n, "gamma", "alpha")
+    given("the dependent graduates", n.promote("gamma")["eligible"])
+    return n
+
+
+@case
+def retiring_a_working_claim_flags_its_dependents():
+    n = with_dependent()
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    check("a working claim is retirable", n.status("alpha")
+          == "retired")
+    check("its dependent is left standing",
+          n.status("gamma") == "working")
+
+    def flagged(m):
+        look = m.promotion_check("gamma")
+        return look["eligible"] is False and any(
+            "alpha" in r for r in look["reasons"])
+
+    check("but is flagged, naming the retired claim", flagged(n))
+    check("an independent claim is not flagged",
+          n.promotion_check("beta")["eligible"])
+    event = [e for e in n.events if e[0] == "retire"][-1]
+    check("the retire event lists the dependent",
+          any("gamma" in part for part in event[1:]))
+    check("and lists no claim that does not rest on it",
+          not any("beta" in part for part in event[1:]))
+    check("the flag survives rollback", flagged(restored(n)))
+
+
+@case
+def a_dependent_cannot_be_re_promoted():
+    twin, n = with_dependent(), with_dependent()
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    for m in (twin, n):
+        m.contradict("gamma", "c1", "doubt", source_id="root-q")
+        m.resolve("gamma", "c1", source_id="keeper",
+                  disposition="sustained")
+        m.observe("g3", "gamma", "gamma", "root-new", parents=(),
+                  observed_at=3.0)
+    given("a twin with a live base re-graduates",
+          twin.promote("gamma")["eligible"])
+    n.promote("gamma")
+    check("with its base retired, the dependent does not",
+          n.status("gamma") == "quarantine")
+
+
+@case
+def retirement_moots_its_own_doubts():
+    n = working()
+    n.contradict("alpha", "c1", "doubt", source_id="root-q")
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    doubts = audited(n, "alpha")["contradictions"]
+    check("the doubt is still there to read", list(doubts) == ["c1"])
+    check("and reads as moot by retirement",
+          doubts["c1"]["standing"] == MOOT)
+    check("nothing calls it unresolved", not any(
+        "unresolved" in r
+        for r in n.promotion_check("alpha")["reasons"]))
+    m = restored(n)
+    check("it reads the same after rollback",
+          audited(m, "alpha")["contradictions"]["c1"]["standing"]
+          == MOOT)
+
+
+@case
+def retirement_clears_no_other_claims_doubt():
+    # A doubt alpha's own source raised against beta, filed under
+    # alpha's name. Retiring alpha must not lift it off beta.
+    n = seeded()
+    n.contradict("beta", "alpha", "alpha contradicts this",
+                 source_id="root-a")
+    given("beta is blocked", not n.promotion_check("beta")["eligible"])
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    n.promote("beta")
+    check("beta is still disputed", n.status("beta") == "disputed")
+    check("by the same doubt",
+          list(n.associations["beta"].contradictions) == ["alpha"])
+    check("which its audit does not call moot",
+          audited(n, "beta")["contradictions"]["alpha"]["standing"]
+          != MOOT)
+    check("and rollback agrees",
+          restored(n).status("beta") == "disputed")
+    n.resolve("beta", "alpha", source_id="keeper")
+    check("resolving it is what lifts it",
+          n.promote("beta")["eligible"])
+
+
+@case
+def retire_leaves_no_margin_stale():
+    # beta was working until alpha arrived inside its margin. Whether
+    # alpha's geometry leaves with it is not ruled; that everyone's
+    # margin is settled by the time retire() returns is.
+    n = Nursery()
+    for oid, source in (("b1", "root-b"), ("b2", "root-c")):
+        n.observe(oid, "beta", "beta", source, parents=(),
+                  vector=(0.99, 0.14))
+    given("beta graduates", n.promote("beta")["eligible"])
+    n.observe("g1", "gamma", "gamma", "root-g", parents=(),
+              vector=(0.0, 1.0))
+    n.observe("a1", "alpha", "alpha", "root-a", parents=(),
+              vector=(1.0, 0.0))
+    given("alpha demoted beta", n.associations["beta"].margin_demoted)
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    snap = carried(n.snapshot())
+    m = Nursery()
+    check("a snapshot taken straight after retire() replays",
+          m.rollback(copy.deepcopy(snap)) == snap["sha256"]
+          and m.snapshot() == snap)
+    n._recheck_margins()
+    check("a second recheck finds nothing left to change",
+          n.snapshot() == snap)
+
+
+@case
+def no_edge_reaches_a_retired_claim():
+    n = seeded()
+    n.observe("g1", "gamma", "gamma", "root-g", parents=())
+    n.consolidate("alpha", "beta", source_id="s1")
+    n.consolidate("beta", "gamma", source_id="s1")
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    for a, b in (("alpha", "beta"), ("gamma", "alpha")):
+        check(f"consolidate {a}-{b} is refused, no trace",
+              refused_clean(n, lambda: n.consolidate(
+                  a, b, source_id="s2")))
+
+    def split(edges):
+        return ({k: w for k, w in edges.items() if "alpha" in k},
+                {k: w for k, w in edges.items() if "alpha" not in k})
+
+    held, live = split(n.edges)
+    n.decay_edges(0.5, source_id="keeper")
+    held_after, live_after = split(n.edges)
+    check("decay still reaches the live edges", live_after == {
+        k: w * 0.5 for k, w in live.items()} and live)
+    check("and moves no edge of the retired claim",
+          held_after == held)
+    check("and the history replays", restored(n).edges == n.edges)
+
+
+@case
+def no_chain_ends_in_a_retired_claim():
+    n = seeded()
+    n.observe("o1", "old", "old", "root-o", parents=())
+    n.supersede("old", "alpha", source_id="root-o", reason="restated")
+    given("alpha is the live head", n.canonical_head("old") == "alpha")
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    for key in ("old", "alpha"):
+        try:
+            head = n.canonical_head(key)
+        except ValueError:
+            head = None
+        check(f"canonical_head({key!r}) offers no retired claim",
+              head is None or n.status(head) != "retired")
+    check("observing the ancestor is still refused", refused_clean(
+        n, lambda: n.observe("o2", "old", "old", "root-o",
+                             parents=())))
+    check("the history replays",
+          restored(n).status("alpha") == "retired")
+
+
+@case
+def retirement_wins_a_race_with_promotion():
+    # The interleaving, not the threads: retire() lands after
+    # promote() has read its gate and before it writes. Terminal
+    # means retirement wins, whichever order they started in.
+    n = seeded()
+    gate, landed = n.promotion_check, []
+
+    def slow_gate(claim_key):
+        answer = gate(claim_key)
+        if not landed:
+            landed.append(answer["eligible"])
+            n.retire("alpha", source_id="keeper", reason=WHY)
+        return answer
+
+    n.promotion_check = slow_gate
+    refused(lambda: n.promote("alpha"))
+    del n.promotion_check
+    given("the gate had said yes when the retirement landed",
+          landed == [True])
+    check("the claim ends retired", n.status("alpha") == "retired")
+    check("the late promotion spent nothing and left no event",
+          not n.associations["alpha"].consumed_roots
+          and n.associations["alpha"].promotions == 0
+          and not any(e[0] == "promote" for e in n.events))
+    check("the log does not claim a promotion", [
+        e["kind"] for e in n.transitions("alpha")] == ["retire"])
+    check("and the history replays",
+          restored(n).status("alpha") == "retired")
+
+
+@case
+def a_retired_claim_without_a_reason_cannot_exist():
+    n = seeded()
+    n.retire("alpha", source_id="keeper", reason=WHY)
+    for label, kw in (("no reason", {}),
+                      ("empty", {"retired_reason": ""}),
+                      ("blank", {"retired_reason": " \n"}),
+                      ("None", {"retired_reason": None})):
+        check(f"the record itself refuses to be built: {label}",
+              refused(lambda: Association("x", status="retired",
+                                          **kw)))
+    check("with a reason it builds", Association(
+        "x", status="retired", retired_reason=WHY).retired_reason
+        == WHY)
+    # A pre-joint snapshot doctored to say "retired": migration must
+    # refuse it, and never fill the missing reason in by default.
+    for label, extra in (("no reason key", {}),
+                         ("an empty reason", {"retired_reason": ""}),
+                         ("even a reason", {"retired_reason": WHY})):
+        snap = copy.deepcopy(PRE_JOINT)
+        snap["state"]["associations"]["alpha"].update(
+            status="retired", **extra)
+        check("migration refuses a pre-joint claim marked retired "
+              f"with {label}",
+              refused(lambda: migrated(rehashed(snap))))
+    snap = carried(n.snapshot())
+    for label, value in (("empty", ""), ("blank", " ")):
+        forged = copy.deepcopy(snap)
+        forged["state"]["associations"]["alpha"][
+            "retired_reason"] = value
+        check(f"neither rollback nor migration accepts one: {label}",
+              refused(lambda: Nursery().rollback(
+                  copy.deepcopy(rehashed(forged))))
+              and refused(lambda: migrated(rehashed(forged))))
+        # Blank in the history as well, so that nothing disagrees: the
+        # reason itself has to be asked for. Then the same relabelled
+        # as an older version, with the key gone, to tempt a default.
+        for event in forged["state"]["events"]:
+            event[:] = [value if part == WHY else part
+                        for part in event]
+        given("the history no longer holds the reason",
+              WHY not in json.dumps(forged["state"]["events"]))
+        check(f"nor one whose history is {label} too",
+              refused(lambda: Nursery().rollback(
+                  copy.deepcopy(rehashed(forged))))
+              and refused(lambda: migrated(rehashed(forged))))
+        forged["state"]["version"] = 8
+        forged["state"]["associations"]["alpha"].pop("retired_reason")
+        check(f"nor the same dressed as a version 8 snapshot: {label}",
+              refused(lambda: migrated(rehashed(forged))))
+
+
+FROZEN = Path(__file__).resolve().parent / "frozen" \
+    / "nursery_17f4ec8.py"
+FROZEN_SHA = ("000e856f589ad9d7c1cd95df793f45ce"
+              "3624c0f5d2e1d0a977330f560b26c9a5")
+
+
+def pre_joint_module():
+    given("the frozen validator is main 17f4ec8's, byte for byte",
+          hashlib.sha256(FROZEN.read_bytes()).hexdigest()
+          == FROZEN_SHA)
+    spec = importlib.util.spec_from_file_location(
+        "nursery_17f4ec8", FROZEN)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@case
+def an_old_validator_refuses_a_new_snapshot():
+    old = pre_joint_module()
+    n = old.Nursery()
+    n.rollback(copy.deepcopy(PRE_JOINT))
+    given("the old validator still works", n.status("alpha")
+          == "working")
+    new = retired_nursery()
+    snap = carried(new.snapshot())
+    check("the joint raised the snapshot version",
+          type(nursery.SNAPSHOT_VERSION) is int
+          and nursery.SNAPSHOT_VERSION > old.SNAPSHOT_VERSION
+          and snap["state"]["version"] == nursery.SNAPSHOT_VERSION)
+    check("the old validator refuses the new snapshot, and is left "
+          "as it was", refused_clean(
+              n, lambda: n.rollback(copy.deepcopy(snap))))
+    check("the old migration refuses it too", refused(
+        lambda: old.migrate_legacy_snapshot(copy.deepcopy(snap))))
+    snap["state"]["version"] = old.SNAPSHOT_VERSION
+    check("and it is refused even relabelled as an old one",
+          refused_clean(n, lambda: n.rollback(
+              copy.deepcopy(rehashed(snap)))))
+
+
+@case
+def every_event_kind_is_handled_everywhere():
+    # Read from the source, so a kind added later is held to it too.
+    Nursery().retire
+    tree = ast.parse(Path(nursery.__file__).read_text())
+    functions = {f.name: f for f in ast.walk(tree)
+                 if isinstance(f, ast.FunctionDef)}
+
+    def strings(node):
+        return {c.value for c in ast.walk(node)
+                if isinstance(c, ast.Constant)
+                and isinstance(c.value, str)}
+
+    def kinds(node, function):
+        """The event kinds an expression can be: a tuple's first
+        element, through concatenation and local names."""
+        if isinstance(node, ast.BinOp):
+            return kinds(node.left, function)
+        if isinstance(node, ast.Tuple) \
+                and isinstance(node.elts[0], ast.Constant):
+            return {node.elts[0].value}
+        if isinstance(node, ast.Name):
+            return {k for a in ast.walk(function)
+                    if isinstance(a, ast.Assign) and any(
+                        isinstance(t, ast.Name) and t.id == node.id
+                        for t in a.targets)
+                    for k in kinds(a.value, function)}
+        return set()
+
+    written = set()
+    for function in functions.values():
+        for call in ast.walk(function):
+            if isinstance(call, ast.Call) \
+                    and isinstance(call.func, ast.Attribute) \
+                    and call.func.attr == "append" \
+                    and isinstance(call.func.value, ast.Attribute) \
+                    and call.func.value.attr == "events":
+                found = kinds(call.args[0], function)
+                check(f"{function.name} writes an event whose kind "
+                      "this scan can read", found)
+                written |= found
+    given("the scan sees the kinds main already writes",
+          {"observe", "promote", "supersede", "retrieve"} <= written)
+    check("retire is an event kind", "retire" in written)
+    for site in ("rollback", "_replay_events",
+                 "_migrate_legacy_snapshot"):
+        missing = sorted(written - strings(functions[site]))
+        check(f"{site} handles every kind that is written"
+              + (f"; missing {missing}" if missing else ""),
+              not missing)
 
 
 def main():
