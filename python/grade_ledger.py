@@ -3410,7 +3410,7 @@ class GradeLedgerWriter:
         # hash forgery can, unless hmac_key is set (see __init__).
         cols=[c[0] for c in self.db.execute("SELECT * FROM grade_ledger LIMIT 0").description]
         fams=set()
-        for row in self.db.execute("SELECT * FROM grade_ledger WHERE claim_id=? AND verdict IN ('proven','working-but-certified') AND support>0",(claim_id,)):
+        for row in self.db.execute("SELECT * FROM grade_ledger WHERE claim_id=? AND relation='supports' AND verdict IN ('proven','working-but-certified') AND support>0",(claim_id,)):
             d=dict(zip(cols,row))
             if d.get("guard_kind") not in CORROBORATING: continue
             h=d.pop("entry_hash"); d.pop("seq")
