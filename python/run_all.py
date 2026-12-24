@@ -36,6 +36,8 @@ ENTRIES = [
      "60 varied cases; support-0 drawer exclusion; date-quote joint: dates, versions, lists and grouped money never crash, each supports only itself", {}),
     ("test_grade_ledger_reader.py", ["test_grade_ledger_reader.py"], 0,
      "writer/reader split", {}),
+    ("test_grade_ledger_relation.py", ["test_grade_ledger_relation.py"], 0,
+     "relation gate in corroboration(): a contradicts row mints no corroboration (Gemini diff 4, applied Dec 24, 2026)", {}),
     ("test_grade_ledger_semantic.py", ["test_grade_ledger_semantic.py"], 0,
      "12 paraphrases mean 0.85 (baseline 0.555); antonym/numeric caps", {}),
     ("no_hard_drive.py", ["no_hard_drive.py"], 0,
