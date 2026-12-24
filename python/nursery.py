@@ -516,6 +516,13 @@ class Nursery:
         self.edge_sources = {}       # (a, b) -> {(source, sign)}
         self.events = []             # event log; retrieve = count marker
         self.retrievals = 0
+        self.transition_log = []     # signed audit of status transitions
+        # (joint 1, Dec 24, 2026): every transition records its kind,
+        # actor and reason, with a per-claim version. The events list
+        # stays byte-for-byte what it was -- replay parses it
+        # positionally in four places -- so the signatures ride here.
+        # An unsigned transition records actor=None: the log shows
+        # the absence; it never invents a signer.
 
     # -- provenance ----------------------------------------------------
     def observe(self, obs_id, claim_key, content, source_id, *,
@@ -663,6 +670,8 @@ class Nursery:
                     assoc.margin_demoted = True
                     assoc.demotions += 1
                     self.events.append(("demote_margin", key, veto))
+                    self._log_transition("demote_margin", key, None,
+                                         veto)
             elif assoc.status == "quarantine" and assoc.margin_demoted \
                     and assoc.promotions >= 1 \
                     and not assoc.contradictions:
@@ -674,6 +683,8 @@ class Nursery:
                     assoc.status = "working"
                     assoc.margin_demoted = False
                     self.events.append(("restore_margin", key))
+                    self._log_transition("restore_margin", key, None,
+                                         "margin separation returned")
 
     def root_keys_for(self, claim_key):
         """Every root of a claim as (bare, full) key pairs -- both
@@ -838,6 +849,7 @@ class Nursery:
         self.events.append(
             ("supersede", old_key, new_key, source_id, source_keys[0],
              reason))
+        self._log_transition("supersede", old_key, source_id, reason)
         self._settle_bridges(new_key, befores, own | new.consumed_roots)
         self._recheck_margins()
         return new_key
@@ -1179,13 +1191,39 @@ class Nursery:
                 "contradictions": dict(assoc.contradictions),
                 "reasons": reasons}
 
-    def promote(self, claim_key):
+    def _log_transition(self, kind, claim_key, actor, reason):
+        version = 1 + sum(1 for e in self.transition_log
+                          if e["claim_key"] == claim_key)
+        self.transition_log.append(
+            {"seq": len(self.transition_log) + 1, "kind": kind,
+             "claim_key": claim_key, "actor": actor, "reason": reason,
+             "version": version})
+
+    def transitions(self, claim_key=None):
+        """The signed transition audit, oldest first (copies).
+
+        Every status transition since this nursery was built, with
+        the actor and reason it carried -- or None / "" where it
+        carried none. Automatic transitions (the margin veto) sign
+        as actor=None with the mechanism named in the reason.
+        """
+        if claim_key is not None:
+            claim_key = _label(claim_key, "claim_key")
+        return [dict(e) for e in self.transition_log
+                if claim_key is None or e["claim_key"] == claim_key]
+
+    def promote(self, claim_key, *, actor=None, reason=""):
         claim_key = _label(claim_key, "claim_key")
+        if actor is not None:
+            actor = _label(actor, "actor")
+        if not isinstance(reason, str) or len(reason) > 10000:
+            raise ValueError("reason must be a string <= 10000 chars")
         check = self.promotion_check(claim_key)
         assoc = self.associations[claim_key]
         if check["eligible"] and assoc.status != "working":
             assoc.status = "working"
             assoc.promotions += 1
+            self._log_transition("promote", claim_key, actor, reason)
             # Union, never overwrite: roots carried from a
             # supersession ancestor stay spent across the chain.
             # Spent roots are key PAIRS: spending a group spends
@@ -1230,6 +1268,8 @@ class Nursery:
         self.events.append(
             ("contradict", claim_key, contradiction_id, source_id,
              source_keys[0]))
+        self._log_transition("contradict", claim_key, source_id,
+                             reason)
         return assoc.status
 
     def resolve(self, claim_key, contradiction_id, *, source_id,
@@ -1303,6 +1343,8 @@ class Nursery:
                 assoc.status = "quarantine"
         self.events.append(("resolve", claim_key, contradiction_id,
                             source_id, source_keys[0], disposition))
+        self._log_transition("resolve", claim_key, source_id,
+                             disposition)
         return assoc.status
 
     def consolidate(self, claim_a, claim_b, *, source_id, strength=1.0):
@@ -1443,7 +1485,9 @@ class Nursery:
     def snapshot(self):
         state = self._canonical_state()
         blob = json.dumps(state, sort_keys=True, allow_nan=False).encode()
-        return {"sha256": hashlib.sha256(blob).hexdigest(), "state": state}
+        return {"sha256": hashlib.sha256(blob).hexdigest(), "state": state,
+                "transition_log": [dict(e)
+                                   for e in self.transition_log]}
 
     def _replay_events(self, state, obs, assocs, bad):
         """Replay history; final state must be its exact result.
@@ -1787,8 +1831,11 @@ class Nursery:
         def bad(msg):
             raise ValueError(f"snapshot inconsistent: {msg}")
         if not isinstance(snapshot, dict) or \
-                set(snapshot) != {"sha256", "state"}:
-            bad("snapshot must have exactly sha256 and state")
+                not {"sha256", "state"} <= set(snapshot) or \
+                not set(snapshot) <= {"sha256", "state",
+                                      "transition_log"}:
+            bad("snapshot must have sha256 and state, and may carry "
+                "a transition_log")
         state = snapshot["state"]
         if not isinstance(snapshot["sha256"], str) or \
                 not isinstance(state, dict):
@@ -2360,6 +2407,29 @@ class Nursery:
                 bad("working inside Hopfield margin of a rival "
                     "or degenerate (Invariant 7e, live veto)")
         _load(self)
+        # The transition log rides beside the hashed state (it is
+        # audit, not state: replay cannot rebuild signatures the
+        # events never carried). A snapshot that carries one
+        # restores it, lightly validated; a pre-log snapshot clears
+        # it -- the restored nursery's history predates the log.
+        saved_log = snapshot.get("transition_log")
+        if saved_log is None:
+            self.transition_log = []
+        else:
+            if not isinstance(saved_log, list) or any(
+                    not isinstance(e, dict)
+                    or set(e) != {"seq", "kind", "claim_key", "actor",
+                                  "reason", "version"}
+                    or not isinstance(e["seq"], int)
+                    or not isinstance(e["version"], int)
+                    or not isinstance(e["kind"], str)
+                    or not isinstance(e["claim_key"], str)
+                    or not (e["actor"] is None
+                            or isinstance(e["actor"], str))
+                    or not isinstance(e["reason"], str)
+                    for e in saved_log):
+                bad("transition_log entries malformed")
+            self.transition_log = [dict(e) for e in saved_log]
         return self.snapshot()["sha256"]
 
 
@@ -2451,8 +2521,10 @@ def _migrate_legacy_snapshot(snapshot):
     def refuse(msg):
         raise ValueError(f"migration refused: {msg}")
     if not isinstance(snapshot, dict) or \
-            set(snapshot) != {"sha256", "state"}:
-        refuse("snapshot must have exactly sha256 and state")
+            not {"sha256", "state"} <= set(snapshot) or \
+            not set(snapshot) <= {"sha256", "state", "transition_log"}:
+        refuse("snapshot must have sha256 and state, and may carry "
+               "a transition_log")
     if not isinstance(snapshot["sha256"], str) or \
             not isinstance(snapshot["state"], dict):
         refuse("sha256/state types")
@@ -2864,6 +2936,11 @@ def _migrate_legacy_snapshot(snapshot):
                       allow_nan=False).encode()
     migrated = {"sha256": hashlib.sha256(blob).hexdigest(),
                 "state": state}
+    if "transition_log" in snapshot:
+        # The log is audit, not state: migration repairs state and
+        # carries the audit through untouched.
+        migrated["transition_log"] = copy.deepcopy(
+            snapshot["transition_log"])
     try:
         scratch.rollback(copy.deepcopy(migrated))
     except ValueError as exc:
