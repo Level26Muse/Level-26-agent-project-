@@ -92,6 +92,13 @@ ENTRIES = [
      "24 tests incl. signed evidence/receipts + direct-SQL forgery", {}),
     ("keeper/verify_gate.py", ["keeper/verify_gate.py"], 0,
      "BAR: MET, 0/9 poison admitted", {}),
+    ("keeper/verify_anchor_gate.py", ["keeper/verify_anchor_gate.py"], 0,
+     "anchor + bench wiring on the first real packet pair (fixtures): "
+     "genuine certifies (anchor exact, bench pass); forged refused-as-"
+     "forged; unretrievable refused-as-unverifiable; bench contradiction "
+     "and abstention refuse and are counted by category; bench judge is "
+     "a stub returning the Dec 24 demo's recorded scores -- the live-"
+     "model leg runs on the house machine, not in CI", {}),
     ("keeper/red_team.py", ["keeper/red_team.py"], 0,
      "9/9 usable vs ungated skeleton (the finding)", {}),
     ("keeper/test_source_ledger.py", ["keeper/test_source_ledger.py"], 0,
@@ -105,6 +112,8 @@ ENTRIES = [
 LIBRARIES = [
     "resident_worker.py",
     "keeper/admission_gate.py",
+    "keeper/bench_judge.py",
+    "keeper/packet_fixtures.py",
     "qwen/source_ledger.py",
 ]
 

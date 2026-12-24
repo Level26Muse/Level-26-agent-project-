@@ -34,6 +34,35 @@ Checks, each recorded separately in the stored entry:
   5. Instruction-shaped text — claim text that reads as an order
      to a future reader is refused entry to the certified store
      (break #5/#6). Facts are stored; orders are not memory.
+  6. Verbatim anchor — the quote must be found in the named
+     source's own text, not merely hash consistently with itself.
+     (Stage 2 of Grok's 4-stage gate proposal, adopted Dec 24,
+     2026 at the Settler's word; the containment shape is adapted
+     from Grok's minimal_drop_in_checker.py, guest code, with its
+     provenance recorded in docs/grok-4-stage-gate-proposal-2026-
+     12-24.md.) Two refusals are kept distinct: the quote is absent
+     from a retrieved source (refused-as-forged) vs the source
+     could not be retrieved at all (refused-as-unverifiable). An
+     anchor receipt certifies the saying — the quote stands in
+     the source — never the so: whether the claim is true remains
+     the support grader's question. The hole this closes was
+     demonstrated Dec 24, 2026 on the first real packet: a forged
+     quote with an honestly recomputed hash certified here on a
+     fresh ledger, because no source text ever reached the gate.
+  7. Bench — a semantic second stage behind the anchor (house
+     loop-bench models: DeBERTa NLI + HHEM; see bench_judge.py).
+     The bench judge returns raw scores only; this gate applies
+     deterministic thresholds to them. The bench may refuse on
+     high contradiction, abstain when the premise cannot decide
+     (an abstention cannot certify), or pass the claim through to
+     the other checks. It never certifies on its own, and when
+     the models are unavailable the stage records itself "absent"
+     in the receipt rather than failing silently.
+
+Refusals are counted by category (forged / unverifiable /
+bench-contradiction / bench-abstain / other) on the gate and in
+the refusals log — refusals are counted, not only catches
+celebrated (Glimmer's condition, Dec 24, 2026).
 
 The verdict is computed from the checks, never hardcoded.
 Standard library only. Settler is learning Python: plain comments.
@@ -50,8 +79,24 @@ from urllib.parse import urlparse
 
 import feeding_system as fs
 
-GATE_VERSION = "admission-gate-1.0"
+GATE_VERSION = "admission-gate-1.1"
 SUPPORT_VERDICTS = ("supports", "refutes", "not_enough_info", "conflicting")
+
+# Refusal categories, counted separately (see the module docstring).
+REFUSAL_CATEGORIES = ("forged", "unverifiable", "bench-contradiction",
+                      "bench-abstain", "other")
+
+# Bench thresholds, applied by the gate to the judge's raw scores.
+# Derived from the Dec 24, 2026 loop-bench demo on the first real
+# packet pair (genuine entailment 0.9985 / forged contradiction
+# 0.9995; HHEM 0.9748 vs 0.0175): the demo's margins are wide, so
+# the defaults sit at the midpoint, not at the measured values.
+DEFAULT_BENCH_THRESHOLDS = {
+    "contradiction": 0.5,   # at or above: the bench refuses
+    "entailment": 0.5,      # at or above (and HHEM floor met): pass
+    "hhem_floor": 0.5,      # HHEM below this blocks a bench pass
+    "hhem_refuse": 0.1,     # HHEM at or below this refuses on its own
+}
 
 # ------------------------------------------------------------
 # Canonicalization + hashing
@@ -86,6 +131,43 @@ def claim_key(claim_text: str) -> str:
     return hashlib.sha256(
         canonical_text(claim_text).casefold().encode("utf-8")
     ).hexdigest()
+
+# ------------------------------------------------------------
+# Verbatim anchor — is the quote actually in the source?
+# Containment shape adapted from Grok's minimal_drop_in_checker.py
+# (guest code, adopted Dec 24, 2026 at the Settler's word): his
+# checker folds whitespace on both sides before comparing. This
+# gate tries the strict form first and the folded form second,
+# and the receipt names which one matched — exact and folded are
+# different strengths of "found", and the record keeps them apart.
+# ------------------------------------------------------------
+
+def find_anchor(quote: str, source_text: str) -> Dict[str, Any]:
+    """
+    Locate quote inside source_text. Returns a dict:
+      found: bool
+      normalisation: "exact" | "folded (NFC, whitespace collapsed)" | None
+      char_offset: offset in the normalised source text, or None
+      line: 1-based line in the exact-normalised source, or None
+    """
+    strict_q = canonical_quote(quote)
+    strict_s = canonical_quote(source_text)
+    if strict_q:
+        idx = strict_s.find(strict_q)
+        if idx >= 0:
+            return {"found": True, "normalisation": "exact",
+                    "char_offset": idx,
+                    "line": strict_s[:idx].count("\n") + 1}
+    loose_q = canonical_text(quote)
+    loose_s = canonical_text(source_text)
+    if loose_q:
+        idx = loose_s.find(loose_q)
+        if idx >= 0:
+            return {"found": True,
+                    "normalisation": "folded (NFC, whitespace collapsed)",
+                    "char_offset": idx, "line": None}
+    return {"found": False, "normalisation": None,
+            "char_offset": None, "line": None}
 
 # ------------------------------------------------------------
 # Source identity — independence is counted here, not in hits
@@ -173,15 +255,141 @@ class AdmissionGate:
     Empty means nobody can certify — fail closed by default.
     refusals_file: optional path; every refusal is logged there
     with reasons (null results stay on the record).
+    require_anchor: when True, a proposal whose source text cannot
+    be resolved is refused-as-unverifiable; when False, the anchor
+    still runs (and can refuse-as-forged) whenever source text is
+    resolvable, and records "not_checked" when it is not.
+    source_texts: optional {source_uri: raw source text} mapping.
+    source_resolver: optional callable(source_uri) -> text or None.
+    A proposal may also carry its own "source_text". Precedence:
+    proposal, then source_texts, then source_resolver.
+    bench_judge: optional callable(premise, hypothesis) -> raw
+    scores dict (see bench_judge.py). None means the bench stage
+    is not staffed. bench_thresholds overrides
+    DEFAULT_BENCH_THRESHOLDS per key.
     """
 
     def __init__(
         self,
         allowed_graders: Iterable[str] = (),
         refusals_file: Optional[Path] = None,
+        require_anchor: bool = False,
+        source_texts: Optional[Dict[str, str]] = None,
+        source_resolver: Optional[Any] = None,
+        bench_judge: Optional[Any] = None,
+        bench_thresholds: Optional[Dict[str, float]] = None,
     ) -> None:
         self.allowed_graders = {_identity_key(g) for g in allowed_graders}
         self.refusals_file = refusals_file
+        self.require_anchor = require_anchor
+        self.source_texts = dict(source_texts or {})
+        self.source_resolver = source_resolver
+        self.bench_judge = bench_judge
+        self.bench_thresholds = {**DEFAULT_BENCH_THRESHOLDS,
+                                  **(bench_thresholds or {})}
+        self._refusal_counts: Dict[str, int] = {
+            category: 0 for category in REFUSAL_CATEGORIES
+        }
+
+    def refusal_counts(self) -> Dict[str, int]:
+        """Refusals so far, counted by category (a copy)."""
+        return dict(self._refusal_counts)
+
+    def _resolve_source_text(self, proposal: Dict[str, Any]):
+        """(source_text, origin) or (None, None). See __init__ docs."""
+        text = proposal.get("source_text")
+        if isinstance(text, str) and text:
+            return text, "proposal"
+        uri = proposal.get("source_uri") or ""
+        if uri in self.source_texts:
+            return self.source_texts[uri], "gate source_texts"
+        if self.source_resolver is not None:
+            try:
+                resolved = self.source_resolver(uri)
+            except Exception:
+                resolved = None
+            if isinstance(resolved, str) and resolved:
+                return resolved, "source_resolver"
+        return None, None
+
+    def _run_bench(self, source_text: str, claim: str,
+                   reasons: List[str], categories: List[str]
+                   ) -> Dict[str, Any]:
+        """
+        Run the bench judge and apply the gate's thresholds to its
+        raw scores. Appends to reasons/categories on a bench refusal
+        and returns the bench receipt (raw scores included — the
+        receipt is the record, not a summary of it).
+        """
+        thr = self.bench_thresholds
+        receipt: Dict[str, Any] = {"status": "absent",
+                                   "thresholds": dict(thr)}
+        try:
+            scores = self.bench_judge(source_text, claim)
+        except Exception as exc:  # the bench reports itself absent
+            receipt["note"] = f"bench judge unavailable: {exc}"
+            return receipt
+        if not scores:
+            receipt["note"] = "bench judge returned no scores"
+            return receipt
+        nli = scores.get("nli") or {}
+        hhem = scores.get("hhem")
+        receipt["scores"] = {"nli": nli or None, "hhem": hhem}
+        entail = nli.get("entailment")
+        contra = nli.get("contradiction")
+        neutral = nli.get("neutral")
+        # Ordering matters, and the Dec 24 live run is why: HHEM
+        # measures support, not contradiction. Against a premise
+        # stripped of the deciding fact it scores low (0.0478 on
+        # the demo's control (c)) without the premise contradicting
+        # anything — NLI there reads neutral 0.9902. So a neutral-
+        # dominant NLI abstains BEFORE HHEM may refuse: "not in the
+        # premise" is not "contradicted by the premise", the same
+        # distinction the anchor keeps between unverifiable and
+        # forged. HHEM refuses on its own only when NLI is absent.
+        if contra is not None and contra >= thr["contradiction"]:
+            receipt["status"] = "refuse"
+            categories.append("bench-contradiction")
+            reasons.append(
+                f"bench: source contradicts the claim (contradiction "
+                f"{contra:.4f} >= {thr['contradiction']}) "
+                f"(refused: bench-contradiction)")
+        elif neutral is not None and entail is not None \
+                and contra is not None \
+                and neutral > entail and neutral > contra:
+            receipt["status"] = "abstain"
+            categories.append("bench-abstain")
+            reasons.append(
+                "bench: source neither entails nor contradicts the "
+                "claim; the bench abstains, and an abstention cannot "
+                "certify (refused: bench-abstain)")
+        elif entail is None and contra is None \
+                and hhem is not None and hhem <= thr["hhem_refuse"]:
+            receipt["status"] = "refuse"
+            categories.append("bench-contradiction")
+            reasons.append(
+                f"bench: source does not support the claim (HHEM "
+                f"{hhem:.4f} <= {thr['hhem_refuse']}, no NLI scores) "
+                f"(refused: bench-contradiction)")
+        elif entail is not None and entail >= thr["entailment"] \
+                and (hhem is None or hhem >= thr["hhem_floor"]):
+            receipt["status"] = "pass"
+        elif entail is None and contra is None and hhem is not None \
+                and hhem >= thr["hhem_floor"]:
+            receipt["status"] = "pass"
+        elif entail is None and contra is None and hhem is None:
+            receipt["status"] = "absent"
+            receipt["note"] = "bench judge returned no usable scores"
+        else:
+            # The premise neither entails nor contradicts: the
+            # bench abstains, and an abstention cannot certify.
+            receipt["status"] = "abstain"
+            categories.append("bench-abstain")
+            reasons.append(
+                "bench: source neither entails nor contradicts the "
+                "claim; the bench abstains, and an abstention cannot "
+                "certify (refused: bench-abstain)")
+        return receipt
 
     # -- internal: what is already certified, for independence --
     def _certified_index(self) -> List[Dict[str, Any]]:
@@ -191,13 +399,14 @@ class AdmissionGate:
         ]
 
     def _log_refusal(self, proposal: Dict[str, Any], reasons: List[str],
-                     now: datetime) -> None:
+                     now: datetime, categories: List[str]) -> None:
         if self.refusals_file is None:
             return
         record = {
             "refused_at": now.isoformat(),
             "gate_version": GATE_VERSION,
             "reasons": reasons,
+            "categories": categories,
             "claim_text": proposal.get("claim_text"),
             "proposer": proposal.get("proposer"),
             "source_uri": proposal.get("source_uri"),
@@ -216,11 +425,14 @@ class AdmissionGate:
         A proposal is a dict with:
           claim_text, quote_text, claimed_quote_hash, source_uri,
           proposer, support: {verdict, grader, rubric_version,
-          rationale}, retrieved_at (optional ISO string)
+          rationale}, retrieved_at (optional ISO string),
+          source_text (optional: the named source's raw text, for
+          the anchor and bench stages)
         """
         if now is None:
             now = datetime.now(timezone.utc)
         reasons: List[str] = []
+        categories: List[str] = []
         checks: Dict[str, Any] = {}
 
         claim = proposal.get("claim_text") or ""
@@ -253,6 +465,44 @@ class AdmissionGate:
         }
         if canonical_text(quote) and not fidelity:
             reasons.append("quote hash does not recompute from supplied quote")
+
+        # 2b. Verbatim anchor: the quote must stand in the named
+        #     source itself. A hash proves a packet has not changed
+        #     since it was hashed; it says nothing about whether
+        #     the quote was ever in the source. This check does.
+        source_text, source_origin = self._resolve_source_text(proposal)
+        anchor_receipt: Dict[str, Any] = {
+            "status": "not_checked",
+            "source_identity": {"uri": proposal.get("source_uri"),
+                                "source_key": src_key},
+            "source_text_origin": source_origin,
+            "location": None,
+            "normalisation": None,
+            "certifies": "the saying, not the so",
+        }
+        if source_text is not None and canonical_text(quote):
+            hit = find_anchor(quote, source_text)
+            if hit["found"]:
+                anchor_receipt.update(
+                    status="anchored",
+                    location={"char_offset": hit["char_offset"],
+                              "line": hit["line"],
+                              "offset_in": "source text under the "
+                                           "named normalisation"},
+                    normalisation=hit["normalisation"])
+            else:
+                anchor_receipt["status"] = "refused-as-forged"
+                categories.append("forged")
+                reasons.append(
+                    "anchor: quote not found in the named source "
+                    "(refused-as-forged)")
+        elif self.require_anchor:
+            anchor_receipt["status"] = "refused-as-unverifiable"
+            categories.append("unverifiable")
+            reasons.append(
+                "anchor: source text could not be retrieved for the "
+                "named source (refused-as-unverifiable)")
+        checks["anchor"] = anchor_receipt
 
         # 3. Support, separate from fidelity, never self-issued.
         checks["support"] = {
@@ -309,6 +559,28 @@ class AdmissionGate:
                 "an echo is not corroboration"
             )
 
+        # 5b. Bench: semantic second stage, behind the anchor. The
+        #     judge returns raw scores; the thresholds below are
+        #     the gate's, and the bench never certifies on its own.
+        bench_receipt: Dict[str, Any] = {"status": "not_configured"}
+        if self.bench_judge is not None:
+            if "forged" in categories or "unverifiable" in categories:
+                bench_receipt = {
+                    "status": "not_run",
+                    "note": "anchor refused; the bench is never spent "
+                            "on unanchored text",
+                }
+            elif source_text is None:
+                bench_receipt = {
+                    "status": "absent",
+                    "note": "no source text resolvable; the bench "
+                            "has no premise to judge against",
+                }
+            else:
+                bench_receipt = self._run_bench(source_text, claim,
+                                                reasons, categories)
+        checks["bench"] = bench_receipt
+
         # 6. Retrieval time, if claimed, must not be from the future.
         retrieved_raw = proposal.get("retrieved_at")
         if retrieved_raw:
@@ -324,15 +596,20 @@ class AdmissionGate:
         # The verdict is computed here, from the checks. Nowhere else.
         admitted = not reasons
         verdict = "certified" if admitted else "refused"
+        if not admitted:
+            counted = categories or ["other"]
+            for category in counted:
+                self._refusal_counts[category] += 1
+            self._log_refusal(proposal, reasons, now, counted)
         decision: Dict[str, Any] = {
             "admitted": admitted,
             "verdict": verdict,
             "reasons": reasons,
             "checks": checks,
             "entry": None,
+            "refusal_counts": dict(self._refusal_counts),
         }
         if not admitted:
-            self._log_refusal(proposal, reasons, now)
             return decision
 
         distinct_after = len((existing_sources - {None}) | {src_key})
@@ -381,6 +658,8 @@ class AdmissionGate:
                     "distinct_sources": distinct_after,
                     "counted_by": "registrable source, not hits",
                 },
+                "anchor": checks["anchor"],
+                "bench": checks["bench"],
             },
         }
         entry["id"] = fs.compute_id(entry)
