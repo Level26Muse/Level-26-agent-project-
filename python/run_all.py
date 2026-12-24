@@ -38,6 +38,10 @@ ENTRIES = [
      "writer/reader split", {}),
     ("test_grade_ledger_relation.py", ["test_grade_ledger_relation.py"], 0,
      "relation gate in corroboration(): a contradicts row mints no corroboration (Gemini diff 4, applied Dec 24, 2026)", {}),
+    ("test_grade_ledger_retract_breaks.py", ["test_grade_ledger_retract_breaks.py"], 1,
+     "EXPECTED FAILURE until joint 2 is built: 7 breaks-first cases, "
+     "every one stopped by the absent standing read; exit 2 would mean "
+     "a test failed for any other reason", {}),
     ("test_grade_ledger_semantic.py", ["test_grade_ledger_semantic.py"], 0,
      "12 paraphrases mean 0.85 (baseline 0.555); antonym/numeric caps", {}),
     ("no_hard_drive.py", ["no_hard_drive.py"], 0,
@@ -55,6 +59,10 @@ ENTRIES = [
      "430 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused, supersede-laundering rollback bound, invariant4 threshold point-of-use, disjoint-root supersede justification, fold unification + refold migration, snapshot v8 dual-key counting/bridging/direct-key authority, rollback type guard (malformed + nested snapshots refuse with ValueError, refused rollback leaves state untouched)", {}),
     ("test_nursery_transition_log.py", ["test_nursery_transition_log.py"], 0,
      "nursery transition log: every transition signed (actor, reason, per-claim version); unsigned records None, never a default name; snapshot carriage; canonical-hash neutral (joint 1, Dec 24, 2026)", {}),
+    ("test_nursery_retire_breaks.py", ["test_nursery_retire_breaks.py"], 1,
+     "EXPECTED FAILURE until joint 2 is built: 23 breaks-first cases, "
+     "every one stopped by the absent retire(); exit 2 would mean a "
+     "test failed for any other reason", {}),
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,
