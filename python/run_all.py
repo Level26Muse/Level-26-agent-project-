@@ -38,10 +38,11 @@ ENTRIES = [
      "writer/reader split", {}),
     ("test_grade_ledger_relation.py", ["test_grade_ledger_relation.py"], 0,
      "relation gate in corroboration(): a contradicts row mints no corroboration (Gemini diff 4, applied Dec 24, 2026)", {}),
-    ("test_grade_ledger_retract_breaks.py", ["test_grade_ledger_retract_breaks.py"], 1,
-     "EXPECTED FAILURE until joint 2 is built: 17 breaks-first cases, "
-     "every one stopped by the absent standing read; exit 2 would mean "
-     "a test failed for any other reason", {}),
+    ("test_grade_ledger_retract_breaks.py", ["test_grade_ledger_retract_breaks.py"], 0,
+     "17 breaks-first cases, 101 checks; joint 2 ledger retraction: "
+     "its own method, grader-or-keeper, per-entry standing computed "
+     "from survivors, forged retractions honoured by nothing, no "
+     "pre-joint row's hash moved", {}),
     ("test_grade_ledger_semantic.py", ["test_grade_ledger_semantic.py"], 0,
      "12 paraphrases mean 0.85 (baseline 0.555); antonym/numeric caps", {}),
     ("no_hard_drive.py", ["no_hard_drive.py"], 0,
@@ -56,17 +57,26 @@ ENTRIES = [
     ("nursery.py", ["nursery.py"], 0,
      "memory quarantine self-test; lineage gates promotion", {}),
     ("test_nursery.py", ["test_nursery.py"], 0,
-     "430 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused, supersede-laundering rollback bound, invariant4 threshold point-of-use, disjoint-root supersede justification, fold unification + refold migration, snapshot v8 dual-key counting/bridging/direct-key authority, rollback type guard (malformed + nested snapshots refuse with ValueError, refused rollback leaves state untouched)", {}),
+     "430 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused, supersede-laundering rollback bound, invariant4 threshold point-of-use, disjoint-root supersede justification, fold unification + refold migration, snapshot v9 (dual-key counting/bridging/direct-key authority from v8; joint 2 retirement shapes), rollback type guard (malformed + nested snapshots refuse with ValueError, refused rollback leaves state untouched)", {}),
     ("test_nursery_transition_log.py", ["test_nursery_transition_log.py"], 0,
      "nursery transition log: every transition signed (actor, reason, per-claim version); unsigned records None, never a default name; snapshot carriage; canonical-hash neutral (joint 1, Dec 24, 2026)", {}),
-    ("test_joint2_service_breaks.py", ["test_joint2_service_breaks.py"], 1,
-     "EXPECTED FAILURE until joint 2 is built: 3 breaks-first cases, "
-     "a claim either half has ended is not served; exit 2 would mean a "
-     "test failed for any other reason", {}),
-    ("test_nursery_retire_breaks.py", ["test_nursery_retire_breaks.py"], 1,
-     "EXPECTED FAILURE until joint 2 is built: 42 breaks-first cases, "
-     "every one stopped by the absent retire(); exit 2 would mean a "
-     "test failed for any other reason", {}),
+    ("test_joint2_service_breaks.py", ["test_joint2_service_breaks.py"], 0,
+     "3 breaks-first cases, 7 checks; joint 2 where its halves meet: "
+     "a claim either record has ended is not served, a claim standing "
+     "on a survivor is", {}),
+    ("test_nursery_retire_breaks.py", ["test_nursery_retire_breaks.py"], 0,
+     "42 breaks-first cases, 222 checks; joint 2 nursery retirement "
+     "under the section-2 (a)/(b)/(c) authority, amended on the "
+     "record where the harness encoded the superseded keeper-alone "
+     "rule (docs/joint2-build-notes-2026-12-24.md)", {}),
+    ("test_joint2_build_pins.py", ["test_joint2_build_pins.py"], 0,
+     "22 build pins: keeper-alone refused, recusal, unanswered "
+     "request visible, packed-roots attribution (the known limit), "
+     "dependents declared after retirement and indirect dependents "
+     "blocked, re-entry keeps its disputes, reason-vs-event "
+     "mismatch refused, the 200-event public delay at its exact "
+     "boundary; pin 4 pins the supersede fence as it stands -- "
+     "design section 8 alignment is the named open door", {}),
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,
