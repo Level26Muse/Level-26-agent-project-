@@ -1182,7 +1182,7 @@ _rt.observe("r1", "x", "x", "root-a", observed_at=0.0,
             vector=(1.0, 0.0), parents=())
 _rt.retrieve((1.0, 0.0))
 _snap_rt = _rt.snapshot()
-check("retrievals snapshot v8", _snap_rt["state"]["version"] == 8
+check("retrievals snapshot v9", _snap_rt["state"]["version"] == 9
       and _snap_rt["state"]["retrievals"] == 2)
 check("retrievals honest rollback exact",
       Nursery().rollback(_copy.deepcopy(_snap_rt))
@@ -2224,7 +2224,7 @@ _n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
 _n.promote("sky")
 _snap7 = _n.snapshot()
 check("snapshot carries both keys",
-      _snap7["state"]["version"] == 8
+      _snap7["state"]["version"] == 9
       and _snap7["state"]["observations"]["o1"]["source_keys"]
       == ["α", "αι"]
       and _snap7["state"]["observations"]["o1"]["roots"]
@@ -2275,7 +2275,7 @@ check("v6 snapshot refused by rollback as old version",
       _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap6))))
 _mig, _acts = _migrate(_snap6)
 check("v6 migration logs version conversion only",
-      _acts == [("migrate_version", 6, 8)])
+      _acts == [("migrate_version", 6, 9)])
 _nm = Nursery()
 check("v6 migrated snapshot rolls back exact, same behaviour",
       _nm.rollback(_copy.deepcopy(_mig)) == _mig["sha256"]
@@ -2290,7 +2290,7 @@ _snap6 = _v6ify(_n.snapshot())
 _mig, _acts = _migrate(_snap6)
 check("v6 untraceable αι flagged, never guessed",
       ("untraceable_label", "αι") in _acts
-      and _acts[0] == ("migrate_version", 6, 8)
+      and _acts[0] == ("migrate_version", 6, 9)
       and _mig["state"]["observations"]["o1"]["source_keys"]
       == ["αι", "αι"])
 _nm = Nursery()
@@ -2480,7 +2480,7 @@ _n.observe("k", "sky", "x", "c", parents=("o0", "o1"),
            independent=True)
 _clean6 = _v6ify(_n.snapshot())
 check("control: clean v6 converts", _migrate(_clean6)[1]
-      == [("migrate_version", 6, 8)])
+      == [("migrate_version", 6, 9)])
 for _name, _pick in (
         ("roots", lambda s: s["observations"]["k"]["roots"]),
         ("consumed_roots",
@@ -2516,7 +2516,7 @@ _snap7["state"]["events"][-1].pop(4)
 _snap7 = _rehashed(_snap7)
 check("v7 refused by rollback, converted and flagged by migration",
       _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap7)))
-      and _migrate(_snap7)[1] == [("migrate_version", 7, 8),
+      and _migrate(_snap7)[1] == [("migrate_version", 7, 9),
                                   ("untraceable_label", "αι")])
 _bad = _copy.deepcopy(_snap7)
 _bad["state"]["edge_sources"][0][2] = [["α", "αι", 1]]
@@ -2526,7 +2526,7 @@ check("old version number on the new shape refused",
 # Frozen α: before the fold it may have been ᾳ. Logged, not guessed.
 _acts = _migrate(_v6ify(_claims("α", "σοφια", "beta").snapshot()))[1]
 check("v6 α logged as ambiguous, iota labels as untraceable",
-      _acts == [("migrate_version", 6, 8),
+      _acts == [("migrate_version", 6, 9),
                 ("untraceable_label", "σοφια"),
                 ("ambiguous_label", "α")])
 
