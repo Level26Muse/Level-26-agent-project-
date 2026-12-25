@@ -112,6 +112,24 @@ demotes and re-derives exactly like one arriving by observation;
 inheriting a spent root carries its whole group. A working claim
 is held to the same terms live, on restore and at rollback
 (_terms_met). Version-7 snapshots convert through migration.
+
+Snapshot v9 (retirement joint, Dec 24, 2026): a fifth status,
+"retired" -- a claim ended on the record by retire(), under the
+eligible-root discipline of the joint-2 design (an eligible root's
+standing request plus the keeper, all promotion-time roots
+together, or, where no eligible root exists, the keeper alone
+after a public delay of 200 events not the keeper's). A retired
+claim keeps everything it held -- observations, contradictions,
+spent roots -- and serves nothing: it leaves the ranking
+geometry, refuses observation, doubt, resolution and
+supersession on both sides, and is counted, never hidden, by
+retrieve(). Its reason rides the retire event (canonical) and
+the association's retired_reason (a cache snapshot validation
+compares against the event); a retired claim with an empty
+reason is unconstructible by any path. Declared rests (rest_on)
+ride the state as a top-level "rests" list. Version-8 snapshots
+convert through migration, which refuses any v8 association
+claiming the retired status the version never wrote.
 """
 from __future__ import annotations
 
@@ -122,8 +140,9 @@ import math
 import unicodedata
 from dataclasses import dataclass, field
 
-STATUSES = ("quarantine", "working", "disputed", "superseded")
-SNAPSHOT_VERSION = 8
+STATUSES = ("quarantine", "working", "disputed", "superseded",
+            "retired")
+SNAPSHOT_VERSION = 9
 KEEPER = "keeper"
 
 
@@ -279,6 +298,23 @@ def _pair_of_str(value):
         and all(isinstance(k, str) for k in value)
 
 
+def _dependents_field_ok(value, claim, assocs):
+    """A retire event's dependents element: a JSON string holding
+    the sorted list of dependent claim keys (events are lists of
+    strings in this nursery, so the set rides encoded)."""
+    if not isinstance(value, str):
+        return False
+    try:
+        deps = json.loads(value)
+    except ValueError:
+        return False
+    return isinstance(deps, list) \
+        and all(isinstance(d, str) for d in deps) \
+        and deps == sorted(set(deps)) \
+        and claim not in deps \
+        and all(d in assocs for d in deps)
+
+
 def _snapshot_type_fault(state):
     """Structural types of a snapshot state, checked before the deep
     validation in rollback() reads anything with a hash, a sort or a
@@ -347,6 +383,10 @@ def _snapshot_type_fault(state):
                 return f"association {key!r} {field} must be an int"
         if not isinstance(a.get("margin_demoted"), bool):
             return f"association {key!r} margin_demoted must be a bool"
+        if "retired_reason" in a and not isinstance(
+                a.get("retired_reason"), str):
+            return (f"association {key!r} retired_reason must be "
+                    "a string")
         cons = a.get("contradictions")
         if not isinstance(cons, dict):
             return (f"association {key!r} contradictions must be an "
@@ -359,6 +399,11 @@ def _snapshot_type_fault(state):
                 return (f"association {key!r} contradiction {cid!r} "
                         "must carry a reason string, a source_id "
                         "string and a [bare, full] source_keys pair")
+    if not isinstance(state.get("rests"), list) or not all(
+            isinstance(r, list) and len(r) == 2
+            and isinstance(r[0], str) and isinstance(r[1], str)
+            for r in state.get("rests", [])):
+        return "rests must be [dependent, base] string pairs"
     if not isinstance(state["edges"], list) or not all(
             isinstance(e, list) and len(e) == 3
             and isinstance(e[0], str) and isinstance(e[1], str)
@@ -408,6 +453,210 @@ def _inherited_spent(own, spent):
     groups = _group_pairs(set(own) | set(spent))[1]
     return {p for members in groups.values()
             if members & set(spent) for p in members}
+
+
+# -- joint 2: retirement (Dec 24, 2026) --------------------------------
+# The helpers below are pure functions over plain data so the live
+# methods and the snapshot replay run the SAME authority, delay and
+# dependent computations; two implementations of one fence is how a
+# gate drifts from the semantics it guards.
+
+def _clean_reason(reason, name="reason"):
+    """A retirement/resolution reason: text, control and format
+    characters stripped (they carry no meaning and would let a
+    reason hide a second spelling of itself), non-empty once
+    stripped, at most 10000 chars. The cleaned text is what is
+    stored, so the record holds exactly what was validated."""
+    if not isinstance(reason, str):
+        raise ValueError(f"{name} must be a non-empty string "
+                         "<= 10000 chars")
+    cleaned = "".join(
+        ch for ch in reason
+        if unicodedata.category(ch) not in ("Cc", "Cf"))
+    if not cleaned.strip() or len(cleaned) > 10000:
+        raise ValueError(f"{name} must be a non-empty string "
+                         "<= 10000 chars")
+    return cleaned
+
+
+def _reason_canonical(reason):
+    """True iff a stored reason is exactly what _clean_reason
+    would have kept: a snapshot carrying anything else was not
+    written by retire()."""
+    return isinstance(reason, str) and bool(reason.strip()) \
+        and len(reason) <= 10000 and reason == "".join(
+            ch for ch in reason
+            if unicodedata.category(ch) not in ("Cc", "Cf"))
+
+
+def _content_key(text):
+    """Normalised content identity (joint 2, design section 6):
+    the house label fold without its length limit -- NFKD, format
+    and combining characters removed, fold letters mapped, case
+    folded, whitespace collapsed, the iota subscript written out.
+    Exact-normalised equality is all this machinery decides; a
+    near match is a candidate for a keeper call, never a verdict."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    cleaned = "".join(ch for ch in
+                      decomposed.replace("\u0345", "\u03b9")
+                      if unicodedata.category(ch)
+                      not in ("Cf", "Mn"))
+    return " ".join("".join(_LABEL_FOLD.get(ch, ch)
+                            for ch in cleaned.casefold()).split())
+
+
+_EVENT_ACTOR_INDEX = {
+    "observe": 3, "contradict": 3, "resolve": 3, "supersede": 3,
+    "consolidate": 3, "consolidate_echo": 3, "decay_edges": 2,
+    "retire": 2, "retire_request": 2, "resolve_request": 3,
+    "rest_on": 3,
+}
+
+
+def _event_actor(event):
+    """The full-key actor an event carries, or None: promote,
+    bridge, margin and retrieve events are the mechanism's, and
+    count as not-the-keeper's for the public delay."""
+    index = _EVENT_ACTOR_INDEX.get(event[0])
+    return event[index] if index is not None else None
+
+
+def _delay_from(events, start, upto):
+    """200 events not attributed to the keeper, counted from the
+    request at index `start` up to (not including) `upto`."""
+    if start is None:
+        return False
+    return sum(1 for e in events[start + 1:upto]
+               if _event_actor(e) != KEEPER) >= 200
+
+
+def _delay_satisfied(events, claim_key, upto):
+    """The public delay of design section 2(c), in the only form
+    replay can prove: events carry no timestamps in this nursery,
+    so the delay is 200 events not attributed to the keeper,
+    counted from the keeper's earliest standing request for the
+    claim up to (not including) position `upto` in the history."""
+    start = None
+    for i in range(upto):
+        e = events[i]
+        if e[0] == "retire_request" and e[1] == claim_key \
+                and e[2] == KEEPER:
+            start = i
+            break
+    return _delay_from(events, start, upto)
+
+
+def _execution_path(promo_groups, eligible_groups, requests,
+                    actor_keys, *, keeper_stake, delay_ok):
+    """May this actor execute an ending (retirement, or the
+    resolution of a retirement-affected dispute) now? Design
+    section 2, one helper for both doors:
+
+    (a) the keeper and one eligible root: either may execute on
+        the other's standing request. Recusal: where the keeper
+        authored, rooted or disputed the claim, the request must
+        be the root's -- the keeper may not request and execute
+        both, so the keeper-executes form is the only one left;
+    (b) all promotion-time roots together, counting the
+        executor's own act, with at least two distinct eligible
+        roots among them;
+    (c) only where no eligible root exists: the keeper, on the
+        keeper's own standing request, after the public delay.
+
+    promo_groups: every promotion-time root group (frozensets of
+    key pairs); eligible_groups: those not mapped to the keeper;
+    requests: (bare, full) actor keys with a standing request;
+    actor_keys: the executor's (bare, full). Root membership is
+    by BARE key: an actor is a root group iff its bare key is the
+    bare key of one of the group's pairs -- directly shared, never
+    through a bridge, so a caller two hops from a root (sharing
+    only a full key with a bridge spelling) holds no power here.
+    Returns "a", "b", "c" or None."""
+    actor_bare, actor_full = actor_keys
+    actor_is_keeper = actor_full == KEEPER
+
+    def group_of(bare):
+        for group in promo_groups:
+            if bare in {p[0] for p in group}:
+                return group
+        return None
+
+    acted = {g for g in promo_groups
+             if any(group_of(bare) is g for bare, _ in requests)}
+    keeper_acted = any(full == KEEPER for _, full in requests)
+    keeper_groups = [g for g in promo_groups
+                     if any(KEEPER in pair for pair in g)]
+    actor_group = group_of(actor_bare)
+    # (b) every promotion-time root has acted, the executor's own
+    # act included; the keeper's group acts by request or by the
+    # keeper executing.
+    effective = set(acted)
+    if actor_group is not None:
+        effective.add(actor_group)
+    if len(eligible_groups) >= 2 and all(
+            g in effective for g in promo_groups
+            if g not in keeper_groups) and (
+            not keeper_groups or keeper_acted or actor_is_keeper):
+        return "b"
+    # (a) the keeper and one eligible root, in either order.
+    if actor_is_keeper and any(g in acted for g in eligible_groups):
+        return "a"
+    if actor_group is not None and actor_group in eligible_groups \
+            and keeper_acted and not keeper_stake:
+        return "a"
+    # (c) no eligible root exists: the keeper after the delay.
+    if not eligible_groups and actor_is_keeper and keeper_acted \
+            and delay_ok:
+        return "c"
+    return None
+
+
+def _dependents(supersedes, edges, rests, own_roots, claim):
+    """The dependents a retirement lists (design section 1), over
+    plain data so live code and replay compute the same set:
+    supersession descendants, live-edge neighbours, root-group
+    sharers, and claims resting on the claim (declared rests,
+    transitively). Sorted, for a canonical event."""
+    found = set()
+    for other, chain in supersedes.items():
+        seen, stack = set(), list(chain)
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur == claim:
+                found.add(other)
+            stack += supersedes.get(cur, ())
+    for a, b in edges:
+        if a == claim and b != claim:
+            found.add(b)
+        elif b == claim and a != claim:
+            found.add(a)
+    own = own_roots.get(claim, frozenset())
+    if own:
+        for other, pairs in own_roots.items():
+            if other == claim or not pairs:
+                continue
+            _, groups = _group_pairs(set(own) | set(pairs))
+            mine = {name for name, members in groups.items()
+                    if members & set(own)}
+            if any(members & set(pairs)
+                   for name, members in groups.items()
+                   if name in mine):
+                found.add(other)
+    for dep, bases in rests.items():
+        seen, stack = set(), list(bases)
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur == claim:
+                found.add(dep)
+            stack += rests.get(cur, ())
+    found.discard(claim)
+    return tuple(sorted(found))
 
 
 def _labels(values, name):
@@ -469,6 +718,11 @@ class Observation:
     cues: tuple = ()
     roots: frozenset = frozenset()
     independent: bool = False
+    # Joint 2: the retired claims this observation's content
+    # exactly matches, named at observe() time. A signal on the
+    # returned object only -- never serialised into the snapshot
+    # (it is re-derivable from the record, like the audit).
+    retired_hits: tuple = ()
 
 
 @dataclass
@@ -484,6 +738,22 @@ class Association:
     consumed_roots: frozenset = frozenset()
     disputed_from: str = ""
     margin_demoted: bool = False
+    # Joint 2: the retirement reason, worn only by a retired
+    # claim. The retire EVENT is canonical; this is its cache on
+    # the claim, and snapshot validation compares the two.
+    retired_reason: str = ""
+
+    def __post_init__(self):
+        # A retired claim with an empty reason is unconstructible,
+        # and no other status wears one (design section 7).
+        if self.status == "retired":
+            if not _reason_canonical(self.retired_reason):
+                raise ValueError(
+                    "a retired claim must carry its retirement "
+                    "reason")
+        elif self.retired_reason:
+            raise ValueError(
+                "only a retired claim carries a retirement reason")
 
 
 class Nursery:
@@ -523,11 +793,17 @@ class Nursery:
         # positionally in four places -- so the signatures ride here.
         # An unsigned transition records actor=None: the log shows
         # the absence; it never invents a signer.
+        self.rests = {}              # claim_key -> {base claim_keys}
+        # (joint 2, Dec 24, 2026): declared dependencies (rest_on).
+        # A claim that rests on a retired claim cannot (re)promote:
+        # its standing was premised on the base. Rests ride the
+        # snapshot as state -- replay rebuilds them from rest_on
+        # events and compares.
 
     # -- provenance ----------------------------------------------------
     def observe(self, obs_id, claim_key, content, source_id, *,
                 parents=None, observed_at=0.0, vector=(), cues=(),
-                independent=False):
+                independent=False, corrects=None):
         """Record one observation. Born quarantined, always.
 
         parents=None (omitted): lineage undeclared, roots empty --
@@ -555,6 +831,20 @@ class Nursery:
             raise ValueError(
                 f"{claim_key!r} is superseded: observe the canonical "
                 f"head {self.canonical_head(claim_key)!r}")
+        if existing is not None and existing.status == "retired":
+            raise ValueError(
+                f"{claim_key!r} is retired: {existing.retired_reason}")
+        if corrects is not None:
+            corrects = _label(corrects, "corrects")
+            if existing is not None:
+                raise ValueError(
+                    "corrects names the predecessor of a NEW claim: "
+                    "it rides the first observation only")
+            target = self.associations.get(corrects)
+            if target is None or target.status != "retired":
+                raise ValueError(
+                    f"corrects target {corrects!r} is not a retired "
+                    "claim")
         if parents is not None:
             parents = _labels(parents, "parent")
             if len(set(parents)) != len(parents):
@@ -625,8 +915,61 @@ class Nursery:
         # status the merged evidence no longer earns.
         self._settle_bridges(claim_key, [pre_names],
                              pre_pairs | set(roots))
+        # Joint 2: retired content is not silent. The observation
+        # names every retired claim whose content it exactly
+        # matches (normalised), and a claim BORN onto retired
+        # content -- by that match, or by an explicit corrects=
+        # citation of the retired claim -- inherits the retired
+        # claim's spent roots and open disputes: a new name is
+        # not a laundry (design sections 5 and 6).
+        hits = self._retired_content_matches(content)
+        obs.retired_hits = tuple(hits)
+        if existing is None:
+            for retired_key in hits:
+                self._inherit_retired(claim_key, retired_key)
+            if corrects is not None and corrects not in hits:
+                self._inherit_retired(claim_key, corrects)
         self._recheck_margins()
         return obs
+
+    def _retired_content_matches(self, content):
+        """The retired claims holding an observation whose content
+        is this content, exactly, under the joint's normalisation."""
+        key = _content_key(content)
+        return [claim_key for claim_key in sorted(self.associations)
+                if self.associations[claim_key].status == "retired"
+                and any(_content_key(self.observations[oid].content)
+                        == key
+                        for oid in self.associations[claim_key]
+                        .observation_ids)]
+
+    def _inherit_retired(self, claim_key, retired_key):
+        """Re-attachment: the claim inherits the retired claim's
+        spent roots (unioned, never freed) and every open dispute
+        (carried with the supersession prefixing rule on
+        collision). It inherits NO standing of its own: the
+        carried doubt puts it in dispute exactly as a fresh doubt
+        would, except the demotion counter, which counts demoting
+        events -- the retirement is this one's record."""
+        source = self.associations[retired_key]
+        target = self.associations[claim_key]
+        carried, taken = [], set(target.contradictions)
+        for cid, why in source.contradictions.items():
+            carried_id = cid
+            while carried_id in taken:
+                carried_id = f"{retired_key}:{carried_id}"
+                if len(carried_id) > 128:
+                    raise ValueError(
+                        "carried contradiction id too long")
+            taken.add(carried_id)
+            carried.append((carried_id, why))
+        target.consumed_roots = frozenset(
+            set(target.consumed_roots) | set(source.consumed_roots))
+        if carried:
+            if target.status != "disputed":
+                target.disputed_from = target.status
+                target.status = "disputed"
+            target.contradictions.update(carried)
 
     def _settle_bridges(self, claim_key, befores, after):
         """Log every root-group merge just caused on a claim, and
@@ -732,7 +1075,11 @@ class Nursery:
         return self.associations[claim_key].status
 
     def canonical_head(self, claim_key):
-        """Follow supersession to the live head; cycles are refused."""
+        """Follow supersession to the live head; cycles are refused.
+
+        A chain that ends in a retired claim has no live head:
+        the retired head is refused here, never handed out as a
+        target (design section 1)."""
         claim_key = _label(claim_key, "claim_key")
         seen = set()
         key = claim_key
@@ -741,11 +1088,19 @@ class Nursery:
                 raise ValueError("supersession cycle")
             seen.add(key)
             key = self.associations[key].superseded_by
+        if self.associations[key].status == "retired":
+            raise ValueError(
+                f"canonical head {key!r} is retired: "
+                f"{self.associations[key].retired_reason}")
         return key
 
     def _active(self):
+        # Ranking geometry: superseded tombstones and retired
+        # claims are both out -- the retired leave the geometry
+        # entirely (design section 1, checker ruling on Q1), and
+        # are counted by retrieve() instead of served.
         return [k for k, a in self.associations.items()
-                if a.status != "superseded"]
+                if a.status not in ("superseded", "retired")]
 
     def supersede(self, old_key, new_key, *, source_id, reason=""):
         """Retire old_key as a tombstone pointing at its replacement.
@@ -775,6 +1130,12 @@ class Nursery:
             raise ValueError(f"{new_key!r} is superseded; supersede "
                              "into the canonical head "
                              f"{self.canonical_head(new_key)!r}")
+        if old.status == "retired":
+            raise ValueError(f"{old_key!r} is retired: "
+                             f"{old.retired_reason}")
+        if new.status == "retired":
+            raise ValueError(f"{new_key!r} is retired: "
+                             f"{new.retired_reason}")
         if old_key in new.supersedes or new_key in old.supersedes:
             raise ValueError("supersession cycle")
         # Authority: only a root of the old claim, or the keeper,
@@ -946,6 +1307,24 @@ class Nursery:
             if len(centroid) != len(cue):
                 raise ValueError("cue dimension must match stored vectors")
             ranked.append((key, sum(a * b for a, b in zip(cue, centroid))))
+        # Joint 2: retired claims are out of the ranking, never
+        # out of the count. excluded_retired says how many were
+        # withheld; retired_hits names the ones this cue would
+        # have found -- scored at or above the best score still
+        # served, or, when nothing is served, the best retired
+        # score itself. An empty result over retired claims is an
+        # abstention with a count, not a clean slate.
+        retired_centroids, retired_degenerate = \
+            self._retired_centroids()
+        excluded_retired = len(retired_centroids) \
+            + len(retired_degenerate)
+        retired_scores = {}
+        for key, centroid in retired_centroids.items():
+            if len(centroid) != len(cue):
+                raise ValueError("cue dimension must match stored "
+                                 "vectors")
+            retired_scores[key] = sum(a * b for a, b
+                                      in zip(cue, centroid))
         # Counter and marker move only on a completed retrieval,
         # never on a refused one; one site, so they cannot drift.
         self.events.append(("retrieve",))
@@ -953,8 +1332,16 @@ class Nursery:
         if not ranked:
             reason = ("degenerate centroid: measured confusion"
                       if degenerate else "no vectored claims")
-            return {"abstain": True, "reason": reason, "ranked": []}
+            return {"abstain": True, "reason": reason, "ranked": [],
+                    "excluded_retired": excluded_retired,
+                    "retired_hits": sorted(
+                        k for k, s in retired_scores.items()
+                        if retired_scores
+                        and s >= max(retired_scores.values()))}
         ranked.sort(key=lambda item: item[1], reverse=True)
+        retired_hits = sorted(
+            k for k, s in retired_scores.items()
+            if s >= ranked[0][1])
         peak = max(self.beta * score for _, score in ranked)
         masses = [math.exp(self.beta * score - peak) for _, score in ranked]
         total = sum(masses)
@@ -967,16 +1354,46 @@ class Nursery:
             return {"abstain": True,
                     "reason": "degenerate centroid present: "
                               + ", ".join(sorted(degenerate)),
-                    "margin": None, "ranked": out}
+                    "margin": None, "ranked": out,
+                    "excluded_retired": excluded_retired,
+                    "retired_hits": retired_hits}
         if len(ranked) == 1:
             return {"abstain": False, "reason": "single ranked claim",
-                    "margin": None, "ranked": out}
+                    "margin": None, "ranked": out,
+                    "excluded_retired": excluded_retired,
+                    "retired_hits": retired_hits}
         margin = ranked[0][1] - ranked[1][1]
         if margin < threshold:
             return {"abstain": True,
                     "reason": "margin below threshold: blend, not a memory",
-                    "margin": margin, "ranked": out}
-        return {"abstain": False, "margin": margin, "ranked": out}
+                    "margin": margin, "ranked": out,
+                    "excluded_retired": excluded_retired,
+                    "retired_hits": retired_hits}
+        return {"abstain": False, "margin": margin, "ranked": out,
+                "excluded_retired": excluded_retired,
+                "retired_hits": retired_hits}
+
+    def _retired_centroids(self):
+        """Centroids of the retired claims alone, computed exactly
+        as _centroids computes the live ones: the tombstone
+        surface retrieve() counts and names, never serves."""
+        centroids, degenerate = {}, set()
+        for key, assoc in self.associations.items():
+            if assoc.status != "retired":
+                continue
+            vectors = [self.observations[i].vector
+                       for i in assoc.observation_ids
+                       if self.observations[i].vector]
+            if not vectors:
+                continue
+            dim = len(vectors[0])
+            mean = [math.fsum(v[d] for v in vectors) / len(vectors)
+                    for d in range(dim)]
+            if math.sqrt(math.fsum(v * v for v in mean)) < 1e-12:
+                degenerate.add(key)
+            else:
+                centroids[key] = _finite_vector(mean)
+        return centroids, degenerate
 
     # -- ACT-R activation + diffusion (ranking only) ---------------------
     def actr_activation(self, claim_key, cue_elements, *, now):
@@ -1156,6 +1573,29 @@ class Nursery:
                     "hopfield": hopfield,
                     "contradictions": dict(assoc.contradictions),
                     "reasons": reasons}
+        if assoc.status == "retired":
+            # The tombstone surface: the check names the ending and
+            # its reason, and the claim's own doubts are NOT read
+            # back as unresolved -- they stand in the audit as
+            # moot-by-retirement (design sections 1 and 4).
+            reasons.append(f"retired: {assoc.retired_reason}")
+            return {"claim_key": claim_key, "eligible": False,
+                    "status": assoc.status, "already_working": False,
+                    "roots": sorted(root_names),
+                    "fresh_roots": sorted(fresh),
+                    "consumed_roots": sorted(spent_names),
+                    "root_keys": [list(p) for p in sorted(pairs)],
+                    "root_groups": {name: [list(p) for p in sorted(m)]
+                                    for name, m in sorted(
+                                        groups.items())
+                                    if name in root_names},
+                    "hopfield": hopfield,
+                    "contradictions": dict(assoc.contradictions),
+                    "reasons": reasons}
+        for base in self._retired_bases(claim_key):
+            reasons.append(
+                f"support retired: {base!r} is retired: "
+                f"{self.associations[base].retired_reason}")
         if assoc.status != "working" and assoc.consumed_roots and not fresh \
                 and not (assoc.margin_demoted and assoc.promotions >= 1):
             reasons.append("promotion gate is consuming: the root set "
@@ -1218,8 +1658,17 @@ class Nursery:
             actor = _label(actor, "actor")
         if not isinstance(reason, str) or len(reason) > 10000:
             raise ValueError("reason must be a string <= 10000 chars")
+        status_before = self.associations[claim_key].status
         check = self.promotion_check(claim_key)
         assoc = self.associations[claim_key]
+        if assoc.status != status_before:
+            # The gate was read against a claim that has since
+            # changed state -- a retirement landing between the
+            # read and the write is the interleaving that matters:
+            # terminal wins, so the check is re-derived against
+            # the state that actually stands before anything is
+            # written (joint 2 race pin).
+            check = self.promotion_check(claim_key)
         if check["eligible"] and assoc.status != "working":
             assoc.status = "working"
             assoc.promotions += 1
@@ -1255,6 +1704,9 @@ class Nursery:
         if assoc.status == "superseded":
             raise ValueError("superseded tombstone: contradict the head "
                              f"{self.canonical_head(claim_key)!r}")
+        if assoc.status == "retired":
+            raise ValueError(f"{claim_key!r} is retired: "
+                             f"{assoc.retired_reason}")
         if contradiction_id in assoc.contradictions:
             raise ValueError(f"duplicate contradiction {contradiction_id!r}")
         if assoc.status != "disputed":
@@ -1273,7 +1725,7 @@ class Nursery:
         return assoc.status
 
     def resolve(self, claim_key, contradiction_id, *, source_id,
-                disposition="false_alarm"):
+                disposition="false_alarm", reason=""):
         """Resolve a contradiction with provenance and disposition.
 
         Restoration is not re-graduation: a working claim demoted by
@@ -1297,9 +1749,55 @@ class Nursery:
         if assoc.status == "superseded":
             raise ValueError("superseded tombstone: resolve on the head "
                              f"{self.canonical_head(claim_key)!r}")
+        if assoc.status == "retired":
+            raise ValueError(f"{claim_key!r} is retired: "
+                             f"{assoc.retired_reason}")
         if contradiction_id not in assoc.contradictions:
             raise ValueError(f"unknown contradiction {contradiction_id!r}")
         contradictor = assoc.contradictions[contradiction_id]
+        transition_reason = disposition
+        # Joint 2, design section 4: a dispute that names a retired
+        # claim is retirement-affected. Retiring a claim closes
+        # nothing, and closing such a dispute afterwards follows
+        # the same co-action discipline as retirement itself --
+        # standing resolution requests plus this call, over the
+        # SURVIVING claim's eligible roots, recusal included --
+        # and the resolution must answer the dispute's substance:
+        # a reason of its own, never the retirement reason repeated.
+        affected = self.associations.get(contradiction_id)
+        if affected is not None and affected.status == "retired":
+            cleaned = _clean_reason(reason, "resolution reason")
+            if cleaned == affected.retired_reason:
+                raise ValueError(
+                    "the resolution must answer the dispute's "
+                    "substance; the retirement reason is not an "
+                    "answer")
+            transition_reason = f"{disposition}: {cleaned}"
+            promo_pairs, _ = self._promotion_time_roots(claim_key)
+            groups = list(_group_pairs(promo_pairs)[1].values())
+            eligible = [g for g in groups
+                        if not any(KEEPER in pair for pair in g)]
+            requests = [(e[4], e[3]) for e in self.events
+                        if e[0] == "resolve_request"
+                        and e[1] == claim_key
+                        and e[2] == contradiction_id]
+            start = next(
+                (i for i, e in enumerate(self.events)
+                 if e[0] == "resolve_request" and e[1] == claim_key
+                 and e[2] == contradiction_id and e[3] == KEEPER),
+                None)
+            if _execution_path(
+                    groups, eligible, requests, source_keys,
+                    keeper_stake=self._keeper_stake(claim_key),
+                    delay_ok=_delay_from(
+                        self.events, start, len(self.events))
+                    ) is None:
+                raise ValueError(
+                    "resolution after retirement needs the "
+                    "co-action of design section 2: file a "
+                    "resolution request (request_resolution) and "
+                    "complete a path over the surviving claim's "
+                    "eligible roots")
         if disposition == "sustained" and source_id != KEEPER:
             raise ValueError(
                 "sustained disposition is the keeper's alone")
@@ -1344,8 +1842,345 @@ class Nursery:
         self.events.append(("resolve", claim_key, contradiction_id,
                             source_id, source_keys[0], disposition))
         self._log_transition("resolve", claim_key, source_id,
-                             disposition)
+                             transition_reason)
         return assoc.status
+
+    # -- joint 2: retirement --------------------------------------------
+    def _promotion_time_roots(self, claim_key):
+        """(root pairs, promoted?) -- the roots the claim's first
+        promotion was earned on, recomputed from the history: the
+        roots of the observations that stood when the first
+        promote event landed. For a never-promoted claim, its
+        current roots: no promotion has frozen a set yet, and an
+        observation alone buys no eligibility beyond the present
+        (the assassination stays closed because execution needs
+        ALL of them, or the keeper beside one of them)."""
+        seen, pairs = [], set()
+        for e in self.events:
+            if e[0] == "observe" and e[2] == claim_key:
+                seen.append(e[1])
+            elif e[0] == "promote" and e[1] == claim_key:
+                for oid in seen:
+                    pairs |= self.observations[oid].roots
+                return frozenset(pairs), True
+        return self.root_keys_for(claim_key), False
+
+    def _keeper_stake(self, claim_key):
+        """The keeper authored, rooted or disputed this claim:
+        the recusal fact of design section 2."""
+        assoc = self.associations[claim_key]
+        if any(KEEPER in pair
+               for pair in self.root_keys_for(claim_key)):
+            return True
+        if any(KEEPER in self.observations[oid].source_keys
+               for oid in assoc.observation_ids):
+            return True
+        return any(KEEPER in v["source_keys"]
+                   for v in assoc.contradictions.values())
+
+    def _retire_event(self, claim_key):
+        for e in self.events:
+            if e[0] == "retire" and e[1] == claim_key:
+                return e
+        return None
+
+    def _retired_bases(self, claim_key):
+        """The retired claims this claim's standing rests on:
+        declared rests followed transitively, each base read at
+        its canonical head. Derived at read time, never stored
+        (design section 1)."""
+        found, seen, stack = set(), set(), list(
+            self.rests.get(claim_key, ()))
+        while stack:
+            base = stack.pop()
+            if base in seen:
+                continue
+            seen.add(base)
+            stack += self.rests.get(base, ())
+            head, guard = base, set()
+            while self.associations[head].superseded_by:
+                if head in guard:
+                    break
+                guard.add(head)
+                head = self.associations[head].superseded_by
+            if self.associations[head].status == "retired":
+                found.add(head)
+        return sorted(found)
+
+    def request_retirement(self, claim_key, *, source_id, reason):
+        """File a retirement request: an event, attributed, with
+        the reason, visible forever (design section 2). Any root
+        of the claim, or the keeper, may file one. A request is
+        not an execution; filing the same request twice is the
+        same request."""
+        claim_key = _label(claim_key, "claim_key")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
+        reason = _clean_reason(reason)
+        assoc = self.associations[claim_key]
+        if assoc.status == "superseded":
+            raise ValueError(
+                f"{claim_key!r} already superseded by "
+                f"{assoc.superseded_by!r}: request against the head")
+        if assoc.status == "retired":
+            event = self._retire_event(claim_key)
+            if event is not None and event[2] == source_id \
+                    and event[4] == reason:
+                return event
+            raise ValueError(
+                f"{claim_key!r} is already retired; a different "
+                "request is a conflict, not a second act")
+        if source_id != KEEPER and source_keys[0] not in {
+                p[0] for p in self.root_keys_for(claim_key)}:
+            raise ValueError(
+                "a retirement request is filed by a root of the "
+                "claim or by the keeper")
+        for e in self.events:
+            if e[0] == "retire_request" and e[1] == claim_key \
+                    and e[2] == source_id and e[4] == reason:
+                return e
+        event = ("retire_request", claim_key, source_id,
+                 source_keys[0], reason)
+        self.events.append(event)
+        self._log_transition("retire_request", claim_key,
+                             source_id, reason)
+        return event
+
+    def retire(self, claim_key, *, source_id, reason):
+        """End a claim on the record (design section 2).
+
+        Execution requires a path: (a) the keeper and one eligible
+        root, either executing on the other's standing request
+        (recusal: a keeper with a stake in the claim may not
+        request and execute both); (b) all promotion-time roots
+        together, at least two of them eligible; or (c) where no
+        eligible root exists, the keeper on the keeper's own
+        standing request after the public delay (200 events not
+        attributed to the keeper -- events carry no timestamps
+        here, so the event count is the provable form of the
+        delay). Eligible roots are the promotion-time roots not
+        mapped to the keeper (a never-promoted claim's current
+        roots). A root whose call cannot execute files its
+        request instead and returns it; the keeper's call never
+        files anything silently. Retrying the executed act with
+        the same actor and reason returns the original receipt;
+        any other second act is a conflict.
+
+        Nothing is deleted. The claim keeps its observations,
+        contradictions and spent roots; it leaves the ranking
+        geometry, its edges are dropped and recorded, its
+        dependents are listed in the event, and claims already
+        holding its content inherit its spent roots and open
+        disputes. There is no resurrection path in this joint.
+        """
+        claim_key = _label(claim_key, "claim_key")
+        source_label = source_id
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
+        reason = _clean_reason(reason)
+        assoc = self.associations[claim_key]
+        if assoc.status == "retired":
+            event = self._retire_event(claim_key)
+            if event is not None and event[2] == source_id \
+                    and event[4] == reason:
+                return event
+            raise ValueError(
+                f"{claim_key!r} is already retired; a second act "
+                "by another hand, or for another reason, is a "
+                "conflict")
+        if assoc.status == "superseded":
+            raise ValueError(
+                f"{claim_key!r} already superseded by "
+                f"{assoc.superseded_by!r}: retire the head")
+        promo_pairs, _ = self._promotion_time_roots(claim_key)
+        groups = list(_group_pairs(promo_pairs)[1].values())
+        eligible = [g for g in groups
+                    if not any(KEEPER in pair for pair in g)]
+        requests = [(e[3], e[2]) for e in self.events
+                    if e[0] == "retire_request" and e[1] == claim_key]
+        path = _execution_path(
+            groups, eligible, requests, source_keys,
+            keeper_stake=self._keeper_stake(claim_key),
+            delay_ok=_delay_satisfied(self.events, claim_key,
+                                      len(self.events)))
+        if path is None:
+            if source_id == KEEPER:
+                raise ValueError(
+                    "retirement authority: the keeper executes "
+                    "with an eligible root's standing request, "
+                    "with all promotion-time roots together, or "
+                    "-- where no eligible root exists -- on the "
+                    "keeper's own request after the public delay; "
+                    "none stands for "
+                    f"{claim_key!r}")
+            if source_keys[0] in {p[0] for p in
+                                  self.root_keys_for(claim_key)}:
+                # The original label, not the folded full key:
+                # request_retirement derives the bare key from
+                # what it is given, and the full key of a bridged
+                # spelling (αι for ᾳ) derives the wrong bare.
+                return self.request_retirement(
+                    claim_key, source_id=source_label, reason=reason)
+            raise ValueError(
+                "retirement authority: source must be the keeper "
+                f"or a root of {claim_key!r}")
+        dependents = _dependents(
+            {k: list(a.supersedes)
+             for k, a in self.associations.items()},
+            self.edges, self.rests,
+            {k: self.root_keys_for(k) for k in self.associations},
+            claim_key)
+        assoc.status = "retired"
+        assoc.retired_reason = reason
+        assoc.disputed_from = ""
+        assoc.margin_demoted = False
+        for key in [k for k in self.edges if claim_key in k]:
+            del self.edges[key]
+            self.edge_sources.pop(key, None)
+        own_keys = {_content_key(self.observations[oid].content)
+                    for oid in assoc.observation_ids}
+        for other in sorted(self.associations):
+            if other == claim_key:
+                continue
+            other_assoc = self.associations[other]
+            if other_assoc.status not in ("quarantine", "working",
+                                          "disputed"):
+                continue
+            if own_keys & {_content_key(
+                    self.observations[oid].content)
+                    for oid in other_assoc.observation_ids}:
+                self._inherit_retired(other, claim_key)
+        event = ("retire", claim_key, source_id, source_keys[0],
+                 reason, json.dumps(list(dependents)))
+        self.events.append(event)
+        self._log_transition("retire", claim_key, source_id, reason)
+        self._recheck_margins()
+        return event
+
+    def request_resolution(self, claim_key, contradiction_id, *,
+                           source_id, reason):
+        """File a resolution request for a retirement-affected
+        dispute (design section 4): an event, attributed, with
+        the reason the dispute should be answered on."""
+        claim_key = _label(claim_key, "claim_key")
+        contradiction_id = _label(contradiction_id,
+                                  "contradiction_id")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
+        reason = _clean_reason(reason, "resolution reason")
+        assoc = self.associations[claim_key]
+        if assoc.status in ("superseded", "retired"):
+            raise ValueError(
+                f"{claim_key!r} is {assoc.status}: its disputes "
+                "are not resolved by request")
+        if contradiction_id not in assoc.contradictions:
+            raise ValueError(
+                f"unknown contradiction {contradiction_id!r}")
+        if source_id != KEEPER and source_keys[0] not in {
+                p[0] for p in self.root_keys_for(claim_key)}:
+            raise ValueError(
+                "a resolution request is filed by a root of the "
+                "claim or by the keeper")
+        for e in self.events:
+            if e[0] == "resolve_request" and e[1] == claim_key \
+                    and e[2] == contradiction_id \
+                    and e[3] == source_id and e[5] == reason:
+                return e
+        event = ("resolve_request", claim_key, contradiction_id,
+                 source_id, source_keys[0], reason)
+        self.events.append(event)
+        self._log_transition("resolve_request", claim_key,
+                             source_id, reason)
+        return event
+
+    def rest_on(self, dependent, base, *, source_id):
+        """Declare that one claim rests on another: the
+        dependent's standing is premised on the base. Observing
+        cannot say this (a parent from another claim is refused
+        as laundering), so the declaration is its own act, by
+        the keeper or a root of the dependent. A dependent whose
+        base retires cannot (re)promote -- blockage follows the
+        declared support, and the declaration may be made before
+        or after the base retires."""
+        dependent = _label(dependent, "dependent")
+        base = _label(base, "base")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
+        if dependent == base:
+            raise ValueError("a claim cannot rest on itself")
+        dep = self.associations[dependent]
+        bas = self.associations[base]
+        if dep.status == "retired":
+            raise ValueError(f"{dependent!r} is retired: "
+                             f"{dep.retired_reason}")
+        if bas.status == "superseded":
+            raise ValueError(
+                f"{base!r} is superseded: rest on the canonical "
+                f"head {self.canonical_head(base)!r}")
+        if source_id != KEEPER and source_keys[0] not in {
+                p[0] for p in self.root_keys_for(dependent)}:
+            raise ValueError(
+                "a rest is declared by the keeper or a root of "
+                "the dependent")
+        if base in self.rests.get(dependent, ()):
+            for e in self.events:
+                if e[0] == "rest_on" and e[1] == dependent \
+                        and e[2] == base:
+                    return e
+        seen, stack = set(), [base]
+        while stack:
+            cur = stack.pop()
+            if cur == dependent:
+                raise ValueError("a rest cannot cycle")
+            if cur in seen:
+                continue
+            seen.add(cur)
+            stack += self.rests.get(cur, ())
+        self.rests.setdefault(dependent, set()).add(base)
+        event = ("rest_on", dependent, base, source_id,
+                 source_keys[0])
+        self.events.append(event)
+        return event
+
+    def audit(self, claim_key):
+        """The explicit audit/history path (checker ruling on
+        Q1): a retired claim is reachable here, flagged, with its
+        reason -- never through ordinary memory service. Its own
+        contradictions read with the standing
+        "moot-by-retirement", a display standing, not a stored
+        status; a live claim's read "open"."""
+        claim_key = _label(claim_key, "claim_key")
+        assoc = self.associations[claim_key]
+        return {
+            "status": assoc.status,
+            "retired_reason": assoc.retired_reason,
+            "contradictions": {
+                cid: {"standing": "moot-by-retirement"
+                      if assoc.status == "retired" else "open",
+                      "reason": v["reason"],
+                      "source_id": v["source_id"]}
+                for cid, v in assoc.contradictions.items()},
+        }
+
+    def retirement_requests(self, claim_key):
+        """The standing retirement requests for a claim, oldest
+        first: requests are events, and stay visible."""
+        claim_key = _label(claim_key, "claim_key")
+        return [{"actor": e[2], "reason": e[4]} for e in self.events
+                if e[0] == "retire_request" and e[1] == claim_key]
+
+    def resolution_requests(self, claim_key, contradiction_id=None):
+        """The standing resolution requests for a claim (or one
+        dispute), oldest first."""
+        claim_key = _label(claim_key, "claim_key")
+        if contradiction_id is not None:
+            contradiction_id = _label(contradiction_id,
+                                      "contradiction_id")
+        return [{"actor": e[3], "contradiction_id": e[2],
+                 "reason": e[5]} for e in self.events
+                if e[0] == "resolve_request" and e[1] == claim_key
+                and (contradiction_id is None
+                     or e[2] == contradiction_id)]
 
     def consolidate(self, claim_a, claim_b, *, source_id, strength=1.0):
         """Explicit Hebbian edge event: Oja decay, hard cap, provenance.
@@ -1368,6 +2203,8 @@ class Nursery:
         for key in (claim_a, claim_b):
             if self.associations[key].status == "superseded":
                 raise ValueError("no edges to a superseded tombstone")
+            if self.associations[key].status == "retired":
+                raise ValueError("no edges to a retired claim")
         key = tuple(sorted((claim_a, claim_b)))
         old = self.edges.get(key, 0.0)
         sign = (strength > 0) - (strength < 0)
@@ -1458,8 +2295,17 @@ class Nursery:
                       "consumed_roots": [list(p) for p in sorted(
                           a.consumed_roots)],
                       "disputed_from": a.disputed_from,
-                      "margin_demoted": a.margin_demoted}
+                      "margin_demoted": a.margin_demoted,
+                      # Joint 2: the reason key exists ONLY on a
+                      # retired claim, so a pre-joint association
+                      # shape is untouched for every other status
+                      # and a retired claim without one is a shape
+                      # rollback refuses outright.
+                      **({"retired_reason": a.retired_reason}
+                         if a.status == "retired" else {})}
                 for key, a in sorted(self.associations.items())},
+            "rests": [[dep, base] for dep in sorted(self.rests)
+                      for base in sorted(self.rests[dep])],
             "edges": [[a, b, w] for (a, b), w in sorted(self.edges.items())],
             "edge_sources": [[a, b, sorted(list(x) for x in srcs)]
                              for (a, b), srcs in
@@ -1505,6 +2351,13 @@ class Nursery:
         seen_obs = set()
         retrieve_events = 0
         edges, edge_sources = {}, {}
+        # Joint 2 replay state: promotion-time roots per claim,
+        # standing requests, declared rests -- all re-derived from
+        # the events, so a forged retirement must satisfy the same
+        # authority here that retire() applied live.
+        promo_pairs = {}
+        retire_requests, resolve_requests = {}, {}
+        rests = {}
 
         def assoc(key):
             return replay.setdefault(key, {
@@ -1512,7 +2365,33 @@ class Nursery:
                 "contradictions": {}, "promotions": 0, "demotions": 0,
                 "superseded_by": "", "supersedes": [],
                 "consumed_roots": set(), "disputed_from": "",
-                "margin_demoted": False})
+                "margin_demoted": False, "retired_reason": ""})
+
+        def content_keys(key):
+            return {_content_key(obs[i]["content"])
+                    for i in replay[key]["observation_ids"]}
+
+        def inherit_retired(target_key, retired_key):
+            """The replay twin of _inherit_retired: same unions,
+            same prefixing, no demotion count (the retirement is
+            the record)."""
+            source = replay[retired_key]
+            target = replay[target_key]
+            carried, taken = [], set(target["contradictions"])
+            for cid, src in source["contradictions"].items():
+                carried_id = cid
+                while carried_id in taken:
+                    carried_id = f"{retired_key}:{carried_id}"
+                    if len(carried_id) > 128:
+                        bad("carried contradiction id too long")
+                taken.add(carried_id)
+                carried.append((carried_id, src))
+            target["consumed_roots"] |= source["consumed_roots"]
+            if carried:
+                if target["status"] != "disputed":
+                    target["disputed_from"] = target["status"]
+                    target["status"] = "disputed"
+                target["contradictions"].update(carried)
 
         def roots_seen(key):
             roots = set()
@@ -1530,7 +2409,7 @@ class Nursery:
         def margin_veto(key):
             centroids, degenerate = {}, set()
             for k, a in replay.items():
-                if a["status"] == "superseded":
+                if a["status"] in ("superseded", "retired"):
                     continue
                 vectors = [obs[i]["vector"]
                            for i in a["observation_ids"]
@@ -1555,7 +2434,7 @@ class Nursery:
             return self_score - rival < self.margin_threshold
 
         pending_bridges = {}
-        for e in state["events"]:
+        for index, e in enumerate(state["events"]):
             kind = e[0]
             if kind != "bridge_merge" \
                     and any(pending_bridges.values()):
@@ -1570,6 +2449,8 @@ class Nursery:
                 a = assoc(claim)
                 if a["status"] == "superseded":
                     bad("observe into tombstone in history")
+                if a["status"] == "retired":
+                    bad("observe into a retired claim in history")
                 # Expected bridge merges, recomputed exactly as
                 # observe() logs them: groups of the claim's roots
                 # before this observation vs after it.
@@ -1579,8 +2460,20 @@ class Nursery:
                     pre_pairs | {tuple(p) for p in obs[oid]["roots"]})
                 a["observation_ids"].append(oid)
                 seen_obs.add(oid)
+                if len(a["observation_ids"]) == 1:
+                    # A claim born onto retired content inherits
+                    # it, here exactly as observe() applies it.
+                    key = _content_key(obs[oid]["content"])
+                    for retired_key in sorted(replay):
+                        if replay[retired_key]["status"] == "retired" \
+                                and key in content_keys(retired_key):
+                            inherit_retired(claim, retired_key)
             elif kind == "promote":
                 a = assoc(e[1])
+                if a["status"] == "retired":
+                    bad("promote event on a retired claim in replay")
+                if e[1] not in promo_pairs:
+                    promo_pairs[e[1]] = roots_seen(e[1])
                 roots = roots_seen(e[1])
                 name_of, _g = _group_pairs(roots | a["consumed_roots"])
                 root_names = {name_of[p] for p in roots}
@@ -1615,6 +2508,7 @@ class Nursery:
                 _, claim, cid, source, source_bare = e
                 a = assoc(claim)
                 if a["status"] == "superseded" \
+                        or a["status"] == "retired" \
                         or cid in a["contradictions"]:
                     bad("contradict event invalid in replay")
                 if a["status"] != "disputed":
@@ -1628,6 +2522,8 @@ class Nursery:
                 a = assoc(claim)
                 if a["status"] == "superseded":
                     bad("resolve event on superseded tombstone in replay")
+                if a["status"] == "retired":
+                    bad("resolve event on a retired claim in replay")
                 if cid not in a["contradictions"]:
                     bad("resolve event for unknown contradiction")
                 contradictor = a["contradictions"][cid]
@@ -1638,6 +2534,40 @@ class Nursery:
                         and not ({source, source_bare}
                                  & set(contradictor)):
                     bad("false_alarm resolve authority in replay")
+                named = replay.get(cid)
+                if named is not None \
+                        and named["status"] == "retired":
+                    # Retirement-affected: the co-action of
+                    # section 2 over the surviving claim's roots,
+                    # recomputed from the requests on record. (The
+                    # answering reason rides the transition log,
+                    # which is audit, not replayed state.)
+                    pairs = promo_pairs.get(claim, roots_seen(claim))
+                    groups = list(_group_pairs(pairs)[1].values())
+                    eligible = [g for g in groups if not any(
+                        KEEPER in pair for pair in g)]
+                    stake = any(
+                        KEEPER in pair
+                        for pair in roots_seen(claim)) or any(
+                        KEEPER in obs[i]["source_keys"]
+                        for i in a["observation_ids"]) or any(
+                        KEEPER in src
+                        for src in a["contradictions"].values())
+                    start = next(
+                        (i for i, x in enumerate(state["events"])
+                         if x[0] == "resolve_request"
+                         and x[1] == claim and x[2] == cid
+                         and x[3] == KEEPER and i < index), None)
+                    if _execution_path(
+                            groups, eligible,
+                            resolve_requests.get((claim, cid), []),
+                            (source_bare, source),
+                            keeper_stake=stake,
+                            delay_ok=_delay_from(
+                                state["events"], start, index)
+                            ) is None:
+                        bad("resolution after retirement authority "
+                            "in replay")
                 del a["contradictions"][cid]
                 if disposition == "sustained":
                     a["disputed_from"] = "quarantine"
@@ -1665,6 +2595,8 @@ class Nursery:
                 old, new = replay[old_key], replay[new_key]
                 if old["status"] == "superseded" \
                         or new["status"] == "superseded" \
+                        or old["status"] == "retired" \
+                        or new["status"] == "retired" \
                         or old_key == new_key:
                     bad("supersede event invalid in replay")
                 if source != KEEPER and not any(
@@ -1724,7 +2656,9 @@ class Nursery:
                 _, claim_a, claim_b, source, source_bare, strength_s = e
                 if claim_a not in replay or claim_b not in replay \
                         or replay[claim_a]["status"] == "superseded" \
-                        or replay[claim_b]["status"] == "superseded":
+                        or replay[claim_b]["status"] == "superseded" \
+                        or replay[claim_a]["status"] == "retired" \
+                        or replay[claim_b]["status"] == "retired":
                     bad("consolidate event invalid in replay")
                 try:
                     strength = float(strength_s)
@@ -1768,6 +2702,101 @@ class Nursery:
                 edges = {k: w * (1.0 - rate) for k, w in edges.items()
                          if abs(w * (1.0 - rate)) >= 1e-12}
                 edge_sources = {}
+            elif kind == "retire_request":
+                _, claim, source, source_bare, _reason = e
+                if claim not in replay:
+                    bad("retire_request for unknown claim in replay")
+                if source != KEEPER and source_bare not in {
+                        p[0] for p in roots_seen(claim)}:
+                    bad("retire_request authority in replay")
+                retire_requests.setdefault(claim, []).append(
+                    (source_bare, source))
+            elif kind == "resolve_request":
+                _, claim, cid, source, source_bare, _reason = e
+                if claim not in replay:
+                    bad("resolve_request for unknown claim in "
+                        "replay")
+                a = replay[claim]
+                if a["status"] in ("superseded", "retired"):
+                    bad("resolve_request on a closed claim in "
+                        "replay")
+                if cid not in a["contradictions"]:
+                    bad("resolve_request for unknown contradiction "
+                        "in replay")
+                if source != KEEPER and source_bare not in {
+                        p[0] for p in roots_seen(claim)}:
+                    bad("resolve_request authority in replay")
+                resolve_requests.setdefault((claim, cid), []).append(
+                    (source_bare, source))
+            elif kind == "rest_on":
+                _, dep, base, source, source_bare = e
+                if dep not in replay or base not in replay:
+                    bad("rest_on for unknown claim in replay")
+                if replay[dep]["status"] == "retired":
+                    bad("rest_on by a retired claim in replay")
+                if replay[base]["status"] == "superseded":
+                    bad("rest_on a tombstone in replay")
+                if source != KEEPER and source_bare not in {
+                        p[0] for p in roots_seen(dep)}:
+                    bad("rest_on authority in replay")
+                seen, stack = set(), [base]
+                while stack:
+                    cur = stack.pop()
+                    if cur == dep:
+                        bad("rest cycle in replay")
+                    if cur in seen:
+                        continue
+                    seen.add(cur)
+                    stack += rests.get(cur, ())
+                rests.setdefault(dep, set()).add(base)
+            elif kind == "retire":
+                _, claim, source, source_bare, reason, deps_s = e
+                a = assoc(claim)
+                if a["status"] in ("superseded", "retired"):
+                    bad("retire event on a claim that cannot "
+                        "retire in replay")
+                pairs = promo_pairs.get(claim, roots_seen(claim))
+                groups = list(_group_pairs(pairs)[1].values())
+                eligible = [g for g in groups if not any(
+                    KEEPER in pair for pair in g)]
+                stake = any(
+                    KEEPER in pair for pair in roots_seen(claim)) \
+                    or any(KEEPER in obs[i]["source_keys"]
+                           for i in a["observation_ids"]) \
+                    or any(KEEPER in src
+                           for src in a["contradictions"].values())
+                if _execution_path(
+                        groups, eligible,
+                        retire_requests.get(claim, []),
+                        (source_bare, source), keeper_stake=stake,
+                        delay_ok=_delay_satisfied(
+                            state["events"], claim, index)) is None:
+                    bad("retire authority in replay")
+                expected = _dependents(
+                    {k: v["supersedes"] for k, v in replay.items()},
+                    edges, rests,
+                    {k: roots_seen(k) for k in replay}, claim)
+                if deps_s != json.dumps(list(expected)):
+                    bad("retire dependents in replay")
+                a["status"] = "retired"
+                a["retired_reason"] = reason
+                a["disputed_from"] = ""
+                a["margin_demoted"] = False
+                edges = {k: w for k, w in edges.items()
+                         if claim not in k}
+                edge_sources = {k: v for k, v in
+                                edge_sources.items()
+                                if claim not in k}
+                own = content_keys(claim)
+                for other in sorted(replay):
+                    if other == claim:
+                        continue
+                    other_a = replay[other]
+                    if other_a["status"] not in (
+                            "quarantine", "working", "disputed"):
+                        continue
+                    if own & content_keys(other):
+                        inherit_retired(other, claim)
             elif kind == "demote_margin":
                 a = assoc(e[1])
                 if a["status"] != "working" or not margin_veto(e[1]):
@@ -1810,8 +2839,13 @@ class Nursery:
                     != [list(p) for p in sorted(
                         {tuple(p) for p in a["consumed_roots"]})] \
                     or r["disputed_from"] != a["disputed_from"] \
-                    or r["margin_demoted"] != a["margin_demoted"]:
+                    or r["margin_demoted"] != a["margin_demoted"] \
+                    or r["retired_reason"] \
+                    != a.get("retired_reason", ""):
                 bad(f"history does not replay to association {key!r}")
+        if [[dep, base] for dep in sorted(rests)
+                for base in sorted(rests[dep])] != state["rests"]:
+            bad("history does not replay to rests")
         if edges != {(a, b): w for a, b, w in state["edges"]}:
             bad("history does not replay to edges")
         if edge_sources != {(a, b): {tuple(x) for x in srcs}
@@ -1865,7 +2899,7 @@ class Nursery:
             bad("state nested too deeply")
         if set(state) != {"version", "config", "observations",
                           "associations", "edges", "edge_sources",
-                          "events", "retrievals"}:
+                          "events", "retrievals", "rests"}:
             bad("state keys")
         if type(state["version"]) is not int or \
                 state["version"] != SNAPSHOT_VERSION:
@@ -2019,16 +3053,38 @@ class Nursery:
         # gate cannot refuse a state live code would keep, nor
         # keep a state live code would demote.
         # Associations: partition, status terms, supersession inverse.
+        contents_of = {}
+        for o in state["observations"].values():
+            contents_of.setdefault(o["claim_key"], set()).add(
+                _content_key(o["content"]))
+        retired_keys = {k for k, v in assocs.items()
+                        if isinstance(v, dict)
+                        and v.get("status") == "retired"}
         seen_obs = []
         for key, a in assocs.items():
-            if not isinstance(a, dict) or set(a) != {
-                    "status", "observation_ids", "contradictions",
-                    "promotions", "demotions", "superseded_by",
-                    "supersedes", "consumed_roots", "disputed_from",
-                    "margin_demoted"}:
+            if not isinstance(a, dict) or set(a) not in (
+                    {"status", "observation_ids", "contradictions",
+                     "promotions", "demotions", "superseded_by",
+                     "supersedes", "consumed_roots", "disputed_from",
+                     "margin_demoted"},
+                    {"status", "observation_ids", "contradictions",
+                     "promotions", "demotions", "superseded_by",
+                     "supersedes", "consumed_roots", "disputed_from",
+                     "margin_demoted", "retired_reason"}):
                 bad(f"association {key!r} shape")
             if a["status"] not in STATUSES:
                 bad(f"unknown status {a['status']!r}")
+            # Joint 2: the reason key and the retired status stand
+            # or fall together, and the reason must be canonical --
+            # the cross-check against the retire event itself runs
+            # with the event validation below (design section 7).
+            if (a["status"] == "retired") != ("retired_reason" in a):
+                bad(f"association {key!r}: retired status and "
+                    "retired_reason must come together")
+            if "retired_reason" in a and not _reason_canonical(
+                    a["retired_reason"]):
+                bad(f"association {key!r}: retired_reason is not "
+                    "a canonical retirement reason")
             ids = a["observation_ids"]
             if not isinstance(ids, list) or not ids or \
                     ids != sorted(set(ids)):
@@ -2181,7 +3237,26 @@ class Nursery:
                 bad("margin_demoted lacks spent-root provenance")
             if consumed and a["promotions"] < 1 \
                     and not a["supersedes"]:
-                bad("consumed roots without promotion or supersession")
+                # Joint 2 adds a third provenance: inheritance
+                # from a retired claim. A content-identical claim
+                # inherits at observation or at the retirement; a
+                # correction (corrects=) inherits the retired
+                # claim's spent set outright. Replay recomputes
+                # the inherited set exactly and compares, so this
+                # static arm only refuses spent roots with no
+                # provenance of any kind.
+                inherited = any(
+                    r != key and (
+                        contents_of.get(r, set())
+                        & contents_of.get(key, set())
+                        or (consumed_pairs and consumed_pairs <= {
+                            tuple(p) for p in
+                            assocs[r]["consumed_roots"]
+                            if isinstance(p, list) and len(p) == 2}))
+                    for r in retired_keys)
+                if not inherited:
+                    bad("consumed roots without promotion or "
+                        "supersession")
             sup_by, sup = a["superseded_by"], a["supersedes"]
             if not isinstance(sup, list) or sup != sorted(set(sup)):
                 bad("supersedes must be sorted unique list")
@@ -2203,6 +3278,31 @@ class Nursery:
                 if cur in seen:
                     bad("supersession cycle")
                 seen.add(cur); cur = assocs[cur]["superseded_by"]
+        # Joint 2: declared rests -- known distinct claims, sorted
+        # unique, acyclic, exactly as rest_on would have built them.
+        rests_seen = []
+        for entry in state["rests"]:
+            dep, base = entry
+            if dep not in assocs or base not in assocs \
+                    or dep == base:
+                bad("rests must name two distinct known claims")
+            rests_seen.append((dep, base))
+        if [list(p) for p in sorted(set(rests_seen))] \
+                != state["rests"]:
+            bad("rests must be sorted unique pairs")
+        rests_map = {}
+        for dep, base in rests_seen:
+            rests_map.setdefault(dep, set()).add(base)
+        for dep in rests_map:
+            seen, stack = set(), list(rests_map[dep])
+            while stack:
+                cur = stack.pop()
+                if cur == dep:
+                    bad("rest cycle")
+                if cur in seen:
+                    continue
+                seen.add(cur)
+                stack += rests_map.get(cur, ())
         # Edges and events.
         if not isinstance(state["edges"], list):
             bad("edges must be list")
@@ -2216,6 +3316,9 @@ class Nursery:
             if assocs[a]["status"] == "superseded" or \
                     assocs[b]["status"] == "superseded":
                 bad("edge to a superseded tombstone")
+            if assocs[a]["status"] == "retired" or \
+                    assocs[b]["status"] == "retired":
+                bad("edge to a retired claim: retire drops them")
             if type(w) is not float:
                 bad("edge weight must be canonical float")
             # Negative edges are refused, not merely bounded: the
@@ -2257,6 +3360,7 @@ class Nursery:
         observe_events, promote_events = {}, {}
         demote_capacity = {key: 0 for key in assocs}
         supersede_events = {}
+        retire_events = {}
         for e in state["events"]:
             kind = e[0]
             if kind == "observe" and len(e) == 4:
@@ -2301,6 +3405,30 @@ class Nursery:
                     pass
                 supersede_events.setdefault(e[1], []).append(e[2])
                 demote_capacity[e[2]] += 1
+            elif kind == "retire" and len(e) == 6 \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])) \
+                    and _reason_canonical(e[4]) \
+                    and _dependents_field_ok(e[5], e[1], assocs):
+                if e[1] in retire_events:
+                    bad("two retire events for one claim")
+                retire_events[e[1]] = e
+            elif kind == "retire_request" and len(e) == 5 \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])) \
+                    and _reason_canonical(e[4]):
+                pass
+            elif kind == "resolve_request" and len(e) == 6 \
+                    and e[1] in assocs \
+                    and _label(e[2], "cid") == e[2] \
+                    and _key_pair_ok((e[4], e[3])) \
+                    and _reason_canonical(e[5]):
+                pass
+            elif kind == "rest_on" and len(e) == 5 \
+                    and e[1] in assocs and e[2] in assocs \
+                    and e[1] != e[2] \
+                    and _key_pair_ok((e[4], e[3])):
+                pass
             elif kind in ("consolidate", "consolidate_echo") \
                     and len(e) == 6 \
                     and e[1] in assocs and e[2] in assocs and e[1] != e[2] \
@@ -2330,6 +3458,15 @@ class Nursery:
                 direct = supersede_events.get(key, [])
                 if len(direct) != 1 or direct[0] != a["superseded_by"]:
                     bad("supersede event missing or mismatched")
+            if a["status"] == "retired":
+                event = retire_events.get(key)
+                if event is None \
+                        or event[4] != a["retired_reason"]:
+                    bad("retired status without its retire event, "
+                        "or wearing a reason the event does not "
+                        "carry (design section 7)")
+            elif key in retire_events:
+                bad("retire event for a claim that is not retired")
         self._replay_events(state, obs, assocs, bad)
 
         def _load(target):
@@ -2370,7 +3507,8 @@ class Nursery:
                     consumed_roots=frozenset(
                         tuple(p) for p in a["consumed_roots"]),
                     disputed_from=a["disputed_from"],
-                    margin_demoted=a["margin_demoted"])
+                    margin_demoted=a["margin_demoted"],
+                    retired_reason=a.get("retired_reason", ""))
                 for key, a in assocs.items()}
             edges = {(a, b): float(w)
                      for a, b, w in state["edges"]}
@@ -2379,12 +3517,16 @@ class Nursery:
                 for a, b, srcs in state["edge_sources"]}
             events = [tuple(e) for e in state["events"]]
             retrievals = state["retrievals"]
+            rests = {}
+            for dep, base in state["rests"]:
+                rests.setdefault(dep, set()).add(base)
             target.observations = observations
             target.associations = associations
             target.edges = edges
             target.edge_sources = edge_sources
             target.events = events
             target.retrievals = retrievals
+            target.rests = rests
 
         # Invariant 7e margin arm, on live semantics: the loaded
         # state is built in a scratch Nursery with this instance's
@@ -2481,8 +3623,13 @@ def migrate_legacy_snapshot(snapshot):
           "α" the old fold produced from an iota-subscript
           spelling, which is not guessed back.
 
-    A version-6 or version-7 snapshot is converted first, logged as
-    migrate_version. Labels whose bare key cannot be recovered are
+    A version-6, version-7 or version-8 snapshot is converted
+    first, logged as migrate_version. Version 8 differs from the
+    current version only in what it never wrote -- no rests, no
+    retired claims -- so its conversion is the version bump and an
+    empty rests list, and any v8 association claiming a retirement
+    is refused as a shape that version never wrote. Labels whose
+    bare key cannot be recovered are
     logged, never guessed: untraceable_label (holds an iota, which
     may have been a subscript) and ambiguous_label (version 6 only:
     holds α, η or ω and no iota, and may have lost a subscript to
@@ -2537,10 +3684,10 @@ def _migrate_legacy_snapshot(snapshot):
         refuse("snapshot hash mismatch: integrity failure, "
                "migration does not launder hashes")
     state = copy.deepcopy(snapshot["state"])
-    if state.get("version") not in (6, 7, SNAPSHOT_VERSION):
+    if state.get("version") not in (6, 7, 8, SNAPSHOT_VERSION):
         refuse(f"snapshot version {state.get('version')!r}: repairs "
                f"are state repairs at version {SNAPSHOT_VERSION}, "
-               "with conversion paths from versions 6 and 7 only")
+               "with conversion paths from versions 6, 7 and 8 only")
     config = state.get("config")
     if not isinstance(config, dict):
         refuse("config missing")
@@ -2588,6 +3735,22 @@ def _migrate_legacy_snapshot(snapshot):
         def _newer():
             refuse(f"version {old_version} snapshot carries a shape "
                    "that version never wrote")
+        if state.get("rests"):
+            # An old version never wrote a rest; an empty list is
+            # the rest-free shape every version agrees on, a
+            # non-empty one is a newer shape wearing an old number.
+            _newer()
+        if old_version == 8 and any(
+                isinstance(a, dict) and (
+                    "retired_reason" in a
+                    or a.get("status") == "retired")
+                for a in assocs.values()):
+            # Version 8 never wrote a retirement: a v8 association
+            # claiming one is a newer shape wearing an old number,
+            # and migration never fills the missing reason in by
+            # default -- a retired claim with an empty reason must
+            # be unconstructible by this path too.
+            _newer()
         old_len = {"consolidate": 5, "consolidate_echo": 5}
         if old_version == 6:
             old_len.update(contradict=4, resolve=5, supersede=5)
@@ -2652,6 +3815,7 @@ def _migrate_legacy_snapshot(snapshot):
             state["events"] = converted
     if old_version != SNAPSHOT_VERSION:
         state["version"] = SNAPSHOT_VERSION
+        state["rests"] = []
         pre_actions = [
             ("migrate_version", old_version, SNAPSHOT_VERSION)] + [
             ("untraceable_label", label) for label in sorted(flagged)] + [
@@ -2836,6 +4000,11 @@ def _migrate_legacy_snapshot(snapshot):
         "supersede": (1, 2, 3, 4), "consolidate": (1, 2, 3, 4),
         "consolidate_echo": (1, 2, 3, 4), "decay_edges": (2,),
         "retrieve": (),
+        # Joint 2 kinds. The retire reason (index 4) and the
+        # dependents element (index 5) are not labels and are
+        # never rewritten, like supersede reasons before them.
+        "retire": (1, 2, 3), "retire_request": (1, 2, 3),
+        "resolve_request": (1, 2, 3, 4), "rest_on": (1, 2, 3, 4),
     }
     if isinstance(state.get("events"), list):
         new_events = []

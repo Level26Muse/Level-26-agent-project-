@@ -3385,6 +3385,7 @@ class GradeLedgerWriter:
         return hashlib.sha256(msg).hexdigest()
     def append(self,token,**e):
         if token!=self.writer_token: raise PermissionError("feeding system is sole writer")
+        if e.get("relation")=="retracts": raise ValueError("retraction is its own method, not a relation: use retract()")
         if e["verdict"] not in VERDICTS: raise ValueError(e["verdict"])
         _quote=e.pop("quote")
         e["support"],e["guard_kind"]=support_assessment(e["claim_text"],_quote)
@@ -3403,16 +3404,126 @@ class GradeLedgerWriter:
         e["entry_hash"]=self._entry_hash(e)
         cols=list(e); self.db.execute(f"INSERT INTO grade_ledger({','.join(cols)}) VALUES({','.join('?'*len(cols))})",[e[c] for c in cols]); self.db.commit()
         return e
+    def _rows(self):
+        cols=[c[0] for c in self.db.execute("SELECT * FROM grade_ledger LIMIT 0").description]
+        return [dict(zip(cols,row)) for row in self.db.execute("SELECT * FROM grade_ledger ORDER BY seq")]
+    def _verified(self,d):
+        h=d.get("entry_hash")
+        if not h: return False
+        body={k:v for k,v in d.items() if k not in ("entry_hash","seq")}
+        return hmac.compare_digest(self._entry_hash(body),h)
+    def _valid_retractions(self):
+        # Joint 2 (design ledger half): the retractions this ledger
+        # honours, as {target entry_hash: retraction row}. A row is
+        # honoured only if it verifies under this ledger's own hash,
+        # names its target twice (source_uri, and the retracts mark
+        # inside guard_fired) and carries a reason there, its target
+        # exists and itself verifies, the target is not itself a
+        # retraction (retractions are non-retractable), the claim
+        # matches the target's claim, and the retractor is the
+        # target's grader or the keeper. First valid retraction of
+        # a target wins (seq order); later ones change nothing.
+        # Nothing is added to the hashed row shape, so every row
+        # written before this joint still verifies as written.
+        rows=self._rows()
+        by_hash={d["entry_hash"]:d for d in rows if d.get("entry_hash")}
+        gone={}
+        for d in rows:
+            if d.get("relation")!="retracts": continue
+            if d.get("guard_kind")!="retraction": continue
+            if not self._verified(d): continue
+            try: mark=json.loads(d.get("guard_fired") or "")
+            except ValueError: continue
+            if not isinstance(mark,dict): continue
+            target_hash=d.get("source_uri")
+            if not target_hash or mark.get("retracts")!=target_hash: continue
+            if not (isinstance(mark.get("reason"),str) and mark["reason"].strip()): continue
+            target=by_hash.get(target_hash)
+            if target is None or target_hash in gone: continue
+            if target.get("relation")=="retracts": continue
+            if not self._verified(target): continue
+            if d.get("claim_id")!=target.get("claim_id"): continue
+            if d.get("grader") not in (target.get("grader"),"keeper"): continue
+            gone[target_hash]=d
+        return gone
+    def retract(self,token,*,entry_hash,claim_id,grader,reason,ts):
+        """Retract one graded row (joint 2). Names the entry_hash
+        AND the claim it belongs to; the gate verifies both. The
+        retractor must be the target row's grader or the keeper.
+        The target must be an existing hash-verified non-retraction
+        row; at most one valid retraction per target; a reason is
+        required. The retraction is a new row of the same shape --
+        verdict "retracted", guard_kind "retraction", the target
+        named in source_uri and in the guard_fired mark, the
+        target's claim text, source, family and rubric carried --
+        chained like every row. Nothing earlier is altered.
+        Retrying the same act (same retractor, same reason)
+        returns the original receipt; any other second act on the
+        same target is a conflict."""
+        if token!=self.writer_token: raise PermissionError("feeding system is sole writer")
+        if not isinstance(reason,str) or not reason.strip(): raise ValueError("a retraction carries its reason")
+        rows=self._rows()
+        by_hash={d["entry_hash"]:d for d in rows if d.get("entry_hash")}
+        target=by_hash.get(entry_hash)
+        if target is None: raise ValueError(f"no ledger entry {entry_hash!r}")
+        if target.get("claim_id")!=claim_id: raise ValueError("the named entry does not belong to the named claim")
+        if target.get("relation")=="retracts": raise ValueError("a retraction cannot be retracted")
+        if not self._verified(target): raise ValueError("the named entry does not verify")
+        if grader not in (target.get("grader"),"keeper"): raise ValueError("only the original grader or the keeper may retract a row")
+        gone=self._valid_retractions()
+        if entry_hash in gone:
+            first=gone[entry_hash]
+            mark=json.loads(first["guard_fired"])
+            if first["grader"]==grader and mark.get("reason")==reason:
+                return {k:v for k,v in first.items() if k!="seq"}
+            raise ValueError("already retracted: a different retractor or reason is a conflict, not a second act")
+        prev=self.db.execute("SELECT entry_hash FROM grade_ledger ORDER BY seq DESC LIMIT 1").fetchone()
+        d={"ts":ts,"claim_id":claim_id,"claim_text":target["claim_text"],
+           "source_uri":entry_hash,"source_hash":target["source_hash"],
+           "evidence_family":target["evidence_family"],"grader":grader,
+           "rubric":target["rubric"],"verdict":"retracted","support":0.0,
+           "guard_kind":"retraction",
+           "guard_fired":json.dumps({"reason":reason,"retracts":entry_hash},sort_keys=True),
+           "relatedness":0.0,"relation":"retracts",
+           "prev_hash":prev[0] if prev else "GENESIS"}
+        d["entry_hash"]=self._entry_hash(d)
+        cols=list(d); self.db.execute(f"INSERT INTO grade_ledger({','.join(cols)}) VALUES({','.join('?'*len(cols))})",[d[c] for c in cols]); self.db.commit()
+        return d
+    def standing(self,claim_id):
+        """Where a claim stands, computed per entry from the rows
+        that survive (joint 2): "retracted" iff the claim has at
+        least one countable support (the corroboration filter:
+        supports, proven or working-but-certified, support > 0,
+        corroborating guard, hash verifies) and every one of them
+        is validly retracted; "standing" while any survives;
+        "unsupported" when there was never a countable support."""
+        gone=self._valid_retractions()
+        total=survivors=0
+        for d in self._rows():
+            if d.get("claim_id")!=claim_id: continue
+            if d.get("relation")!="supports": continue
+            if d.get("verdict") not in ("proven","working-but-certified"): continue
+            if not (d.get("support") or 0)>0: continue
+            if d.get("guard_kind") not in CORROBORATING: continue
+            if not self._verified(d): continue
+            total+=1
+            if d.get("entry_hash") not in gone: survivors+=1
+        if total==0: return "unsupported"
+        return "standing" if survivors else "retracted"
     def corroboration(self,claim_id):
         # Gate on stored guard_kind regardless of score (attribution at
         # 0.20 must not corroborate), and only count hash-verifying rows
         # so a sloppy forgery cannot mint corroboration; a correct-
         # hash forgery can, unless hmac_key is set (see __init__).
+        # Joint 2: a validly retracted row no longer counts; its
+        # family siblings do (retraction removes its target only).
+        gone=self._valid_retractions()
         cols=[c[0] for c in self.db.execute("SELECT * FROM grade_ledger LIMIT 0").description]
         fams=set()
         for row in self.db.execute("SELECT * FROM grade_ledger WHERE claim_id=? AND relation='supports' AND verdict IN ('proven','working-but-certified') AND support>0",(claim_id,)):
             d=dict(zip(cols,row))
             if d.get("guard_kind") not in CORROBORATING: continue
+            if d.get("entry_hash") in gone: continue
             h=d.pop("entry_hash"); d.pop("seq")
             if not hmac.compare_digest(self._entry_hash(d),h or ""): continue
             fams.add(d["evidence_family"])
