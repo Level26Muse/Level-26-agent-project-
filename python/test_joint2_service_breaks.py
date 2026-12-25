@@ -98,6 +98,12 @@ def reads_retracted(dot, claim):
 @case
 def retired_but_still_supported_is_not_served(folder):
     dot = choke(folder)
+    # Amended to the settled design (section 2, path a): an
+    # eligible root's standing request, then the keeper's act --
+    # the keeper alone retires nothing. See
+    # docs/joint2-build-notes-2026-12-24.md.
+    dot.nursery.request_retirement("sky", source_id="plant-a",
+                                   reason=WHY)
     dot.nursery.retire("sky", source_id="keeper", reason=WHY)
     given("the ledger still supports it",
           dot.reader().corroboration("sky") == 2
@@ -129,6 +135,8 @@ def agreement_is_not_mistaken_for_a_disagreement(folder):
     check("a claim standing on its survivor is still served",
           served(dot) == ["sea", "sky"])
     retract_all(dot, "sea")
+    dot.nursery.request_retirement("sea", source_id="buoy-c",
+                                   reason=WHY)
     dot.nursery.retire("sea", source_id="keeper", reason=WHY)
     check("a claim both sides have ended is not served",
           served(dot) == ["sky"])

@@ -1269,6 +1269,13 @@ class DotRanker:
             if self.nursery.associations else {}
         rows = []
         for key, nrow in nursery_rows.items():
+            # Joint 2, fail closed: a claim the ledger has let go
+            # (every countable support retracted) is not served,
+            # even while the Nursery still holds it live -- the
+            # reverse disagreement is already closed on the Nursery
+            # side, whose ranking never returns a retired claim.
+            if self._writer.standing(key) == "retracted":
+                continue
             families = self.corroboration(key)  # Dot-gated, not raw ledger
             roots = len(self.nursery.roots_for(key))
             salience = nrow["score"]
@@ -1323,6 +1330,28 @@ class DotRanker:
             if dissent is not None:
                 head = head + [dissent]  # dissent floor slot
         return head
+
+    def retirement_disagreements(self):
+        """Read-only audit (joint 2): the claims the two records
+        disagree about -- retired in the Nursery but not retracted
+        in the ledger, or retracted in the ledger but not retired
+        in the Nursery. rank() serves neither side of a
+        disagreement (fail closed); this lists the seam so a human
+        can see it. Mutates nothing."""
+        claims = set(self.nursery.associations)
+        claims |= {row[0] for row in self._writer.db.execute(
+            "SELECT DISTINCT claim_id FROM grade_ledger")}
+        out = []
+        for key in sorted(claims):
+            nursery_status = self.nursery.status(key) \
+                if key in self.nursery.associations else None
+            ledger_standing = self._writer.standing(key)
+            if (nursery_status == "retired") \
+                    != (ledger_standing == "retracted"):
+                out.append({"claim_key": key,
+                            "nursery_status": nursery_status,
+                            "ledger_standing": ledger_standing})
+        return out
 
     def verify(self):
         return {"chain": self._writer.verify_chain(),
