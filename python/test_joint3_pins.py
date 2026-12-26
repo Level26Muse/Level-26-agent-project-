@@ -824,6 +824,310 @@ def pin_b20_packet_canonicality():
               associations=[" Alpha "])))
 
 
+# --- Slice C pins: judgment (verdicts, the conflict line,
+# executors, holds, mooting). Written before the code.
+
+SETTLER_PKT = [("src-a", "the sky is blue")]
+
+
+def _judged():
+    """alpha presented by filer-a; gamma working and linked."""
+    n = born(Nursery())
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=["gamma"])
+    return n
+
+
+def pin_c1_verdict_records_and_conflict_line():
+    n = _judged()
+    r = n.verdict("alpha", value="promote", actor="grader-a",
+                  reason="the packet carries it")
+    check("pinC1: an eligible grader signs a promote verdict",
+          r["value"] == "promote"
+          and len(n.verdicts("alpha")) == 1)
+    rec = n.verdicts("alpha")[0]
+    check("pinC1: the record carries candidacy, version, "
+          "grader and digest", rec["candidacy"] == 1
+          and len(rec["packet_version"]) == 64
+          and rec["grader"] == ["grader-a", "grader-a"]
+          and len(rec["reason_digest"]) == 64)
+    refused = 0
+    for actor in ("filer-a", "src-a", "src-b"):
+        try:
+            n.verdict("alpha", value="hold", actor=actor,
+                      reason="grading my own side")
+        except ValueError:
+            refused += 1
+    check("pinC1: filer and birth roots are disqualified",
+          refused == 3)
+    n.present("alpha", actor="helper-b", sources=PKT)
+    try:
+        n.verdict("alpha", value="hold", actor="helper-b",
+                  reason="I presented evidence here")
+        contrib = False
+    except ValueError:
+        contrib = True
+    check("pinC1: a contributor of evidence-since cannot "
+          "grade", contrib)
+
+
+def pin_c2_verdict_guards():
+    n = _judged()
+    refused = 0
+    for kw in (dict(value="promote", actor="dot",
+                    reason="the gate does not grade"),
+               dict(value="reopened", actor="grader-a",
+                    reason="no re-filing exists yet"),
+               dict(value="refuse", actor="grader-a",
+                    reason="no ground stated"),
+               dict(value="promote", actor="grader-a",
+                    reason="a ground on a promote",
+                    ground="merits")):
+        try:
+            n.verdict("alpha", **kw)
+        except ValueError:
+            refused += 1
+    check("pinC2: dot, reopened, groundless refuse and "
+          "grounded promote all refuse", refused == 4)
+    r = n.verdict("alpha", value="refuse", actor="grader-a",
+                  reason="the shelf answers it",
+                  ground="merits")
+    check("pinC2: a refuse verdict carries its ground",
+          r["ground"] == "merits")
+    # the keeper does not grade a claim filed by its sole root
+    n2 = Nursery()
+    n2.observe("o1", "solo", "a lone claim", "only-root",
+               parents=(), observed_at=1.0)
+    n2.present("solo", actor="only-root",
+               sources=[("only-root", "a lone claim")])
+    try:
+        n2.verdict("solo", value="promote", actor=KEEPER,
+                   reason="no one left to execute a refusal")
+        recusal = False
+    except ValueError:
+        recusal = True
+    check("pinC2: the keeper does not grade a claim filed "
+          "by its sole root", recusal)
+
+
+def pin_c3_replacement_and_holds_yield():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="promote it")
+    n.verdict("alpha", value="hold", actor="grader-b",
+              reason="wait for more")
+    check("pinC3: a hold does not displace a promote",
+          n.promote("alpha", actor=KEEPER)["eligible"])
+    n2 = _judged()
+    n2.verdict("alpha", value="hold", actor="grader-a",
+               reason="wait")
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="now it carries")
+    check("pinC3: a grader replaces their own verdict",
+          n2.promote("alpha", actor=KEEPER)["eligible"])
+
+
+def pin_c4_execution_on_a_verdict():
+    n = _judged()
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="walk it through")
+    check("pinC4: the grader cannot execute their own "
+          "verdict", not n.promote(
+              "alpha", actor="grader-a")["eligible"])
+    r = n.promote("alpha", actor=KEEPER)
+    check("pinC4: a standing executor walks the claim "
+          "through the door", r["eligible"]
+          and n.status("alpha") == "working")
+    check("pinC4: the candidacy's outcome is promoted",
+          n.candidacies("alpha")[-1]["outcome"] == "promoted")
+    # mere arrival of evidence does not stale a decision
+    n2 = _judged()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="carries")
+    n2.present("alpha", actor="helper-b",
+               sources=[("src-b", "the sky is blue")])
+    check("pinC4: evidence arriving does not stale a "
+          "decision verdict",
+          n2.promote("alpha", actor=KEEPER)["eligible"])
+    # but any evidence stales a hold
+    n3 = _judged()
+    n3.verdict("alpha", value="hold", actor="grader-a",
+               reason="wait for the second source")
+    n3.present("alpha", actor="helper-b",
+               sources=[("src-b", "the sky is blue")])
+    gov = n3.governing("alpha")
+    check("pinC4: any new evidence stales a hold",
+          gov["holds"][0]["stale"])
+
+
+def pin_c5_conflicting_verdicts():
+    n = _judged()
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="for")
+    n.verdict("alpha", value="refuse", actor="grader-b",
+              reason="against", ground="merits")
+    check("pinC5: in conflict, no root executes",
+          not n.promote("alpha", actor="src-a")["eligible"])
+    check("pinC5: the keeper who authored neither decides "
+          "by executing", n.promote(
+              "alpha", actor=KEEPER)["eligible"])
+    n2 = _judged()
+    n2.verdict("alpha", value="refuse", actor="grader-b",
+               reason="against", ground="merits")
+    try:
+        n2.verdict("alpha", value="promote", actor=KEEPER,
+                   reason="the keeper may not create one")
+        prevented = False
+    except ValueError:
+        prevented = True
+    check("pinC5: the keeper may not sign a verdict that "
+          "creates a conflict", prevented)
+
+
+def pin_c6_duplicate_fate_at_promotion():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is blue", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "beta", "the sky is blue", "src-b",
+              parents=(), observed_at=3.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.present("beta", actor="filer-b", sources=PKT)
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="carries")
+    n.promote("alpha", actor=KEEPER)
+    r = n.promote("beta", actor=KEEPER)
+    check("pinC6: a promoted claim's duplicate is "
+          "mooted-for", not r["eligible"]
+          and any("mooted-for" in x for x in r["reasons"]))
+
+
+def pin_c7_moot_for():
+    n = _judged()
+    r = n.moot("alpha", settler="gamma", relation="for",
+               actor="src-a", reason="gamma settles it")
+    check("pinC7: a birth root moots for a linked settler",
+          n.candidacies("alpha")[-1]["outcome"] == "mooted"
+          and r["moot"]["settler"] == "gamma"
+          and r["moot"]["relation"] == "for")
+    n2 = _judged()
+    refused = 0
+    for kw in (dict(settler="gamma", relation="for",
+                    actor="filer-a", reason="the filer may not"),
+               dict(settler="gamma", relation="for",
+                    actor="dot", reason="dot marks no moot"),
+               dict(settler="alpha", relation="for",
+                    actor="src-a", reason="no settler")):
+        try:
+            n2.moot("alpha", **kw)
+        except ValueError:
+            refused += 1
+    check("pinC7: filer, dot and a non-settler all refuse",
+          refused == 3)
+
+
+def pin_c8_moot_against():
+    n = _judged()
+    n.observe("o5", "delta", "the sky is blue", "src-a",
+              parents=(), observed_at=5.0)
+    n.observe("o6", "delta", "the sky is blue", "src-b",
+              parents=(), observed_at=6.0)
+    n.promote("delta", actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=["delta"])
+    r = n.moot("alpha", settler="gamma", relation="against",
+               actor="grader-a", executor=KEEPER,
+               reason="gamma settles it against")
+    moot = r["moot"]
+    check("pinC8: mooting against cites the settler and "
+          "the second bearing claim",
+          moot["citations"] == ["gamma", "delta"]
+          and moot["executor"] == ["keeper", "keeper"])
+    n2 = _judged()
+    r2 = n2.moot("alpha", settler="gamma", relation="against",
+                 actor="grader-a", executor=KEEPER,
+                 reason="gamma alone bears")
+    check("pinC8: one bearing claim is said so on the "
+          "record", r2["moot"]["citations"] == ["gamma"]
+          and r2["moot"]["one_claim"])
+    n3 = _judged()
+    try:
+        n3.moot("alpha", settler="gamma", relation="against",
+                actor="grader-a", executor="grader-a",
+                reason="one key is not two")
+        distinct = False
+    except ValueError:
+        distinct = True
+    check("pinC8: mooting against takes two distinct keys",
+          distinct)
+
+
+def pin_c9_verdicts_and_moots_replay():
+    import copy
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="carries")
+    snap = n.snapshot()
+    back = Nursery()
+    back.rollback(snap)
+    check("pinC9: verdict records roll back exact",
+          back.verdicts("alpha") == n.verdicts("alpha"))
+    forged = copy.deepcopy(snap)
+    forged["state"]["verdicts"]["alpha"][0]["value"] = "refuse"
+    refused = False
+    try:
+        Nursery().rollback(_rehash(forged))
+    except ValueError:
+        refused = True
+    check("pinC9: a verdict record the events do not "
+          "support is refused", refused)
+    n2 = _judged()
+    n2.moot("alpha", settler="gamma", relation="for",
+            actor="src-a", reason="gamma settles it")
+    snap2 = n2.snapshot()
+    back2 = Nursery()
+    back2.rollback(snap2)
+    check("pinC9: a moot record rolls back exact",
+          back2.candidacies("alpha")
+          == n2.candidacies("alpha"))
+    forged2 = copy.deepcopy(snap2)
+    forged2["state"]["candidacies"]["alpha"][0]["moot"][
+        "settler"] = "alpha"
+    refused = False
+    try:
+        Nursery().rollback(_rehash(forged2))
+    except ValueError:
+        refused = True
+    check("pinC9: a moot record the events do not support "
+          "is refused", refused)
+
+
+def pin_c10_migration_refuses_verdicts():
+    from nursery import migrate_legacy_snapshot
+    n = _judged()
+    n.verdict("alpha", value="hold", actor="grader-a",
+              reason="wait")
+    snap = _legacy_v9(n)
+    snap["state"]["verdicts"] = {"alpha": []}
+    refused = False
+    try:
+        migrate_legacy_snapshot(snap)
+    except ValueError:
+        refused = True
+    check("pinC10: migration refuses a legacy snapshot "
+          "carrying verdicts", refused)
+
+
 if __name__ == "__main__":
     # Slice A and B pins hold (Dec 26, 2026), and baseline pin 1
     # with them. Baseline pins 2-3 still fail, as designed,
@@ -860,6 +1164,16 @@ if __name__ == "__main__":
     pin_b18_birth_identity_overlap()
     pin_b19_replay_exits_closed()
     pin_b20_packet_canonicality()
+    pin_c1_verdict_records_and_conflict_line()
+    pin_c2_verdict_guards()
+    pin_c3_replacement_and_holds_yield()
+    pin_c4_execution_on_a_verdict()
+    pin_c5_conflicting_verdicts()
+    pin_c6_duplicate_fate_at_promotion()
+    pin_c7_moot_for()
+    pin_c8_moot_against()
+    pin_c9_verdicts_and_moots_replay()
+    pin_c10_migration_refuses_verdicts()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
