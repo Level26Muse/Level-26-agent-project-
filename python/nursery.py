@@ -1904,6 +1904,29 @@ class Nursery:
             # the state that actually stands before anything is
             # written (joint 2 race pin).
             check = self.promotion_check(claim_key)
+        # A claim born to the keeper alone is promoted by the
+        # keeper alone (fix round 3, the house call on Grok's
+        # break #4): promotion re-roots the fence at the
+        # promotion-time roots, so a stranger's observe() +
+        # promote() on her claim handed the stranger an eligible
+        # root -- a permanent veto over its ending, path (c)
+        # included. The gate lives in the verb, not in
+        # _fence_roots: the promote event carries no actor, and
+        # the transition log that does is audit beside the
+        # hashed state, so replay could never recompute an
+        # actor-based fence -- but a promotion the verb refused
+        # writes no event, and replay never sees it. The refusal
+        # rides the check, as every promotion refusal here does:
+        # eligible False, the reason named, no trace written.
+        if actor != KEEPER and check["eligible"] \
+                and assoc.status != "working" \
+                and self._creation_roots(claim_key) == {KEEPER_KEYS}:
+            check = dict(check)
+            check["eligible"] = False
+            check["reasons"] = check["reasons"] + [
+                "born to the keeper alone: promotion is the "
+                "keeper's act, and no other hand's promotion "
+                "re-roots its fence"]
         if check["eligible"] and assoc.status != "working":
             assoc.status = "working"
             assoc.promotions += 1
@@ -2099,28 +2122,24 @@ class Nursery:
         return self.root_keys_for(claim_key), False
 
     def _creation_roots(self, claim_key):
-        """The claim's creation root set (design section 2: "the
-        roots in its creation event"). A claim born to roots in
-        the world keeps the roots its observations carry -- its
-        creators are its creation. But a claim born to the
-        keeper alone is frozen at its creation roots (the
-        supersede fence, Dec 25, 2026 -- R2): it is exactly the
-        population path (c) exists for, and a stranger's later
-        observe() must not attach an eligible root to it and
-        block its ending forever. The attached root still
-        counts for observation and margins -- eligibility only
-        is frozen."""
-        first = None
-        roots = set()
+        """The claim's BIRTH roots (design section 2: "the roots
+        in its creation event"): the roots carried by its FIRST
+        observation event, and no others. Standing on an
+        unpromoted claim belongs to its creators alone (the
+        house call on Grok's break #4, fix round 3, Dec 25,
+        2026): a later observe() attaches evidence, and the
+        attached root still counts for observation and margins,
+        but it buys no fence standing -- not for the keeper-born
+        claim of R2, whose stranger attachment blocked path (c)
+        forever, and not for any other author's unpromoted
+        claim, where an attacher could kill the author's narrow
+        door and supersede her draft away with the keeper.
+        Roots added later count only when a promotion freezes
+        the then-current root set (see _fence_roots)."""
         for e in self.events:
             if e[0] == "observe" and e[2] == claim_key:
-                seen = self.observations[e[1]].roots
-                if first is None:
-                    first = frozenset(seen)
-                roots |= seen
-        if first and all(KEEPER in pair for pair in first):
-            return first
-        return frozenset(roots)
+                return frozenset(self.observations[e[1]].roots)
+        return frozenset()
 
     def _fence_roots(self, claim_key):
         """(root pairs, promoted?) for fence purposes: the
@@ -2689,15 +2708,13 @@ class Nursery:
         def fence_pairs(key):
             """The replay twin of _fence_roots: promotion-time
             roots for a promoted claim; for a never-promoted one
-            its creation roots -- all its roots, unless it was
-            born to the keeper alone, in which case the first
-            observation's roots, frozen."""
+            its BIRTH roots -- the first observation's roots,
+            frozen (fix round 3, the house call on Grok's break
+            #4): attachments replay as evidence, never as
+            standing."""
             if key in promo_pairs:
                 return promo_pairs[key]
-            first = first_pairs.get(key, set())
-            if first and all(KEEPER in pair for pair in first):
-                return first
-            return roots_seen(key)
+            return first_pairs.get(key, set())
 
         def stake_at(key, upto):
             """The replay twin of _keeper_stake at event position

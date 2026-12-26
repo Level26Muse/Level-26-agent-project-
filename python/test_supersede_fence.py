@@ -123,7 +123,12 @@ def s3_keeper_recused():
               observed_at=1.0, vector=())
     n.observe("g2", "gamma", "gamma", "root-a", parents=(),
               observed_at=1.0, vector=())
-    assert n.promote("gamma")["eligible"], "setup: gamma promotes"
+    # Amended (fix round 3): gamma is born to the keeper, so its
+    # promotion is the keeper's act under the house call on
+    # Grok's break #4 -- the setup promotes as the keeper. The
+    # recusal shapes pinned below are unchanged.
+    assert n.promote("gamma", actor="keeper")["eligible"], \
+        "setup: gamma promotes"
     check("S3: the keeper alone is refused on a claim she roots",
           refused(lambda: n.supersede("gamma", "beta",
                                       source_id=KEEPER, reason=WHY)))
@@ -332,17 +337,30 @@ def narrow_door_clean_claim():
 
 @case
 def narrow_door_needs_sole_authorship():
+    # Amended (fix round 3, the house call on Grok's break #4):
+    # as first staged, the second root arrived by a later
+    # observe() and counted as a co-author. The call rules that
+    # an attacher is not an author: standing on an unpromoted
+    # claim reads its BIRTH roots, so that staging's premise is
+    # superseded (the attacher's true weight is pinned in
+    # r4a_attachment_buys_no_standing). The substance -- shared
+    # authorship closes the door; the fence is the road -- is
+    # preserved where shared standing genuinely stands: both
+    # roots observed before promotion, so the promotion-time
+    # root set is shared, and no door exists for either.
     n = Nursery()
     n.observe("d1", "duo", "duo", "root-a", parents=(),
               observed_at=1.0, vector=())
     n.observe("d2", "duo", "duo", "root-b", parents=(),
               observed_at=1.0, vector=())
+    assert n.promote("duo")["eligible"], "setup: duo promotes"
     n.observe("d3", "duo2", "duo2", "root-a", parents=(),
               observed_at=1.0, vector=())
     out = n.supersede("duo", "duo2", source_id="root-a", reason=WHY)
-    check("narrow door: two creator roots -- one files only",
-          isinstance(out, tuple) and out[0] == "supersede_request"
-          and n.status("duo") == "quarantine")
+    check("narrow door: two roots share the claim -- one files "
+          "only", isinstance(out, tuple)
+          and out[0] == "supersede_request"
+          and n.status("duo") == "working")
     check("and the fence completes it",
           n.supersede("duo", "duo2", source_id=KEEPER,
                       reason=WHY) == "duo2")
@@ -427,8 +445,8 @@ def requests_are_record():
 
 # -- Round 2 (Grok's review of 43f5a64): four of his five new -----
 # -- breaks, as pins. Break #4 (the R2 freeze vs stranger ---------
-# -- observe()+promote()) is NOT pinned here: it awaits Patrick's --
-# -- call, and this file does not move it either way. -------------
+# -- observe()+promote()) was NOT pinned in round 2: it awaited ---
+# -- the house call. Round 3, below, is that call, pinned. --------
 
 # -- #1: a filed supersede_request carries the canonical reason ----
 @case
@@ -584,6 +602,133 @@ def narrow_door_needs_target_standing():
           "standing for the door",
           n.supersede("alice-junk2", "shared-new",
                       source_id="alice", reason=WHY) == "shared-new")
+
+
+# -- Round 3 (the house call on Grok's break #4): standing on an --
+# -- unpromoted claim belongs to its creators alone -- attachment --
+# -- buys no fence standing, and a keeper-born claim's freeze -----
+# -- survives a stranger's promotion of it. ------------------------
+
+# -- #4a: attachment to an unpromoted claim buys no standing -------
+@case
+def r4a_attachment_buys_no_standing():
+    n = Nursery()
+    n.observe("d1", "draft", "draft", "alice", parents=(),
+              observed_at=1.0, vector=())
+    n.contradict("draft", "c1", "alice doubts her own draft",
+                 source_id="alice")
+    n.observe("m1", "draft", "draft", "mallory", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("j1", "junk", "junk", "mallory", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("n1", "alice-new", "alice-new", "alice", parents=(),
+              observed_at=1.0, vector=())
+    check("#4a: the attacher cannot file a supersession request "
+          "on a claim she did not create",
+          refused(lambda: n.request_supersession(
+              "draft", "junk", source_id="mallory", reason=WHY)))
+    check("#4a: the attacher's own supersede call is refused",
+          refused(lambda: n.supersede("draft", "junk",
+                                      source_id="mallory",
+                                      reason=WHY)))
+    check("#4a: and the keeper cannot execute a supersession "
+          "for her -- no eligible root has asked",
+          refused(lambda: n.supersede("draft", "junk",
+                                      source_id=KEEPER, reason=WHY))
+          and n.status("draft") != "superseded")
+    req = n.retire("draft", source_id="mallory", reason=WHY)
+    check("#4a: the attacher's retire call files a request only",
+          req[0] == "retire_request"
+          and n.status("draft") != "retired")
+    check("#4a: the keeper cannot retire on the attacher's "
+          "request -- she holds no fence standing to act on",
+          refused(lambda: n.retire("draft", source_id=KEEPER,
+                                   reason=WHY))
+          and n.status("draft") != "retired")
+    n.resolve("draft", "c1", source_id="alice",
+              disposition="false_alarm")
+    check("#4a: the birth author's narrow door survives the "
+          "attachment -- she corrects her own unpromoted claim "
+          "alone", n.supersede("draft", "alice-new",
+                               source_id="alice", reason=WHY)
+          == "alice-new" and n.status("draft") == "superseded")
+
+
+# -- Probe A (Grok's verification of round 2): attachment buys ---
+# -- no TARGET standing either --------------------------------------
+@case
+def probe_a_attachment_buys_no_target_standing():
+    n = Nursery()
+    n.observe("j1", "alice-junk", "alice-junk", "alice",
+              parents=(), observed_at=1.0, vector=())
+    n.observe("b1", "bob-draft", "bob-draft", "bob", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("b2", "bob-new", "bob-new", "bob", parents=(),
+              observed_at=1.0, vector=())
+    # The two-call poisoning: alice attaches herself to bob's
+    # claim, then walks her junk through the narrow door onto
+    # it, riding the target standing the attachment bought.
+    n.observe("a9", "bob-draft", "bob-draft", "alice",
+              parents=(), observed_at=1.0, vector=())
+    out = n.supersede("alice-junk", "bob-draft", source_id="alice",
+                      reason=WHY)
+    check("Probe A: the door does not open onto a claim the "
+          "caller merely attached herself to -- the call files "
+          "a request only", isinstance(out, tuple)
+          and out[0] == "supersede_request"
+          and n.status("alice-junk") == "quarantine")
+    check("Probe A: the target is untouched -- no supersedes "
+          "entry poisoning its author's own door",
+          n.associations["bob-draft"].supersedes == [])
+    check("Probe A: bob's own narrow door survives alice's "
+          "attachment", n.supersede("bob-draft", "bob-new",
+                                    source_id="bob", reason=WHY)
+          == "bob-new")
+
+
+# -- #4b: a keeper-born claim is promoted by the keeper alone ------
+@case
+def r4b_keeper_born_promotion_is_the_keepers_act():
+    n = Nursery()
+    n.observe("k1", "kc", "kc", "keeper", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("s1", "kc", "kc", "stranger", parents=(),
+              observed_at=1.0, vector=())
+    out = n.promote("kc", actor="stranger")
+    check("#4b: a stranger's promote does not promote a "
+          "keeper-born claim", out["eligible"] is False
+          and n.status("kc") == "quarantine")
+    out = n.promote("kc")
+    check("#4b: nor does an unattributed promote",
+          out["eligible"] is False
+          and n.status("kc") == "quarantine")
+    n.request_retirement("kc", source_id=KEEPER, reason=WHY)
+    fill_delay(n)
+    check("#4b: the keeper's path (c) survives the stranger's "
+          "attachment -- no veto was handed over",
+          n.retire("kc", source_id=KEEPER, reason=WHY)[0]
+          == "retire" and n.status("kc") == "retired")
+    snap = copy.deepcopy(n.snapshot())
+    check("#4b: the history replays exact",
+          Nursery().rollback(snap) == snap["sha256"])
+    # The keeper's own promotion is hers to make, and it
+    # re-roots the fence at promotion time, as the design
+    # always ruled.
+    n = Nursery()
+    n.observe("k1", "kc", "kc", "keeper", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("s1", "kc", "kc", "stranger", parents=(),
+              observed_at=1.0, vector=())
+    out = n.promote("kc", actor="keeper")
+    check("#4b: the keeper promotes her own claim",
+          out["eligible"] is True and n.status("kc") == "working")
+    n.request_retirement("kc", source_id=KEEPER, reason=WHY)
+    fill_delay(n)
+    check("#4b: after her promotion the fence reads the "
+          "promotion-time roots -- path (c) is closed",
+          refused(lambda: n.retire("kc", source_id=KEEPER,
+                                   reason=WHY))
+          and n.status("kc") == "working")
 
 
 def main():

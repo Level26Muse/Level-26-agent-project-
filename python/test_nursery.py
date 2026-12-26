@@ -2399,6 +2399,14 @@ check("a genuinely new root is fresh and re-graduates",
 _n = Nursery()
 _n.observe("o1", "old", "x", "ΑΙ", parents=(), observed_at=0.0)
 _n.observe("o2", "old", "x", "β", parents=(), observed_at=1.0)
+# Amended for fix round 3 (the house call on Grok's break #4):
+# standing on an unpromoted claim reads its birth roots alone,
+# so an attacher's request no longer files. The claim is
+# promoted here, so both roots stand at promotion time -- the
+# bridge refusals below still test exactly what they tested
+# (a spelling of a fence root, and a bridge-only spelling,
+# hold no power), and the direct-key road is unchanged.
+_n.promote("old")
 _n.observe("n1", "new", "x", "β", parents=(), observed_at=2.0)
 check("supersede by unshared spelling refused",
       _refused(lambda: _n.supersede("old", "new", source_id="α",

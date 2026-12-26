@@ -79,14 +79,18 @@ ENTRIES = [
      "supersede fence (the open door of design section 8, closed "
      "by the fence build)", {}),
     ("test_supersede_fence.py", ["test_supersede_fence.py"], 0,
-     "19 cases, 58 checks; the supersede fence (Dec 25, 2026): "
+     "22 cases, 73 checks; the supersede fence (Dec 25, 2026): "
      "Grok's nine breaks (S1-S5, R1-R4) as pins, the unified "
      "(a)/(b)/(c) execution over fence roots, the delay "
      "allowlist, frozen creation roots, stake on both keys and "
      "through history, the narrow sole-author door, requests as "
      "record; fix round 2 (same day): canonical reason on filed "
      "requests, target-bound path (c) delay, recusal through "
-     "supersedes ancestry, target standing at the narrow door", {}),
+     "supersedes ancestry, target standing at the narrow door; "
+     "fix round 3 (same day): birth roots govern every fence "
+     "read (attachment buys no standing, the narrow door's "
+     "target included -- Probe A), and a keeper-born claim is "
+     "promoted by the keeper alone", {}),
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,

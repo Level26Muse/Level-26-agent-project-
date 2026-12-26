@@ -80,7 +80,11 @@ n.observe("o1", "staked", "staked", "keeper", parents=(),
           observed_at=1.0)
 n.observe("o2", "staked", "staked", "root-a", parents=(),
           observed_at=1.0)
-n.promote("staked")
+# Amended (fix round 3): "staked" is born to the keeper, so its
+# promotion is the keeper's act under the house call on Grok's
+# break #4 -- the setup promotes as the keeper. The recusal
+# shapes pinned below are unchanged.
+n.promote("staked", actor="keeper")
 n.request_retirement("staked", source_id=KEEPER, reason=WHY)
 act = n.retire("staked", source_id="root-a", reason=WHY)
 check("recusal: the root cannot execute on the keeper's request "
@@ -155,7 +159,11 @@ n.observe("o1", "alpha", "alpha", "keeper", parents=(),
           observed_at=1.0)
 n.observe("o2", "alpha", "alpha", "root-a", parents=(),
           observed_at=1.0)
-n.promote("alpha")
+# Amended (fix round 3): "alpha" is born to the keeper, so its
+# promotion is the keeper's act under the house call on Grok's
+# break #4 -- the setup promotes as the keeper. The packed-roots
+# attribution pinned below is unchanged.
+n.promote("alpha", actor="keeper")
 n.request_retirement("alpha", source_id="root-a", reason=WHY)
 receipt = n.retire("alpha", source_id=KEEPER, reason=WHY)
 check("packed roots: the retirement executes (no refusal)",

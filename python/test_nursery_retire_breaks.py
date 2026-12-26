@@ -328,11 +328,20 @@ def one_root_of_many_only_withdraws():
 
 @case
 def all_roots_together_retire():
-    n = seeded()
+    # Amended (fix round 3, the house call on Grok's break #4):
+    # as first staged this ran on the unpromoted claim, where
+    # the second root's standing came from its later observe().
+    # The call rules that attachment buys no fence standing --
+    # an unpromoted claim's fence reads its birth roots alone --
+    # so "all roots together" is staged here on the promoted
+    # claim, over the promotion-time roots path (b) speaks of.
+    # The substance is unchanged: one root alone cannot retire;
+    # all of them together can.
+    n = working()
     n.retire("alpha", source_id="root-a", reason=WHY)
     n = restored(n)
     check("a lone withdrawal survives rollback as one",
-          n.status("alpha") == "quarantine")
+          n.status("alpha") == "working")
     n.retire("alpha", source_id="root-z", reason=WHY)
     check("the last root to withdraw retires the claim",
           n.status("alpha") == "retired"
