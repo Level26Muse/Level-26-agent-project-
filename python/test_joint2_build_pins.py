@@ -130,7 +130,12 @@ check("on a root's request the keeper supersedes, and "
       and n.status("new") == "quarantine")
 n2 = Nursery()
 n2.observe("o1", "old", "old", "root-o", parents=(), observed_at=1.0)
-n2.observe("o2", "new", "new", "root-n", parents=(), observed_at=1.0)
+# Amended Dec 25, 2026 (fix round 2, Grok break #5): the narrow
+# door now requires the caller's standing on the target too, so
+# the door's target here is the author's own claim; the pin's
+# substance -- a sole author superseding alone through the door
+# -- is unchanged.
+n2.observe("o2", "new", "new", "root-o", parents=(), observed_at=1.0)
 n2.supersede("old", "new", source_id="root-o", reason="author")
 check("the sole author of an unpromoted claim supersedes "
       "through the narrow door",

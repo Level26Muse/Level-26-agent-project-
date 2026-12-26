@@ -425,6 +425,167 @@ def requests_are_record():
           "replay", refused(lambda: Nursery().rollback(forged)))
 
 
+# -- Round 2 (Grok's review of 43f5a64): four of his five new -----
+# -- breaks, as pins. Break #4 (the R2 freeze vs stranger ---------
+# -- observe()+promote()) is NOT pinned here: it awaits Patrick's --
+# -- call, and this file does not move it either way. -------------
+
+# -- #1: a filed supersede_request carries the canonical reason ----
+@case
+def filed_request_reason_is_canonical():
+    n = working()
+    out = n.supersede("alpha", "beta", source_id="root-a",
+                      reason="line1\nline2")
+    check("#1: the root's call files its request",
+          isinstance(out, tuple) and out[0] == "supersede_request")
+    check("#1: the filed reason is the cleaned text, control "
+          "characters stripped before the event is written",
+          out[5] == "line1line2")
+    snap = copy.deepcopy(n.snapshot())
+    m = Nursery()
+    check("#1: the snapshot of the filed request rolls back "
+          "exact -- no corruption on a non-canonical reason",
+          m.rollback(snap) == snap["sha256"])
+    n2 = working()
+    n2.request_supersession("alpha", "beta", source_id="root-a",
+                            reason=WHY)
+    n2.supersede("alpha", "beta", source_id=KEEPER,
+                 reason="exec\tuted")
+    ev = [e for e in n2.events if e[0] == "supersede"][-1]
+    check("#1: an executed supersession's stored reason is "
+          "canonical too", ev[5] == "executed")
+    snap2 = copy.deepcopy(n2.snapshot())
+    check("#1: and its snapshot rolls back exact",
+          Nursery().rollback(snap2) == snap2["sha256"])
+
+
+# -- #2: the path (c) delay is bound to its target ------------------
+@case
+def delay_binds_to_the_target():
+    n = Nursery()
+    for oid, claim in (("k1", "kc"), ("k2", "decoy-a"),
+                       ("k3", "secret-b")):
+        n.observe(oid, claim, claim, "keeper", parents=(),
+                  observed_at=1.0, vector=())
+    n.request_supersession("kc", "decoy-a", source_id=KEEPER,
+                           reason=WHY)
+    fill_delay(n)
+    n.request_supersession("kc", "secret-b", source_id=KEEPER,
+                           reason=WHY)
+    check("#2: the decoy's aged delay does not open a fresh "
+          "request for a different target",
+          refused(lambda: n.supersede("kc", "secret-b",
+                                      source_id=KEEPER, reason=WHY))
+          and n.status("kc") == "quarantine")
+    forged = copy.deepcopy(n.snapshot())
+    forged["state"]["events"].append(
+        ["supersede", "kc", "secret-b", "keeper", "keeper", WHY])
+    blob = json.dumps(forged["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    forged["sha256"] = hashlib.sha256(blob).hexdigest()
+    check("#2: replay refuses the same swap written as history",
+          refused(lambda: Nursery().rollback(forged)))
+    fill_delay(n)
+    check("#2: the target's own delay, honestly waited, opens it",
+          n.supersede("kc", "secret-b", source_id=KEEPER,
+                      reason=WHY) == "secret-b")
+    snap = copy.deepcopy(n.snapshot())
+    check("#2: the bound history replays exact",
+          Nursery().rollback(snap) == snap["sha256"])
+
+
+# -- #3: recusal follows a keeper contradiction across supersession -
+@case
+def inherited_contradiction_keeps_recusal():
+    def build(with_contradiction):
+        n = Nursery()
+        n.observe("a1", "old", "old", "root-a", parents=(),
+                  observed_at=1.0, vector=())
+        n.observe("a2", "old", "old", "root-z", parents=(),
+                  observed_at=1.0, vector=())
+        assert n.promote("old")["eligible"], "setup: old promotes"
+        n.observe("n1", "new", "new", "root-a", parents=(),
+                  observed_at=1.0, vector=())
+        if with_contradiction:
+            n.contradict("old", "c1", "keeper doubts it",
+                         source_id="keeper")
+        supersede_as_keeper(n, "old", "new", "root-a")
+        if with_contradiction:
+            n.resolve("new", "c1", source_id="keeper",
+                      disposition="false_alarm", reason=WHY)
+        n.request_retirement("new", source_id=KEEPER, reason=WHY)
+        return n
+
+    n = build(True)
+    out = n.retire("new", source_id="root-a", reason=WHY)
+    check("#3: the keeper's contradiction, carried onto the "
+          "successor and resolved there, still recuses her -- "
+          "the root cannot execute on her request",
+          out[0] == "retire_request"
+          and n.status("new") != "retired")
+    check("#3: the keeper executes on the root's standing "
+          "request instead",
+          n.retire("new", source_id=KEEPER, reason=WHY)[0]
+          == "retire" and n.status("new") == "retired")
+
+    # Replay judges the same: a snapshot in which the bypass
+    # act (the root executing on the keeper's request, the
+    # retire event transplanted from the twin history where no
+    # contradiction ever stood) is refused at rollback.
+    twin = build(False)
+    twin.retire("new", source_id="root-a", reason=WHY)
+    bypass = [e for e in twin.events
+              if e[0] == "retire" and e[1] == "new"][-1]
+    forged_n = build(True)
+    forged = copy.deepcopy(forged_n.snapshot())
+    forged["state"]["events"].append(list(bypass))
+    blob = json.dumps(forged["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    forged["sha256"] = hashlib.sha256(blob).hexdigest()
+    check("#3: replay refuses the transplanted bypass retire",
+          refused(lambda: Nursery().rollback(forged)))
+
+
+# -- #5: the narrow door needs standing on the target too -----------
+@case
+def narrow_door_needs_target_standing():
+    n = Nursery()
+    n.observe("j1", "alice-junk", "alice-junk", "alice",
+              parents=(), observed_at=1.0, vector=())
+    n.observe("b1", "bob-draft", "bob-draft", "bob", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("b2", "bob-new", "bob-new", "bob", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("j2", "alice-new", "alice-new", "alice", parents=(),
+              observed_at=1.0, vector=())
+    out = n.supersede("alice-junk", "bob-draft", source_id="alice",
+                      reason=WHY)
+    check("#5: the door does not open onto another author's "
+          "claim -- the call files a request only",
+          isinstance(out, tuple) and out[0] == "supersede_request"
+          and n.status("alice-junk") == "quarantine")
+    check("#5: the target is untouched -- no supersedes entry "
+          "poisoning its author's own door",
+          n.associations["bob-draft"].supersedes == [])
+    check("#5: the target's author keeps his own narrow door",
+          n.supersede("bob-draft", "bob-new", source_id="bob",
+                      reason=WHY) == "bob-new")
+    check("#5: and the caller's door still opens onto her own "
+          "claim", n.supersede("alice-junk", "alice-new",
+                               source_id="alice", reason=WHY)
+          == "alice-new")
+    n.observe("j3", "alice-junk2", "alice-junk2", "alice",
+              parents=(), observed_at=1.0, vector=())
+    n.observe("s1", "shared-new", "shared-new", "alice",
+              parents=(), observed_at=1.0, vector=())
+    n.observe("s2", "shared-new", "shared-new", "carol",
+              parents=(), observed_at=1.0, vector=())
+    check("#5: an eligible fence root of the target also holds "
+          "standing for the door",
+          n.supersede("alice-junk2", "shared-new",
+                      source_id="alice", reason=WHY) == "shared-new")
+
+
 def main():
     absent, failed = [], []
     for fn in CASES:

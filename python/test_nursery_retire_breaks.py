@@ -515,7 +515,15 @@ def margins_never_restore_it():
         return n
 
     def rival_leaves(n):
-        n.supersede("beta", "gamma", source_id="root-b",
+        # Amended Dec 25, 2026 (fix round 2, Grok break #5):
+        # beta's author holds no standing on gamma, so the
+        # rival's exit travels the fence (request + keeper)
+        # instead of the narrow door; the case's substance --
+        # the rival leaves by supersession and separation
+        # returns -- is unchanged.
+        n.request_supersession("beta", "gamma", source_id="root-b",
+                               reason="restated")
+        n.supersede("beta", "gamma", source_id="keeper",
                     reason="restated")
 
     twin = demoted()
@@ -1111,7 +1119,14 @@ def no_edge_reaches_a_retired_claim():
 def no_chain_ends_in_a_retired_claim():
     n = seeded()
     n.observe("o1", "old", "old", "root-o", parents=())
-    n.supersede("old", "alpha", source_id="root-o", reason="restated")
+    # Amended Dec 25, 2026 (fix round 2, Grok break #5): old's
+    # author holds no standing on alpha, so the supersession
+    # travels the fence (request + keeper) instead of the
+    # narrow door; the case's substance -- a chain whose head
+    # retires -- is unchanged.
+    n.request_supersession("old", "alpha", source_id="root-o",
+                           reason="restated")
+    n.supersede("old", "alpha", source_id="keeper", reason="restated")
     given("alpha is the live head", n.canonical_head("old") == "alpha")
     retire_as_keeper(n, "alpha", "root-a")
     for key in ("old", "alpha"):

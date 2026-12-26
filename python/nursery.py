@@ -554,17 +554,23 @@ def _delay_from(events, start, upto):
 
 
 def _delay_satisfied(events, claim_key, upto,
-                     request_kind="retire_request"):
+                     request_kind="retire_request", target_key=None):
     """The public delay of design section 2(c), in the only form
     replay can prove: events carry no timestamps in this nursery,
     so the delay is 200 counted events (see _delay_from), counted
     from the keeper's earliest standing request of the given
     kind for the claim up to (not including) position `upto` in
-    the history."""
+    the history. Where the request kind names a target (a
+    supersede_request is for one (old, new) pair and no other),
+    target_key binds the delay to that pair (fix round 2, Grok
+    break #2): an aged request for a decoy target must not open
+    a fresh request for a different one -- the delay is notice
+    given for THIS act, not a balance the keeper carries."""
     start = None
     for i in range(upto):
         e = events[i]
         if e[0] == request_kind and e[1] == claim_key \
+                and (target_key is None or e[2] == target_key) \
                 and _event_actor(e) == KEEPER:
             start = i
             break
@@ -670,6 +676,28 @@ def _narrow_door(status, promoted, consumed_roots, supersedes,
            for pair in contradictions.values()):
         return False
     return all(full == actor_keys[1] for full in history_actors)
+
+
+def _narrow_door_target(creation_pairs, eligible_groups, actor_keys):
+    """The narrow door's standing on the TARGET (fix round 2,
+    Grok break #5): the door moves the old claim onto the
+    target -- it appends to the target's supersedes, so opened
+    carelessly it poisons another author's claim (closing
+    THEIR door) with no consent from them at all. The caller
+    must therefore hold standing on the target too: its sole
+    creation root, or at minimum an eligible fence root of
+    it. creation_pairs is the target's creation root set, or
+    None where the target is promoted (there the fence roots
+    are the measure, and only the eligible-root arm can
+    hold). This arm binds the LIVE door; replay's door does
+    not re-judge it, for the reason stated at the replay
+    supersede branch (genuine pre-fence history must still
+    load) -- a named divergence, carried in BUILD.md."""
+    if creation_pairs is not None \
+            and set(creation_pairs) == {tuple(actor_keys)}:
+        return True
+    return any(actor_keys[0] in {p[0] for p in group}
+               for group in eligible_groups)
 
 
 def _dependents(supersedes, edges, rests, own_roots, claim):
@@ -1253,11 +1281,15 @@ class Nursery:
         source_id = source_keys[1]
         old_key = _label(old_key, "old_key")
         new_key = _label(new_key, "new_key")
-        if not isinstance(reason, str) or not reason.strip() \
-                or len(reason) > 10000:
-            raise ValueError(
-                "reason must be a non-empty string <= 10000 chars: "
-                "supersession states why, on the record")
+        # The reason is canonicalised BEFORE anything is filed
+        # with it (fix round 2, Grok break #1): a supersede()
+        # call that falls into the request-filing branch writes
+        # this reason into a supersede_request event, and a raw
+        # reason carrying control characters is not a canonical
+        # stored reason -- the snapshot it landed in would no
+        # longer roll back. request_supersession() has always
+        # cleaned; the execution verb now cleans identically.
+        reason = _clean_reason(reason)
         if old_key == new_key:
             raise ValueError("a claim cannot supersede itself")
         old = self.associations[old_key]
@@ -1293,7 +1325,11 @@ class Nursery:
         #     old claim is unpromoted and quarantined, the caller
         #     is its only creation root, and it carries no
         #     inherited debts or provenance and no dispute from
-        #     any other hand, open or ever.
+        #     any other hand, open or ever; and the caller holds
+        #     standing on the target too -- its sole creation
+        #     root, or an eligible fence root of it (fix round
+        #     2, Grok break #5: a door that lands on a stranger's
+        #     claim poisons that claim's own door).
         # A root whose call completes no path files its request
         # for this (old, new) pair instead and returns it, as
         # retire() does; the keeper's call never files silently.
@@ -1304,6 +1340,8 @@ class Nursery:
                     and e[1] == old_key and e[2] == new_key]
         door = False
         if not old_promoted and source_keys != KEEPER_KEYS:
+            new_pairs, new_promoted = self._fence_roots(new_key)
+            _, new_eligible = _fence_groups(new_pairs)
             door = self._creation_roots(old_key) == {source_keys} \
                 and _narrow_door(
                     old.status, old_promoted, old.consumed_roots,
@@ -1312,7 +1350,11 @@ class Nursery:
                      for cid, v in old.contradictions.items()},
                     [e[3] for e in self.events
                      if e[0] == "contradict" and e[1] == old_key],
-                    source_keys)
+                    source_keys) \
+                and _narrow_door_target(
+                    None if new_promoted
+                    else self._creation_roots(new_key),
+                    new_eligible, source_keys)
         path = None
         if not door:
             path = _execution_path(
@@ -1321,7 +1363,7 @@ class Nursery:
                 or self._keeper_stake(new_key),
                 delay_ok=_delay_satisfied(
                     self.events, old_key, len(self.events),
-                    "supersede_request"))
+                    "supersede_request", target_key=new_key))
         if not door and path is None:
             if source_keys != KEEPER_KEYS and any(
                     source_keys[0] == pair[0]
@@ -2095,7 +2137,13 @@ class Nursery:
         (the supersede fence, Dec 25, 2026 -- R4): a dispute
         the keeper raised and later resolved is still a dispute
         she held, so resolving her own contradiction does not
-        clear the fact."""
+        clear the fact. The historical scan walks the claim's
+        whole supersedes ancestry (fix round 2, Grok break
+        #3): a keeper contradiction on a predecessor is carried
+        onto its successor by supersession, and resolving the
+        carried copy on the successor must not clear the fact
+        either -- the contradict event still names the
+        predecessor it was raised on."""
         assoc = self.associations[claim_key]
         if any(KEEPER in pair
                for pair in self.root_keys_for(claim_key)):
@@ -2106,7 +2154,14 @@ class Nursery:
         if any(KEEPER in v["source_keys"]
                for v in assoc.contradictions.values()):
             return True
-        return any(e[0] == "contradict" and e[1] == claim_key
+        ancestry, stack = set(), [claim_key]
+        while stack:
+            cur = stack.pop()
+            if cur in ancestry or cur not in self.associations:
+                continue
+            ancestry.add(cur)
+            stack += self.associations[cur].supersedes
+        return any(e[0] == "contradict" and e[1] in ancestry
                    and e[3] == KEEPER for e in self.events)
 
     def _retire_event(self, claim_key):
@@ -2647,15 +2702,24 @@ class Nursery:
         def stake_at(key, upto):
             """The replay twin of _keeper_stake at event position
             `upto`, the historical contradiction scan included
-            (R4: history counts)."""
+            (R4: history counts) and walking the claim's
+            supersedes ancestry, as the live twin does (fix
+            round 2, Grok break #3)."""
             a = replay[key]
+            ancestry, stack = set(), [key]
+            while stack:
+                cur = stack.pop()
+                if cur in ancestry or cur not in replay:
+                    continue
+                ancestry.add(cur)
+                stack += replay[cur]["supersedes"]
             return any(KEEPER in pair
                        for pair in roots_seen(key)) \
                 or any(KEEPER in obs[i]["source_keys"]
                        for i in a["observation_ids"]) \
                 or any(KEEPER in src
                        for src in a["contradictions"].values()) \
-                or any(x[0] == "contradict" and x[1] == key
+                or any(x[0] == "contradict" and x[1] in ancestry
                        and x[3] == KEEPER
                        for x in state["events"][:upto])
 
@@ -2891,6 +2955,20 @@ class Nursery:
                          if x[0] == "contradict"
                          and x[1] == old_key],
                         (source_bare, source))
+                # NOTE (fix round 2): replay's door does NOT
+                # re-judge the target-standing arm (_narrow_
+                # door_target) that binds the live door. The
+                # pre-joint fixture in test_nursery_retire_
+                # breaks.py is genuine history written before
+                # the fence existed: a sole author superseding
+                # onto another author's claim, legitimate under
+                # the rules of its time, and the settled pin
+                # "a pre-joint snapshot still loads" rides on
+                # migration accepting it. Live acts are bound;
+                # history is not rewritten. Named residual,
+                # carried in BUILD.md for Grok's re-review: a
+                # forged snapshot could carry a door act the
+                # live code would no longer write.
                 if not door and _execution_path(
                         groups, eligible,
                         supersede_requests.get(
@@ -2900,7 +2978,8 @@ class Nursery:
                         or stake_at(new_key, index),
                         delay_ok=_delay_satisfied(
                             state["events"], old_key, index,
-                            "supersede_request")) is None:
+                            "supersede_request",
+                            target_key=new_key)) is None:
                     bad("supersede authority in replay")
                 carried, taken = [], set(new["contradictions"])
                 for cid, src in old["contradictions"].items():
