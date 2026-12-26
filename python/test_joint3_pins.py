@@ -73,6 +73,7 @@ def _legacy_v9(n):
     snap["state"].pop("mark", None)
     snap["state"].pop("candidacies", None)
     snap["state"].pop("presentations", None)
+    snap["state"].pop("verdicts", None)
     for a in snap["state"]["associations"].values():
         a.pop("stage", None)
     v9_shapes = {"observe": 4, "decay_edges": 3, "promote": 2}
@@ -586,7 +587,8 @@ def pin_b13_no_pre_mark_present():
     snap9 = n.snapshot()
     st = snap9["state"]
     st["version"] = 9
-    for key in ("mark", "candidacies", "presentations"):
+    for key in ("mark", "candidacies", "presentations",
+                "verdicts"):
         st.pop(key)
     for a in st["associations"].values():
         a.pop("stage")
@@ -831,8 +833,11 @@ SETTLER_PKT = [("src-a", "the sky is blue")]
 
 
 def _judged():
-    """alpha presented by filer-a; gamma working and linked."""
+    """alpha presented by filer-a (born of src-a, witnessed
+    by src-b); gamma working and linked."""
     n = born(Nursery())
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
     n.observe("o2", "gamma", "the sky is green", "src-a",
               parents=(), observed_at=2.0)
     n.observe("o3", "gamma", "the sky is green", "src-b",
@@ -857,14 +862,19 @@ def pin_c1_verdict_records_and_conflict_line():
           and rec["grader"] == ["grader-a", "grader-a"]
           and len(rec["reason_digest"]) == 64)
     refused = 0
-    for actor in ("filer-a", "src-a", "src-b"):
+    for actor in ("filer-a", "src-a"):
         try:
             n.verdict("alpha", value="hold", actor=actor,
                       reason="grading my own side")
         except ValueError:
             refused += 1
     check("pinC1: filer and birth roots are disqualified",
-          refused == 3)
+          refused == 2)
+    r = n.verdict("alpha", value="hold", actor="src-b",
+                  reason="a root of the linked claim is "
+                         "disclosed, not disqualified")
+    check("pinC1: a root of an associated claim may grade",
+          r["value"] == "hold")
     n.present("alpha", actor="helper-b", sources=PKT)
     try:
         n.verdict("alpha", value="hold", actor="helper-b",
@@ -934,8 +944,6 @@ def pin_c3_replacement_and_holds_yield():
 
 def pin_c4_execution_on_a_verdict():
     n = _judged()
-    n.observe("o4", "alpha", "the sky is blue", "src-b",
-              parents=(), observed_at=4.0)
     n.verdict("alpha", value="promote", actor="grader-a",
               reason="walk it through")
     check("pinC4: the grader cannot execute their own "
@@ -969,8 +977,6 @@ def pin_c4_execution_on_a_verdict():
 
 def pin_c5_conflicting_verdicts():
     n = _judged()
-    n.observe("o4", "alpha", "the sky is blue", "src-b",
-              parents=(), observed_at=4.0)
     n.verdict("alpha", value="promote", actor="grader-a",
               reason="for")
     n.verdict("alpha", value="refuse", actor="grader-b",
@@ -997,6 +1003,8 @@ def pin_c6_duplicate_fate_at_promotion():
     n = Nursery()
     n.observe("o1", "alpha", "the sky is blue", "src-a",
               parents=(), observed_at=1.0)
+    n.observe("o9", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=1.5)
     n.observe("o2", "beta", "the sky is blue", "src-a",
               parents=(), observed_at=2.0)
     n.observe("o3", "beta", "the sky is blue", "src-b",
@@ -1038,9 +1046,9 @@ def pin_c7_moot_for():
 
 def pin_c8_moot_against():
     n = _judged()
-    n.observe("o5", "delta", "the sky is blue", "src-a",
+    n.observe("o5", "delta", "the sky is blue-grey", "src-a",
               parents=(), observed_at=5.0)
-    n.observe("o6", "delta", "the sky is blue", "src-b",
+    n.observe("o6", "delta", "the sky is blue-grey", "src-b",
               parents=(), observed_at=6.0)
     n.promote("delta", actor=KEEPER)
     n.present("alpha", actor="filer-a", sources=PKT,

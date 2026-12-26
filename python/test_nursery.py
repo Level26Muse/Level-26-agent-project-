@@ -2291,6 +2291,7 @@ def _v6ify(snap):
     # them (migration refuses a legacy snapshot carrying any).
     st.pop("candidacies", None)
     st.pop("presentations", None)
+    st.pop("verdicts", None)
     for a in st["associations"].values():
         a.pop("stage", None)
     for entry in st["edge_sources"]:
@@ -2571,6 +2572,7 @@ _snap7["state"]["version"] = 7
 _snap7["state"].pop("mark", None)
 _snap7["state"].pop("candidacies", None)
 _snap7["state"].pop("presentations", None)
+_snap7["state"].pop("verdicts", None)
 for _a7 in _snap7["state"]["associations"].values():
     _a7.pop("stage", None)
 _snap7["state"]["edge_sources"][0][2] = [["αι", 1]]
