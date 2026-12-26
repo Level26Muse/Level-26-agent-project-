@@ -3820,6 +3820,68 @@ class Nursery:
                     return True
             return False
 
+        def replay_verdict_stale(claim, cand, rec):
+            """_verdict_stale(), replayed for a decision
+            verdict: the full record rides state (the packet
+            precedent), and its relied-upon material is
+            recomputed against the history replayed so far --
+            a named source must still ride the packet, and a
+            named claim must still stand working, not merely
+            still be named (slice C fix round 2, Grok's
+            break 4; the live rule is break 7's)."""
+            full = None
+            for f in state["verdicts"].get(claim, []):
+                if f["candidacy"] == rec["candidacy"] \
+                        and f["value"] == rec["value"] \
+                        and f["reason_digest"] \
+                        == rec["reason_digest"] \
+                        and _pair_overlap(f["grader"],
+                                          rec["grader"]):
+                    full = f
+                    break
+            if full is None:
+                return False
+            sc = state_candidacy(claim, cand["number"])
+            srcs = {s[0] for s in sc["packet"]["sources"]} \
+                if sc is not None else set()
+            assocs_p = set(sc["packet"]["associations"]) \
+                if sc is not None else set()
+            for kind_r, key in full["relied_upon"]:
+                if kind_r == "src" and key not in srcs:
+                    return True
+                if kind_r == "assoc" and (
+                        key not in assocs_p
+                        or key not in replay
+                        or replay[key]["status"] != "working"):
+                    return True
+            return False
+
+        def replay_governing_decisions(claim, cand):
+            """governing()'s decision side, replayed: each
+            grader's latest verdict on this candidacy, stale
+            verdicts set aside, returned as (promote
+            records, refuse records) (slice C fix round 2,
+            Grok's breaks 2-4)."""
+            latest = []
+            for r in replay_verdicts.get(claim, []):
+                if r["candidacy"] != cand["number"]:
+                    continue
+                for i, old in enumerate(latest):
+                    if _pair_overlap(old["grader"],
+                                     r["grader"]):
+                        latest[i] = r
+                        break
+                else:
+                    latest.append(r)
+            live_recs = [r for r in latest
+                         if r["value"] in ("promote", "refuse")
+                         and not replay_verdict_stale(
+                             claim, cand, r)]
+            return ([r for r in live_recs
+                     if r["value"] == "promote"],
+                    [r for r in live_recs
+                     if r["value"] == "refuse"])
+
         for index, e in enumerate(state["events"]):
             kind = e[0]
             if kind != "bridge_merge" \
@@ -3871,25 +3933,16 @@ class Nursery:
                     # also stands the executor is the decider
                     # -- neither signer, never a root of the
                     # claim, never its filer or a contributor.
-                    # Staleness rides the packet version in
-                    # state; it is not replay's to recompute
-                    # (the packet precedent).
+                    # A decision verdict's staleness IS
+                    # recomputed here: a verdict whose
+                    # relied-upon claim no longer stands
+                    # working governs nothing, in replay as
+                    # live (slice C fix round 2, Grok's
+                    # break 4).
                     actor_pair = [e[4], e[3]]
-                    latest = []
-                    for r in replay_verdicts.get(e[1], []):
-                        if r["candidacy"] != own[-1]["number"]:
-                            continue
-                        for i, old in enumerate(latest):
-                            if _pair_overlap(old["grader"],
-                                             r["grader"]):
-                                latest[i] = r
-                                break
-                        else:
-                            latest.append(r)
-                    promote_recs = [r for r in latest
-                                    if r["value"] == "promote"]
-                    refuse_recs = [r for r in latest
-                                   if r["value"] == "refuse"]
+                    promote_recs, refuse_recs = \
+                        replay_governing_decisions(
+                            e[1], own[-1])
                     gov_p = promote_recs[0] if promote_recs \
                         else None
                     gov_r = refuse_recs[0] if refuse_recs \
@@ -4337,6 +4390,22 @@ class Nursery:
                         bad("verdict event signed by the "
                             "keeper on a claim filed by its "
                             "sole root")
+                    if e[2] in ("promote", "refuse"):
+                        # The keeper may not sign a verdict
+                        # that creates a conflict the keeper
+                        # would then judge (live verdict()):
+                        # where the other value already
+                        # governs on this candidacy, the
+                        # keeper's hand stays off (slice C
+                        # fix round 2, Grok's break 2).
+                        proms, refs = \
+                            replay_governing_decisions(
+                                claim, cand)
+                        if (e[2] == "promote" and refs) or (
+                                e[2] == "refuse" and proms):
+                            bad("verdict event signed by "
+                                "the keeper creating a "
+                                "conflict")
                 # The record the event supports carries the
                 # relied-upon refs: each must name material
                 # the packet carries (verdict() validates
@@ -4402,18 +4471,22 @@ class Nursery:
                                obs[first_oid[claim]]["roots"]] \
                     if claim in first_oid else []
                 if relation == "for":
-                    # A root of the claim, a grader on the
-                    # candidacy, or the keeper -- and the
-                    # executor on the record is the signer.
+                    # A root of the claim, a CURRENT decision
+                    # grader on the candidacy, or the keeper
+                    # -- and the executor on the record is
+                    # the signer. The grader's chair is live
+                    # governing()'s (promote_all/refuse_all):
+                    # per-grader latest, stale set aside. A
+                    # grader who replaced their decision
+                    # with a hold no longer stands in it
+                    # (slice C fix round 2, Grok's break 3).
+                    proms, refs = \
+                        replay_governing_decisions(claim, cand)
                     allowed = actor[1] == KEEPER or any(
                         _pair_overlap(actor, pr)
                         for pr in claim_roots) or any(
                         _pair_overlap(actor, rec["grader"])
-                        for rec in replay_verdicts.get(
-                            claim, [])
-                        if rec["candidacy"] == cand["number"]
-                        and rec["value"] in ("promote",
-                                             "refuse"))
+                        for rec in proms + refs)
                     if not allowed:
                         bad("moot-for event signed by a hand "
                             "with no standing to moot it")
@@ -4428,10 +4501,11 @@ class Nursery:
                     # Against: the signer stands clear of the
                     # whole conflict line, and the executor
                     # and citations are recomputed as moot()
-                    # computes them -- the keeper or a root
-                    # of the claim executes, never the signer,
-                    # and the cited claims are the packet's
-                    # working claims less the settler.
+                    # computes them -- a birth root of the
+                    # claim or the keeper executes, never the
+                    # signer or the filer, and the citations
+                    # are the settler and the first bearing
+                    # claim.
                     if any(_pair_overlap(actor, pr)
                            for pr in conflict_closed(
                                claim, cand)):
@@ -4441,42 +4515,41 @@ class Nursery:
                     executor = None
                     if state_moot is not None:
                         executor = state_moot["executor"]
-                    closed = conflict_closed(claim, cand)
                     if executor is None or "dot" in executor \
                             or _pair_overlap(executor, actor) \
-                            or any(_pair_overlap(executor, pr)
-                                   for pr in closed):
+                            or _pair_overlap(
+                                executor, cand["filer"]):
                         bad("moot-against record names no "
                             "lawful executor")
-                    # moot()'s own selection: the keeper,
-                    # unless the keeper stands inside the
-                    # conflict line, else the first root the
-                    # line leaves clear.
-                    keeper_pair = [KEEPER, KEEPER]
-                    if not any(_pair_overlap(keeper_pair, pr)
-                               for pr in closed):
-                        expected = keeper_pair
-                    else:
-                        expected = next(
-                            (pr for pr in claim_roots
-                             if not any(_pair_overlap(pr, q)
-                                        for q in closed)),
-                            None)
-                    if expected is None or not _pair_overlap(
-                            executor, expected):
+                    # Standing, as live moot() names it: any
+                    # birth root or the keeper may execute --
+                    # replay accepts the lawful hand the
+                    # record names, never one hand it would
+                    # choose in their place (slice C fix
+                    # round 2, Grok's break 1).
+                    if executor[1] != KEEPER and not any(
+                            _pair_overlap(executor, pr)
+                            for pr in claim_roots):
                         bad("moot-against executor is not "
-                            "the hand moot() would name")
+                            "a standing holder")
+                    # Citations, rebuilt as live moot()
+                    # builds them: the settler, then the
+                    # first bearing claim -- the packet's
+                    # working claims less the settler,
+                    # best-proven first; one_claim says the
+                    # settler stands alone (break 1).
                     pool = []
                     if sc is not None:
                         pool = [k for k in
                                 sc["packet"]["associations"]
                                 if k != settler
+                                and k in replay
                                 and replay[k]["status"]
                                 == "working"]
                     pool.sort(key=lambda k: (
                         -replay[k]["promotions"], k))
-                    citations = pool[:3]
-                    one_claim = len(pool) == 1
+                    citations = [settler] + pool[:1]
+                    one_claim = len(citations) == 1
                 own[-1]["outcome"] = "mooted"
                 own[-1]["moot"] = {
                     "settler": settler, "relation": relation,
