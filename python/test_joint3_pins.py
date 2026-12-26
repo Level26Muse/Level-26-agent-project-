@@ -64,11 +64,17 @@ def pin_3_replay_promote_carries_actor():
 # __main__ run as the slice's implementation passes them.
 
 def _legacy_v9(n):
-    """A v9 snapshot of nursery's current state, honestly rehashed."""
+    """A true v9 snapshot of a nursery's state, honestly rehashed:
+    version 9, no mark, and the three kinds v10 widened cut back
+    to the shapes v9 actually wrote."""
     import copy, hashlib, json
     snap = copy.deepcopy(n.snapshot())
     snap["state"]["version"] = 9
     snap["state"].pop("mark", None)
+    v9_shapes = {"observe": 4, "decay_edges": 3, "promote": 2}
+    snap["state"]["events"] = [
+        e[:v9_shapes[e[0]]] if e[0] in v9_shapes else e
+        for e in snap["state"]["events"]]
     blob = json.dumps(snap["state"], sort_keys=True,
                       allow_nan=False).encode()
     snap["sha256"] = hashlib.sha256(blob).hexdigest()
@@ -101,6 +107,8 @@ def pin_a3_decay_carries_pair():
 
 def pin_a4_promote_five_fields():
     n = born(Nursery())
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
     n.promote("alpha", actor=KEEPER)
     ev = [e for e in n.events if e[0] == "promote"]
     check("pinA4: v10 promote is five fields",
@@ -120,9 +128,11 @@ def pin_a5_delay_rulings():
 
 
 def pin_a6_migration_through_fresh_nursery():
+    from nursery import migrate_legacy_snapshot
     legacy = _legacy_v9(born(Nursery()))
+    migrated, _actions = migrate_legacy_snapshot(legacy)
     fresh = Nursery()
-    fresh.rollback(legacy)
+    fresh.rollback(migrated)
     snap = fresh.snapshot()
     check("pinA6: a migrated snapshot is version 10",
           snap["state"]["version"] == 10)
@@ -131,12 +141,16 @@ def pin_a6_migration_through_fresh_nursery():
     check("pinA6: no pre-mark event changes shape",
           [len(e) for e in snap["state"]["events"]]
           == [len(e) for e in legacy["state"]["events"]])
+    check("pinA6: the migration is on the action list",
+          ("migrate_version", 9, 10) in _actions)
 
 
 def pin_a7_rollback_across_mark_refused():
+    from nursery import migrate_legacy_snapshot
     legacy = _legacy_v9(born(Nursery()))
+    migrated, _actions = migrate_legacy_snapshot(legacy)
     fresh = Nursery()
-    fresh.rollback(legacy)  # migrated: mark == 1
+    fresh.rollback(migrated)  # migrated: mark == 1
     refused = False
     try:
         fresh.rollback(born(Nursery()).snapshot())  # mark 0 != 1
@@ -144,7 +158,7 @@ def pin_a7_rollback_across_mark_refused():
         refused = True
     check("pinA7: a marked nursery refuses a foreign-mark rollback",
           refused)
-    bad = _legacy_v9(born(Nursery()))
+    bad = born(Nursery()).snapshot()
     bad["state"]["mark"] = 99  # past the end of its own log
     import hashlib, json
     blob = json.dumps(bad["state"], sort_keys=True,
@@ -159,11 +173,12 @@ def pin_a7_rollback_across_mark_refused():
 
 
 def pin_a8_marked_snapshot_needs_fresh_nursery():
-    legacy = _legacy_v9(born(Nursery()))
+    from nursery import migrate_legacy_snapshot
+    migrated, _a = migrate_legacy_snapshot(_legacy_v9(born(Nursery())))
     holder = born(Nursery())  # holds an event under mark 0
     refused = False
     try:
-        holder.rollback(legacy)
+        holder.rollback(migrated)
     except Exception:
         refused = True
     check("pinA8: a nursery holding mark-0 events refuses a "
@@ -171,6 +186,16 @@ def pin_a8_marked_snapshot_needs_fresh_nursery():
 
 
 if __name__ == "__main__":
+    # Slice A pins hold (Dec 26, 2026). The baseline pins below
+    # still fail, as designed, until slices B and C land.
+    pin_a1_snapshot_v10_mark_zero()
+    pin_a2_observe_carries_pair()
+    pin_a3_decay_carries_pair()
+    pin_a4_promote_five_fields()
+    pin_a5_delay_rulings()
+    pin_a6_migration_through_fresh_nursery()
+    pin_a7_rollback_across_mark_refused()
+    pin_a8_marked_snapshot_needs_fresh_nursery()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

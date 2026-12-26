@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from nursery import Association, Nursery  # noqa: E402
+from nursery import Association, Nursery, SNAPSHOT_VERSION  # noqa: E402
 from nursery import migrate_legacy_snapshot as _migrate  # noqa: E402
 
 PASS = 0
@@ -1208,7 +1208,8 @@ _rt.observe("r1", "x", "x", "root-a", observed_at=0.0,
             vector=(1.0, 0.0), parents=())
 _rt.retrieve((1.0, 0.0))
 _snap_rt = _rt.snapshot()
-check("retrievals snapshot v9", _snap_rt["state"]["version"] == 9
+check("retrievals snapshot current version",
+      _snap_rt["state"]["version"] == SNAPSHOT_VERSION
       and _snap_rt["state"]["retrievals"] == 2)
 check("retrievals honest rollback exact",
       Nursery().rollback(_copy.deepcopy(_snap_rt))
@@ -2247,7 +2248,7 @@ _n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
 _n.promote("sky", actor="ᾳ")
 _snap7 = _n.snapshot()
 check("snapshot carries both keys",
-      _snap7["state"]["version"] == 9
+      _snap7["state"]["version"] == SNAPSHOT_VERSION
       and _snap7["state"]["observations"]["o1"]["source_keys"]
       == ["α", "αι"]
       and _snap7["state"]["observations"]["o1"]["roots"]
@@ -2277,8 +2278,15 @@ def _v6ify(snap):
         elif e[0] in ("resolve", "supersede", "consolidate",
                       "consolidate_echo"):
             e = e[:4] + e[5:]
+        elif e[0] in ("observe",):
+            e = e[:4]
+        elif e[0] in ("promote",):
+            e = e[:2]
+        elif e[0] in ("decay_edges",):
+            e = e[:3]
         events.append(e)
     st["events"] = events
+    st.pop("mark", None)
     for entry in st["edge_sources"]:
         entry[2] = [x[1:] for x in entry[2]]
     st["version"] = 6
@@ -2298,7 +2306,7 @@ check("v6 snapshot refused by rollback as old version",
       _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap6))))
 _mig, _acts = _migrate(_snap6)
 check("v6 migration logs version conversion only",
-      _acts == [("migrate_version", 6, 9)])
+      _acts == [("migrate_version", 6, SNAPSHOT_VERSION)])
 _nm = Nursery()
 check("v6 migrated snapshot rolls back exact, same behaviour",
       _nm.rollback(_copy.deepcopy(_mig)) == _mig["sha256"]
@@ -2313,7 +2321,7 @@ _snap6 = _v6ify(_n.snapshot())
 _mig, _acts = _migrate(_snap6)
 check("v6 untraceable αι flagged, never guessed",
       ("untraceable_label", "αι") in _acts
-      and _acts[0] == ("migrate_version", 6, 9)
+      and _acts[0] == ("migrate_version", 6, SNAPSHOT_VERSION)
       and _mig["state"]["observations"]["o1"]["source_keys"]
       == ["αι", "αι"])
 _nm = Nursery()
@@ -2523,7 +2531,7 @@ _n.observe("k", "sky", "x", "c", parents=("o0", "o1"),
            independent=True)
 _clean6 = _v6ify(_n.snapshot())
 check("control: clean v6 converts", _migrate(_clean6)[1]
-      == [("migrate_version", 6, 9)])
+      == [("migrate_version", 6, SNAPSHOT_VERSION)])
 for _name, _pick in (
         ("roots", lambda s: s["observations"]["k"]["roots"]),
         ("consumed_roots",
@@ -2554,12 +2562,17 @@ check("edge echo survives rollback under another spelling",
       abs(_m.edges[("a", "b")] - 0.1) < 1e-12)
 _snap7 = _n.snapshot()
 _snap7["state"]["version"] = 7
+_snap7["state"].pop("mark", None)
 _snap7["state"]["edge_sources"][0][2] = [["αι", 1]]
+_snap7["state"]["events"] = [
+    e[:4] if e[0] == "observe" else e
+    for e in _snap7["state"]["events"]]
 _snap7["state"]["events"][-1].pop(4)
 _snap7 = _rehashed(_snap7)
 check("v7 refused by rollback, converted and flagged by migration",
       _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap7)))
-      and _migrate(_snap7)[1] == [("migrate_version", 7, 9),
+      and _migrate(_snap7)[1] == [("migrate_version", 7,
+                                   SNAPSHOT_VERSION),
                                   ("untraceable_label", "αι")])
 _bad = _copy.deepcopy(_snap7)
 _bad["state"]["edge_sources"][0][2] = [["α", "αι", 1]]
@@ -2569,7 +2582,7 @@ check("old version number on the new shape refused",
 # Frozen α: before the fold it may have been ᾳ. Logged, not guessed.
 _acts = _migrate(_v6ify(_claims("α", "σοφια", "beta").snapshot()))[1]
 check("v6 α logged as ambiguous, iota labels as untraceable",
-      _acts == [("migrate_version", 6, 9),
+      _acts == [("migrate_version", 6, SNAPSHOT_VERSION),
                 ("untraceable_label", "σοφια"),
                 ("ambiguous_label", "α")])
 

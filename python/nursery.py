@@ -142,7 +142,7 @@ from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded",
             "retired")
-SNAPSHOT_VERSION = 9
+SNAPSHOT_VERSION = 10
 KEEPER = "keeper"
 KEEPER_KEYS = (KEEPER, KEEPER)
 
@@ -874,6 +874,9 @@ class Nursery:
         self.edges = {}              # (a, b) sorted -> weight
         self.edge_sources = {}       # (a, b) -> {(source, sign)}
         self.events = []             # event log; retrieve = count marker
+        self._mark = 0               # joint 3 header mark: events before
+        # it keep their legacy shapes; fresh nurseries lock it at 0,
+        # migration sets it to the carried event count.
         self.retrievals = 0
         self.transition_log = []     # signed audit of status transitions
         # (joint 1, Dec 24, 2026): every transition records its kind,
@@ -993,7 +996,8 @@ class Nursery:
         self.observations[obs_id] = obs
         assoc = self.associations.setdefault(claim_key, Association(claim_key))
         assoc.observation_ids.append(obs_id)
-        self.events.append(("observe", obs_id, claim_key, source_id))
+        self.events.append(("observe", obs_id, claim_key, source_id,
+                            source_keys[0]))
         # Bridging rule (settled): grouping is transitive, so this
         # observation's roots can merge root groups that were counted
         # separately. Every such merge is logged; and a working claim
@@ -1887,7 +1891,8 @@ class Nursery:
         return [dict(e) for e in self.transition_log
                 if claim_key is None or e["claim_key"] == claim_key]
 
-    def promote(self, claim_key, *, actor=None, reason=""):
+    def promote(self, claim_key, *, actor=None, reason="",
+                packet_hash=""):
         claim_key = _label(claim_key, "claim_key")
         actor_keys = None
         if actor is not None:
@@ -1895,6 +1900,8 @@ class Nursery:
             actor = actor_keys[1]
         if not isinstance(reason, str) or len(reason) > 10000:
             raise ValueError("reason must be a string <= 10000 chars")
+        if not isinstance(packet_hash, str) or len(packet_hash) > 128:
+            raise ValueError("packet_hash must be a string <= 128 chars")
         status_before = self.associations[claim_key].status
         check = self.promotion_check(claim_key)
         assoc = self.associations[claim_key]
@@ -1971,7 +1978,8 @@ class Nursery:
                 | set(self.root_keys_for(claim_key)))
             assoc.disputed_from = ""
             assoc.margin_demoted = False
-            self.events.append(("promote", claim_key))
+            self.events.append(("promote", claim_key, actor_keys[1],
+                                actor_keys[0], packet_hash))
         return check
 
     def contradict(self, claim_key, contradiction_id, reason, *,
@@ -2591,7 +2599,8 @@ class Nursery:
         or deletes a claim. Rate is bounded in [0, 1]; edges that
         decay below 1e-12 are pruned and the event is logged.
         """
-        source_id = _label(source_id, "source_id")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
         rate = _bounded(rate, 0.0, 1.0, "rate")
         kept = {}
         for key, weight in self.edges.items():
@@ -2601,7 +2610,8 @@ class Nursery:
         self.edges = kept
         # Decay is a new epoch: sources may push again after it.
         self.edge_sources = {}
-        self.events.append(("decay_edges", str(rate), source_id))
+        self.events.append(("decay_edges", str(rate), source_keys[1],
+                            source_keys[0]))
         return dict(self.edges)
 
     # -- snapshot / rollback ---------------------------------------------
@@ -2616,6 +2626,7 @@ class Nursery:
     def _canonical_state(self):
         return {
             "version": SNAPSHOT_VERSION,
+            "mark": self._mark,
             "config": self._config(),
             "observations": {
                 obs_id: {
@@ -2827,7 +2838,7 @@ class Nursery:
                 bad("bridge merge missing from history: root groups "
                     "merged without a bridge_merge event")
             if kind == "observe":
-                _, oid, claim, _source = e
+                _, oid, claim = e[:3]
                 if oid in seen_obs:
                     bad("observe event replayed twice")
                 if any(p not in seen_obs for p in obs[oid]["parents"] or []):
@@ -3332,11 +3343,32 @@ class Nursery:
             bad("state nested too deeply")
         if set(state) != {"version", "config", "observations",
                           "associations", "edges", "edge_sources",
-                          "events", "retrievals", "rests"}:
+                          "events", "retrievals", "rests", "mark"}:
             bad("state keys")
         if type(state["version"]) is not int or \
                 state["version"] != SNAPSHOT_VERSION:
             raise ValueError("snapshot version mismatch: refusing")
+        # Joint 3 header mark (inside the hashed state): events
+        # before it keep their legacy shapes, events at or after
+        # it carry the v10 shapes. Two invariants, locked in the
+        # design (Grok, confirmation round): the mark sits inside
+        # its own log, and rollback never crosses it -- a marked
+        # nursery takes only its own mark's snapshots with at
+        # least the marked history, and a nursery holding mark-0
+        # events may not adopt a migrated snapshot at all:
+        # migration enters through a fresh Nursery.
+        mark = state["mark"]
+        if type(mark) is not int or not 0 <= mark <= len(state["events"]):
+            bad("mark outside its log")
+        if self._mark > 0:
+            if mark != self._mark or len(state["events"]) < self._mark:
+                raise ValueError(
+                    "rollback across the migration mark: refusing")
+        elif self.events and mark != 0:
+            raise ValueError(
+                "a nursery holding mark-0 events may not adopt a "
+                "migrated snapshot: migration enters through a "
+                "fresh Nursery")
         if not isinstance(state["config"], dict) or \
                 state["config"] != self._config() or any(
                 type(state["config"][k]) is not type(v)
@@ -3794,16 +3826,22 @@ class Nursery:
         demote_capacity = {key: 0 for key in assocs}
         supersede_events = {}
         retire_events = {}
-        for e in state["events"]:
+        for idx, e in enumerate(state["events"]):
             kind = e[0]
-            if kind == "observe" and len(e) == 4:
-                _, oid, claim, source = e
+            legacy = idx < mark
+            if kind == "observe" and len(e) == (4 if legacy else 5):
+                _, oid, claim, source = e[:4]
                 if oid not in obs or obs[oid]["claim_key"] != claim \
                         or obs[oid]["source_id"] != source \
-                        or oid in observe_events:
+                        or oid in observe_events \
+                        or (not legacy and e[4]
+                            != obs[oid]["source_keys"][0]):
                     bad("observe event does not match observation")
                 observe_events[oid] = e
-            elif kind == "promote" and len(e) == 2 and e[1] in assocs:
+            elif kind == "promote" and len(e) == (2 if legacy else 5) \
+                    and e[1] in assocs \
+                    and (legacy or (_key_pair_ok((e[3], e[2]))
+                                    and isinstance(e[4], str))):
                 promote_events[e[1]] = promote_events.get(e[1], 0) + 1
             elif kind == "bridge_merge" and len(e) == 3 \
                     and e[1] in assocs and _label(e[2], "root") == e[2]:
@@ -3878,8 +3916,11 @@ class Nursery:
                     bad("consolidate event strength")
             elif kind == "retrieve" and len(e) == 1:
                 pass
-            elif kind == "decay_edges" and len(e) == 3 \
-                    and _label(e[2], "source") == e[2]:
+            elif kind == "decay_edges" \
+                    and len(e) == (3 if legacy else 4) \
+                    and ((legacy and _label(e[2], "source") == e[2])
+                         or (not legacy
+                             and _key_pair_ok((e[3], e[2])))):
                 try:
                     _bounded(float(e[1]), 0.0, 1.0, "rate")
                 except ValueError:
@@ -3964,6 +4005,7 @@ class Nursery:
             target.edges = edges
             target.edge_sources = edge_sources
             target.events = events
+            target._mark = state["mark"]
             target.retrievals = retrievals
             target.rests = rests
 
@@ -4123,7 +4165,7 @@ def _migrate_legacy_snapshot(snapshot):
         refuse("snapshot hash mismatch: integrity failure, "
                "migration does not launder hashes")
     state = copy.deepcopy(snapshot["state"])
-    if state.get("version") not in (6, 7, 8, SNAPSHOT_VERSION):
+    if state.get("version") not in (6, 7, 8, 9, SNAPSHOT_VERSION):
         refuse(f"snapshot version {state.get('version')!r}: repairs "
                f"are state repairs at version {SNAPSHOT_VERSION}, "
                "with conversion paths from versions 6, 7 and 8 only")
@@ -4157,8 +4199,13 @@ def _migrate_legacy_snapshot(snapshot):
     # key. Events gain their actor bare keys the same derived way.
     pre_actions = []
     old_version = state.get("version")
-    if old_version != SNAPSHOT_VERSION:
-        flagged, ambiguous = set(), set()
+    flagged, ambiguous = set(), set()
+    # Version 9 skips the conversion block entirely: its shapes
+    # ARE the legacy shapes v10 replay accepts before the mark,
+    # so nothing is derived and no event changes shape. The tail
+    # below stamps the version and the mark (and keeps its rests:
+    # v9 wrote them, the older versions never did).
+    if old_version != SNAPSHOT_VERSION and old_version != 9:
 
         def _derive(label):
             if isinstance(label, str):
@@ -4254,7 +4301,9 @@ def _migrate_legacy_snapshot(snapshot):
             state["events"] = converted
     if old_version != SNAPSHOT_VERSION:
         state["version"] = SNAPSHOT_VERSION
-        state["rests"] = []
+        if old_version != 9:
+            state["rests"] = []
+        state["mark"] = len(state["events"])
         pre_actions = [
             ("migrate_version", old_version, SNAPSHOT_VERSION)] + [
             ("untraceable_label", label) for label in sorted(flagged)] + [
@@ -4432,12 +4481,12 @@ def _migrate_legacy_snapshot(snapshot):
     # reasons, consolidate strengths, decay rates, resolve
     # dispositions -- are not labels and are never rewritten.
     _EVENT_LABEL_FIELDS = {
-        "observe": (1, 2, 3), "promote": (1,),
+        "observe": (1, 2, 3, 4), "promote": (1, 2, 3),
         "bridge_merge": (1, 2), "bridge_demote": (1,),
         "demote_margin": (1, 2), "restore_margin": (1,),
         "contradict": (1, 2, 3, 4), "resolve": (1, 2, 3, 4),
         "supersede": (1, 2, 3, 4), "consolidate": (1, 2, 3, 4),
-        "consolidate_echo": (1, 2, 3, 4), "decay_edges": (2,),
+        "consolidate_echo": (1, 2, 3, 4), "decay_edges": (2, 3),
         "retrieve": (),
         # Joint 2 kinds. The retire reason (index 4) and the
         # dependents element (index 5) are not labels and are
