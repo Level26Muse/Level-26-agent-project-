@@ -293,6 +293,173 @@ def pin_a12_legacy_mark_not_laundered():
           "a mark", refused)
 
 
+# --- Slice B pins (candidate state, sections 1-2): written
+# pins-first, Dec 26, 2026. Each must FAIL on the branch until
+# slice B lands; they join the __main__ run as it passes them.
+
+PKT = [("src-a", "the sky is blue")]
+
+
+def pin_b1_stage_discipline():
+    n = born(Nursery())
+    check("pinB1: a fresh claim is stage 1", n.stage("alpha") == 1)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    check("pinB1: present moves the claim to stage 2",
+          n.stage("alpha") == 2)
+
+
+def pin_b2_candidacy_and_merge():
+    n = born(Nursery())
+    r = n.present("alpha", actor="filer-a", sources=PKT)
+    cands = n.candidacies("alpha")
+    check("pinB2: the first presentation opens candidacy 1",
+          r["candidacy"] == 1 and len(cands) == 1
+          and cands[0]["number"] == 1
+          and cands[0]["filer"][1] == "filer-a")
+    r2 = n.present("alpha", actor="second-b", sources=PKT)
+    cands = n.candidacies("alpha")
+    check("pinB2: a second presentation merges, no parallel "
+          "candidacy", r2["merged"] and len(cands) == 1)
+    check("pinB2: the second presenter is a contributor, "
+          "never a filer",
+          [list(p) for p in cands[0]["contributors"]]
+          == [["second-b", "second-b"]]
+          and cands[0]["filer"][1] == "filer-a")
+
+
+def pin_b3_live_definition():
+    n = born(Nursery())
+    check("pinB3: an unpresented claim is not live",
+          not n.live("alpha"))
+    n.present("alpha", actor="filer-a", sources=PKT)
+    check("pinB3: a presented claim with no outcome is live",
+          n.live("alpha"))
+
+
+def pin_b4_direct_road_closed():
+    n = born(Nursery())
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    before = len([e for e in n.events if e[0] == "promote"])
+    c1 = n.promote("alpha", actor=KEEPER)
+    c2 = n.promote("alpha", actor="src-a")
+    after = len([e for e in n.events if e[0] == "promote"])
+    check("pinB4: promotion during a live candidacy fails for "
+          "keeper and root alike, and writes no event",
+          not c1["eligible"] and not c2["eligible"]
+          and before == after == 0)
+
+
+def pin_b5_duplicate_merges():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is blue", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=3.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    r = n.present("beta", actor="filer-b",
+                  sources=[("src-a", "the sky is blue")])
+    cands = n.candidacies("alpha")
+    check("pinB5: an exact duplicate presentation merges into "
+          "the live candidacy",
+          r["merged"] and r["candidate"] == "alpha"
+          and cands[0]["duplicates"] == ["beta"]
+          and n.candidacies("beta") == [])
+    check("pinB5: the duplicate's direct road is closed while "
+          "the candidacy is live",
+          not n.promote("beta", actor=KEEPER)["eligible"])
+    r3 = n.present("gamma", actor="filer-g",
+                   sources=[("src-a", "the sky is green")])
+    check("pinB5: a non-duplicate opens its own candidacy",
+          not r3["merged"] and len(n.candidacies("gamma")) == 1)
+
+
+def pin_b6_presentations_metered():
+    n = born(Nursery())
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.present("alpha", actor="second-b", sources=PKT)
+    check("pinB6: presentations are counted per key, merges "
+          "included", n.presentations()
+          == {"filer-a": 1, "second-b": 1})
+
+
+def pin_b7_migration_wakes_stage_1():
+    from nursery import migrate_legacy_snapshot
+    migrated, _a = migrate_legacy_snapshot(_legacy_v9(born(Nursery())))
+    fresh = Nursery()
+    fresh.rollback(migrated)
+    check("pinB7: a migrated quarantined claim wakes at stage 1",
+          fresh.stage("alpha") == 1
+          and fresh.candidacies("alpha") == [])
+
+
+def pin_b8_forged_candidacy_refused():
+    import copy
+    n = born(Nursery())
+    n.present("alpha", actor="filer-a", sources=PKT)
+    snap = n.snapshot()
+    forged = copy.deepcopy(snap)
+    forged["state"]["candidacies"]["alpha"][0]["filer"] = [
+        "mallory", "mallory"]
+    refused = False
+    try:
+        Nursery().rollback(_rehash(forged))
+    except ValueError:
+        refused = True
+    check("pinB8: a candidacy history does not replay to is "
+          "refused", refused)
+    forged2 = copy.deepcopy(snap)
+    forged2["state"]["associations"]["alpha"]["stage"] = 1
+    refused = False
+    try:
+        Nursery().rollback(_rehash(forged2))
+    except ValueError:
+        refused = True
+    check("pinB8: a stage the events do not support is refused",
+          refused)
+
+
+def pin_b9_present_validation():
+    n = born(Nursery())
+    refused = 0
+    for call in (
+            lambda: n.present("nope", actor="f", sources=PKT),
+            lambda: n.present("alpha", actor="dot", sources=PKT),
+            lambda: n.present("alpha", actor="f", sources=[]),
+            lambda: n.present("alpha", actor="f",
+                              sources=[("s", "  ")])):
+        try:
+            call()
+        except ValueError:
+            refused += 1
+    check("pinB9: unknown claim, reserved actor, empty packet "
+          "and empty quote all refuse", refused == 4)
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    n.promote("alpha", actor=KEEPER)
+    refused = False
+    try:
+        n.present("alpha", actor="f", sources=PKT)
+    except ValueError:
+        refused = True
+    check("pinB9: a working claim cannot be presented", refused)
+
+
+def pin_b10_round_trip():
+    n = born(Nursery())
+    n.present("alpha", actor="filer-a", sources=PKT)
+    snap = n.snapshot()
+    fresh = Nursery()
+    check("pinB10: a live candidacy rolls back exact",
+          fresh.rollback(snap) == snap["sha256"]
+          and fresh.stage("alpha") == 2 and fresh.live("alpha")
+          and fresh.candidacies("alpha")[0]["filer"][1]
+          == "filer-a")
+
+
 if __name__ == "__main__":
     # Slice A pins hold (Dec 26, 2026). The baseline pins below
     # still fail, as designed, until slices B and C land.
