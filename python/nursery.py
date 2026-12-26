@@ -3828,17 +3828,21 @@ class Nursery:
             a named source must still ride the packet, and a
             named claim must still stand working, not merely
             still be named (slice C fix round 2, Grok's
-            break 4; the live rule is break 7's)."""
-            full = None
-            for f in state["verdicts"].get(claim, []):
-                if f["candidacy"] == rec["candidacy"] \
-                        and f["value"] == rec["value"] \
-                        and f["reason_digest"] \
-                        == rec["reason_digest"] \
-                        and _pair_overlap(f["grader"],
-                                          rec["grader"]):
-                    full = f
-                    break
+            break 4; the live rule is break 7's). The record
+            read is the verdict's OWN occurrence -- the state
+            record at the index the verdict event counted to,
+            the same binding the verdict branch keeps for the
+            packet-presence check -- never the first record
+            whose key matches: a grader who signs the same
+            value on the same reason twice (the claim
+            rejected, then promoted again on a fresh record)
+            leaves two records under one key, and the
+            earliest one's material judges neither (slice C
+            fix round 3, Grok's remaining break)."""
+            recs = state["verdicts"].get(claim, [])
+            at = rec.get("at")
+            full = recs[at] if isinstance(at, int) \
+                and 0 <= at < len(recs) else None
             if full is None:
                 return False
             sc = state_candidacy(claim, cand["number"])
@@ -4433,7 +4437,7 @@ class Nursery:
                 replay_verdicts.setdefault(claim, []).append({
                     "candidacy": cand["number"],
                     "value": e[2], "grader": grader,
-                    "reason_digest": e[5]})
+                    "reason_digest": e[5], "at": seen})
             elif kind == "moot":
                 claim = e[1]
                 own = replay_candidacies.get(claim) or []

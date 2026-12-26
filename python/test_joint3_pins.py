@@ -1686,6 +1686,70 @@ def pin_c24_replay_promote_recomputes_staleness():
               n3.snapshot())))
 
 
+# --- Slice C fix round 3 pin (Grok's one remaining break,
+# Dec 26, 2026; reproduced by the keeper before the fix:
+# replay_verdict_stale bound the FIRST state record matching
+# (candidacy, value, digest, grader), so a grader who signed
+# the same verdict on the same reason twice -- the claim
+# rejected, then promoted again on a fresh record -- had every
+# occurrence judged on the earliest one's relied-upon
+# material. The stale check must bind the verdict's own
+# occurrence, the record the verdict was made on.)
+
+def pin_c25_stale_check_binds_the_verdict_occurrence():
+    # Occurrence 1 relies on nothing; occurrence 2, the same
+    # grader, value and reason, relies on gamma. Gamma
+    # retires: the governing (latest) verdict is stale, live
+    # governing() seats nothing and promote() refuses.
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="the packet carries it", relied_upon=[])
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="the packet carries it",
+              relied_upon=[("assoc", "gamma")])
+    n.request_retirement("gamma", source_id="src-a",
+                         reason="gamma is withdrawn")
+    n.retire("gamma", source_id=KEEPER,
+             reason="gamma is withdrawn")
+    check("pinC25: live governing answers to the later "
+          "occurrence: the re-promote is stale once its "
+          "relied-upon claim retires",
+          n.governing("alpha")["promote"] is None)
+    check("pinC25: live promote() refuses execution on the "
+          "stale re-promote",
+          n.promote("alpha", actor=KEEPER)["eligible"]
+          is False)
+    check("pinC25: replay refuses a promote executed on "
+          "the re-promoted verdict whose own record is "
+          "stale", _rollback_refused(_forge_execution(
+              n.snapshot())))
+    # The mirror: occurrence 1 relies on gamma, occurrence 2
+    # on nothing. Gamma retires; the governing verdict is
+    # occurrence 2, not stale, and its honest execution must
+    # roll back exact -- the earlier record stales nothing.
+    n2 = _judged()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="the packet carries it",
+               relied_upon=[("assoc", "gamma")])
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="the packet carries it", relied_upon=[])
+    n2.request_retirement("gamma", source_id="src-a",
+                          reason="gamma is withdrawn")
+    n2.retire("gamma", source_id=KEEPER,
+              reason="gamma is withdrawn")
+    check("pinC25: live promote() executes on the later "
+          "occurrence, which relies on nothing that fell",
+          n2.promote("alpha", actor=KEEPER)["eligible"]
+          is True)
+    back2 = Nursery()
+    back2.rollback(n2.snapshot())
+    check("pinC25: the honest re-promote rolls back exact: "
+          "replay binds occurrence 2, not occurrence 1",
+          back2.status("alpha") == "working"
+          and back2.candidacies("alpha")
+          == n2.candidacies("alpha"))
+
+
 def pin_c10_migration_refuses_verdicts():
     from nursery import migrate_legacy_snapshot
     n = _judged()
@@ -1762,6 +1826,7 @@ if __name__ == "__main__":
     pin_c22_replay_verdict_keeper_conflict()
     pin_c23_replay_moot_for_current_graders()
     pin_c24_replay_promote_recomputes_staleness()
+    pin_c25_stale_check_binds_the_verdict_occurrence()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
