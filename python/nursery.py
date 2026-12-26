@@ -450,6 +450,22 @@ def _snapshot_type_fault(state):
                     or not all(isinstance(a, str)
                                for a in packet["associations"]):
                 return f"candidacy of {key!r} is malformed"
+            def _canon(label, kind):
+                try:
+                    return _label(label, kind) == label
+                except ValueError:
+                    return False
+            srcs = packet["sources"]
+            assocs_p = packet["associations"]
+            if any(not _canon(s[0], "source_id")
+                   or len(s[1]) > 10000 for s in srcs) \
+                    or len({tuple(s) for s in srcs}) != len(srcs) \
+                    or assocs_p != sorted(set(assocs_p)) \
+                    or any(not _canon(a, "claim_key")
+                           for a in assocs_p):
+                return (f"candidacy of {key!r} is malformed: "
+                        f"its packet is not one present() "
+                        f"could have written")
     pres = state.get("presentations")
     if not isinstance(pres, dict) or not all(
             isinstance(k, str) and isinstance(v, int)
@@ -543,6 +559,19 @@ def _reason_canonical(reason):
         and len(reason) <= 10000 and reason == "".join(
             ch for ch in reason
             if unicodedata.category(ch) not in ("Cc", "Cf"))
+
+
+def _birth_match(b1, b2):
+    """Two birth records are the same birth when the
+    canonical claim texts are equal and the birth sources'
+    key pairs OVERLAP: a source's identity is its (bare,
+    full) pair, and the fold gives one source spellings whose
+    pairs share a key without sharing either single key
+    (the iota spellings: one pair ('alpha', 'alphaiota'),
+    another ('alphaiota', 'alphaiota')). Comparing either
+    key alone splits such a source in two."""
+    return b1 is not None and b2 is not None \
+        and b1[1] == b2[1] and bool(b1[0] & b2[0])
 
 
 def _content_key(text):
@@ -2110,7 +2139,7 @@ class Nursery:
         for e in self.events:
             if e[0] == "observe" and e[2] == claim_key:
                 o = self.observations[e[1]]
-                return (o.source_keys[0],
+                return (frozenset(o.source_keys),
                         _content_key(o.content))
         return None
 
@@ -2133,7 +2162,8 @@ class Nursery:
         for other in self._candidacies:
             if other != claim_key \
                     and self._live_candidacy(other) is not None \
-                    and self._birth_record(other) == birth:
+                    and _birth_match(
+                        birth, self._birth_record(other)):
                 return other
         return None
 
@@ -2234,8 +2264,8 @@ class Nursery:
                     if other == claim_key:
                         continue
                     live = self._live_candidacy(other)
-                    if live is not None and \
-                            birth == self._birth_record(other):
+                    if live is not None and _birth_match(
+                            birth, self._birth_record(other)):
                         target_claim, target = other, live
                         if claim_key not in target["duplicates"]:
                             target["duplicates"].append(claim_key)
@@ -3150,8 +3180,26 @@ class Nursery:
             oid = first_oid.get(key)
             if oid is None:
                 return None
-            return (obs[oid]["source_keys"][0],
+            return (frozenset(obs[oid]["source_keys"]),
                     _content_key(obs[oid]["content"]))
+
+        def replay_closed(claim):
+            """The live-path road closure, replayed: the
+            claim's own live candidacy, a recorded duplicate's,
+            or a birth-twin's."""
+            own = replay_candidacies.get(claim) or []
+            if own and own[-1]["outcome"] is None:
+                return True
+            for other, oc in replay_candidacies.items():
+                if other == claim or not oc \
+                        or oc[-1]["outcome"] is not None:
+                    continue
+                if claim in oc[-1]["duplicates"]:
+                    return True
+                if _birth_match(birth_pair(claim),
+                                birth_pair(other)):
+                    return True
+            return False
 
         for index, e in enumerate(state["events"]):
             kind = e[0]
@@ -3201,9 +3249,8 @@ class Nursery:
                 if any(other != e[1] and cands
                        and cands[-1]["outcome"] is None
                        and (e[1] in cands[-1]["duplicates"]
-                            or (birth_pair(e[1]) is not None
-                                and birth_pair(other)
-                                == birth_pair(e[1])))
+                            or _birth_match(birth_pair(other),
+                                            birth_pair(e[1])))
                        for other, cands in
                        replay_candidacies.items()):
                     bad("promote event on a live candidate's "
@@ -3338,6 +3385,9 @@ class Nursery:
                 _, old_key, new_key, source, source_bare, _reason = e
                 if old_key not in replay or new_key not in replay:
                     bad("supersede event before claims exist")
+                if replay_closed(old_key):
+                    bad("supersede event on a claim closed by "
+                        "a live candidacy")
                 old, new = replay[old_key], replay[new_key]
                 if old["status"] == "superseded" \
                         or new["status"] == "superseded" \
@@ -3503,9 +3553,8 @@ class Nursery:
                         if other == claim or not cands or \
                                 cands[-1]["outcome"] is not None:
                             continue
-                        if birth_pair(claim) is not None and \
-                                birth_pair(claim) == \
-                                birth_pair(other):
+                        if _birth_match(birth_pair(claim),
+                                        birth_pair(other)):
                             target = cands[-1]
                             if claim not in target["duplicates"]:
                                 target["duplicates"].append(claim)
@@ -3579,6 +3628,9 @@ class Nursery:
                 rests.setdefault(dep, set()).add(base)
             elif kind == "retire":
                 _, claim, source, source_bare, reason, deps_s = e
+                if replay_closed(claim):
+                    bad("retire event on a claim closed by a "
+                        "live candidacy")
                 a = assoc(claim)
                 if a["status"] in ("superseded", "retired"):
                     bad("retire event on a claim that cannot "

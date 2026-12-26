@@ -713,6 +713,117 @@ def pin_b17_present_input_types():
           "associations as ValueError", refused == 3)
 
 
+# --- Slice B fix round 2 pins (Grok's three remaining breaks,
+# Dec 26, 2026; each reproduced by the keeper before the fix).
+
+def pin_b18_birth_identity_overlap():
+    n = Nursery()
+    n.observe("o1", "c1", "the sky is blue", "ᾳ",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "c2", "the sky is blue", "ΑΙ",
+              parents=(), observed_at=2.0)
+    n.present("c1", actor="filer-a",
+              sources=[("ᾳ", "the sky is blue")])
+    r = n.present("c2", actor="filer-b",
+                  sources=[("ΑΙ", "the sky is blue")])
+    check("pinB18: sources whose key pairs overlap are the "
+          "same source (the iota spellings)", r["merged"])
+    n2 = Nursery()
+    n2.observe("o1", "c1", "the sky is blue", "ᾳ",
+               parents=(), observed_at=1.0)
+    n2.observe("o2", "c3", "the sky is blue", "ΑΙ",
+               parents=(), observed_at=2.0)
+    n2.observe("o3", "c3", "the sky is blue", "src-b",
+               parents=(), observed_at=3.0)
+    n2.present("c1", actor="filer-a",
+               sources=[("ᾳ", "the sky is blue")])
+    check("pinB18: an unpresented iota-spelled twin cannot "
+          "promote past a live candidacy",
+          not n2.promote("c3", actor=KEEPER)["eligible"])
+
+
+def _splice_candidacy(snap, before_kind):
+    ev = snap["state"]["events"]
+    i = next(i for i, e in enumerate(ev) if e[0] == before_kind)
+    ev.insert(i, ["present", "alpha", "filer-a", "filer-a"])
+    snap["state"]["candidacies"] = {"alpha": [{
+        "number": 1, "filer": ["filer-a", "filer-a"],
+        "packet": {"sources": [["src-a", "the sky is blue"]],
+                   "associations": []},
+        "contributors": [], "duplicates": [], "outcome": None}]}
+    snap["state"]["presentations"] = {"filer-a": 1}
+    snap["state"]["associations"]["alpha"]["stage"] = 2
+    return snap
+
+
+def pin_b19_replay_exits_closed():
+    m = Nursery()
+    m.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    m.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    m.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    m.promote("gamma", actor=KEEPER)
+    m.supersede("alpha", "gamma", source_id="src-a",
+                reason="gamma covers it")
+    refused = False
+    try:
+        Nursery().rollback(_rehash(_splice_candidacy(
+            m.snapshot(), "supersede")))
+    except ValueError:
+        refused = True
+    check("pinB19: replay refuses a supersede of a live "
+          "candidate", refused)
+    m2 = Nursery()
+    m2.observe("o1", "alpha", "the sky is blue", "src-a",
+               parents=(), observed_at=1.0)
+    m2.retire("alpha", source_id="src-a",
+              reason="a root asks for retirement")
+    m2.retire("alpha", source_id="keeper",
+              reason="a root asks for retirement")
+    refused = False
+    try:
+        Nursery().rollback(_rehash(_splice_candidacy(
+            m2.snapshot(), "retire")))
+    except ValueError:
+        refused = True
+    check("pinB19: replay refuses a retire of a live "
+          "candidate", refused)
+
+
+def pin_b20_packet_canonicality():
+    def attempt(mutate):
+        n = born(Nursery())
+        n.present("alpha", actor="filer-a", sources=PKT)
+        snap = n.snapshot()
+        mutate(snap["state"]["candidacies"]["alpha"][0]
+               ["packet"])
+        try:
+            Nursery().rollback(_rehash(snap))
+            return False
+        except ValueError:
+            return True
+    check("pinB20: an uncanonical packet source refuses",
+          attempt(lambda pk: pk.update(
+              sources=[[" SRC-A ", "the sky is blue"]])))
+    check("pinB20: an over-long packet quote refuses",
+          attempt(lambda pk: pk.update(
+              sources=[["src-a", "x" * 10001]])))
+    check("pinB20: a duplicate packet source pair refuses",
+          attempt(lambda pk: pk.update(
+              sources=[["src-a", "q1"], ["src-a", "q1"]])))
+    check("pinB20: unsorted packet associations refuse",
+          attempt(lambda pk: pk.update(
+              associations=["zeta", "alpha"])))
+    check("pinB20: duplicate packet associations refuse",
+          attempt(lambda pk: pk.update(
+              associations=["alpha", "alpha"])))
+    check("pinB20: an uncanonical packet association refuses",
+          attempt(lambda pk: pk.update(
+              associations=[" Alpha "])))
+
+
 if __name__ == "__main__":
     # Slice A and B pins hold (Dec 26, 2026), and baseline pin 1
     # with them. Baseline pins 2-3 still fail, as designed,
@@ -746,6 +857,9 @@ if __name__ == "__main__":
     pin_b15_no_exit_around_a_live_candidacy()
     pin_b16_migration_refuses_joint3_keys()
     pin_b17_present_input_types()
+    pin_b18_birth_identity_overlap()
+    pin_b19_replay_exits_closed()
+    pin_b20_packet_canonicality()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
