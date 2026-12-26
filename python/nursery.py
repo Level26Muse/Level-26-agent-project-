@@ -435,6 +435,21 @@ def _snapshot_type_fault(state):
                     or not (c.get("outcome") is None
                             or isinstance(c.get("outcome"), str)):
                 return f"candidacy of {key!r} is malformed"
+            packet = c["packet"]
+            if set(c) != {"number", "filer", "packet",
+                          "contributors", "duplicates",
+                          "outcome"} \
+                    or set(packet) != {"sources",
+                                       "associations"} \
+                    or not packet["sources"] \
+                    or not all(
+                        isinstance(s, list) and len(s) == 2
+                        and isinstance(s[0], str)
+                        and isinstance(s[1], str) and s[1].strip()
+                        for s in packet["sources"]) \
+                    or not all(isinstance(a, str)
+                               for a in packet["associations"]):
+                return f"candidacy of {key!r} is malformed"
     pres = state.get("presentations")
     if not isinstance(pres, dict) or not all(
             isinstance(k, str) and isinstance(v, int)
@@ -1329,6 +1344,12 @@ class Nursery:
         caller custody claims; the caller must map authenticated
         identity to labels and reserve "keeper".
         """
+        if self._closed_by_live_candidacy(
+                _label(old_key, "old_key")) is not None:
+            raise ValueError(
+                "a live candidacy closes every other road: a "
+                "candidate leaves quarantine only through the "
+                "door, on a verdict (joint 3, section 1)")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
         old_key = _label(old_key, "old_key")
@@ -1979,8 +2000,8 @@ class Nursery:
         # arrest. The refusal rides the check, like the standing
         # gate below: eligible False, the reason named, no event.
         if check["eligible"] and assoc.status != "working" and (
-                self._live_candidacy(claim_key) is not None
-                or self._live_duplicate_of(claim_key) is not None):
+                self._closed_by_live_candidacy(claim_key)
+                is not None):
             check = dict(check)
             check["eligible"] = False
             check["reasons"] = check["reasons"] + [
@@ -2089,7 +2110,8 @@ class Nursery:
         for e in self.events:
             if e[0] == "observe" and e[2] == claim_key:
                 o = self.observations[e[1]]
-                return (o.source_id, _content_key(o.content))
+                return (o.source_keys[0],
+                        _content_key(o.content))
         return None
 
     def _live_candidacy(self, claim_key):
@@ -2097,6 +2119,32 @@ class Nursery:
         if cands and cands[-1]["outcome"] is None:
             return cands[-1]
         return None
+
+    def _live_twin_of(self, claim_key):
+        """A different claim under a live candidacy whose
+        birth record -- birth source under the fold, canonical
+        claim text -- equals this claim's: the exact duplicate
+        of design section 2, whether or not it was ever
+        presented and recorded. An open road on it would be
+        the way around the arrest."""
+        birth = self._birth_record(claim_key)
+        if birth is None:
+            return None
+        for other in self._candidacies:
+            if other != claim_key \
+                    and self._live_candidacy(other) is not None \
+                    and self._birth_record(other) == birth:
+                return other
+        return None
+
+    def _closed_by_live_candidacy(self, claim_key):
+        """The claim governing this claim's closed roads, if
+        any: itself, under its own live candidacy; its recorded
+        original; or its live twin."""
+        if self._live_candidacy(claim_key) is not None:
+            return claim_key
+        return self._live_duplicate_of(claim_key) \
+            or self._live_twin_of(claim_key)
 
     def _live_duplicate_of(self, claim_key):
         """The claim whose live candidacy this claim is
@@ -2143,8 +2191,16 @@ class Nursery:
         if assoc.status != "quarantine":
             raise ValueError(
                 "only a quarantined claim can be presented")
+        if not isinstance(sources, (list, tuple)):
+            raise ValueError(
+                "packet sources must be a list of "
+                "(source_id, quote) pairs")
+        if not isinstance(associations, (list, tuple)):
+            raise ValueError(
+                "packet associations must be a list of "
+                "claim keys")
         packet_sources = []
-        for entry in sources or ():
+        for entry in sources:
             if not isinstance(entry, (list, tuple)) \
                     or len(entry) != 2:
                 raise ValueError(
@@ -2562,6 +2618,12 @@ class Nursery:
         holding its content inherit its spent roots and open
         disputes. There is no resurrection path in this joint.
         """
+        if self._closed_by_live_candidacy(
+                _label(claim_key, "claim_key")) is not None:
+            raise ValueError(
+                "a live candidacy closes every other road: a "
+                "candidate leaves quarantine only through the "
+                "door, on a verdict (joint 3, section 1)")
         claim_key = _label(claim_key, "claim_key")
         source_label = source_id
         source_keys = _label_keys(source_id, "source_id")
@@ -3088,7 +3150,7 @@ class Nursery:
             oid = first_oid.get(key)
             if oid is None:
                 return None
-            return (obs[oid]["source_id"],
+            return (obs[oid]["source_keys"][0],
                     _content_key(obs[oid]["content"]))
 
         for index, e in enumerate(state["events"]):
@@ -3133,6 +3195,19 @@ class Nursery:
                 a = assoc(e[1])
                 if a["status"] == "retired":
                     bad("promote event on a retired claim in replay")
+                own = replay_candidacies.get(e[1]) or []
+                if own and own[-1]["outcome"] is None:
+                    bad("promote event on a live candidate")
+                if any(other != e[1] and cands
+                       and cands[-1]["outcome"] is None
+                       and (e[1] in cands[-1]["duplicates"]
+                            or (birth_pair(e[1]) is not None
+                                and birth_pair(other)
+                                == birth_pair(e[1])))
+                       for other, cands in
+                       replay_candidacies.items()):
+                    bad("promote event on a live candidate's "
+                        "duplicate")
                 if e[1] not in promo_pairs:
                     promo_pairs[e[1]] = roots_seen(e[1])
                 roots = roots_seen(e[1])
@@ -3407,6 +3482,15 @@ class Nursery:
             elif kind == "present":
                 claim = e[1]
                 pair = [e[3], e[2]]
+                if claim not in first_oid:
+                    bad("present event before the claim was "
+                        "observed")
+                if e[2] == "dot":
+                    bad("present event signed by the reserved "
+                        "name")
+                if assoc(claim)["status"] != "quarantine":
+                    bad("present event on a claim not in "
+                        "quarantine")
                 replay_presentations[e[2]] = \
                     replay_presentations.get(e[2], 0) + 1
                 target = None
@@ -3702,6 +3786,10 @@ class Nursery:
         type_fault = _snapshot_type_fault(state)
         if type_fault is not None:
             bad(type_fault)
+        for key, lst in state["candidacies"].items():
+            if key not in assocs or not lst:
+                bad(f"candidacies of unknown or empty claim "
+                    f"{key!r}")
         for key in assocs:
             if _label(key, "claim_key") != key:
                 bad("claim_key not canonical")
@@ -4232,6 +4320,7 @@ class Nursery:
             elif kind == "retrieve" and len(e) == 1:
                 pass
             elif kind == "present" and len(e) == 4 \
+                    and not legacy \
                     and e[1] in assocs \
                     and _key_pair_ok((e[3], e[2])):
                 pass
@@ -4527,6 +4616,14 @@ def _migrate_legacy_snapshot(snapshot):
         refuse("a legacy snapshot carries a mark: versions "
                "before 10 never wrote one, and migration does "
                "not launder it into the v10 stamp")
+    if old_version != SNAPSHOT_VERSION and (
+            "candidacies" in state or "presentations" in state
+            or any(isinstance(a, dict) and "stage" in a
+                   for a in assocs.values())):
+        refuse("a legacy snapshot carries joint 3 state: "
+               "versions before 10 never wrote candidacies, "
+               "presentations or a stage, and migration does "
+               "not launder them into v10")
     flagged, ambiguous = set(), set()
     # Version 9 skips the conversion block entirely: its shapes
     # ARE the legacy shapes v10 replay accepts before the mark,

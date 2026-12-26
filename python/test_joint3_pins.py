@@ -71,6 +71,10 @@ def _legacy_v9(n):
     snap = copy.deepcopy(n.snapshot())
     snap["state"]["version"] = 9
     snap["state"].pop("mark", None)
+    snap["state"].pop("candidacies", None)
+    snap["state"].pop("presentations", None)
+    for a in snap["state"]["associations"].values():
+        a.pop("stage", None)
     v9_shapes = {"observe": 4, "decay_edges": 3, "promote": 2}
     snap["state"]["events"] = [
         e[:v9_shapes[e[0]]] if e[0] in v9_shapes else e
@@ -460,6 +464,255 @@ def pin_b10_round_trip():
           == "filer-a")
 
 
+# --- Slice B fix round 1 pins (Grok's ACTUAL seven breaks,
+# Dec 26, 2026 -- the first report the keeper received was a
+# garbled worker report, disowned by Grok himself; these pins
+# are written against his real list, each reproduced by the
+# keeper before the fix).
+
+def _consistent_state(n):
+    return n.snapshot()
+
+
+def pin_b11_replay_present_rules():
+    import copy
+    base = born(Nursery())
+    base.present("alpha", actor="filer-a", sources=PKT)
+    good = base.snapshot()
+    # present as dot
+    forged = copy.deepcopy(good)
+    for e in forged["state"]["events"]:
+        if e[0] == "present":
+            e[2] = e[3] = "dot"
+    forged["state"]["candidacies"]["alpha"][0]["filer"] = [
+        "dot", "dot"]
+    forged["state"]["presentations"] = {"dot": 1}
+    refused = False
+    try:
+        Nursery().rollback(_rehash(forged))
+    except ValueError:
+        refused = True
+    check("pinB11: replay refuses a present signed by dot",
+          refused)
+    # present before observe
+    forged = copy.deepcopy(good)
+    ev = forged["state"]["events"]
+    pres = [e for e in ev if e[0] == "present"]
+    rest = [e for e in ev if e[0] != "present"]
+    forged["state"]["events"] = pres + rest
+    refused = False
+    try:
+        Nursery().rollback(_rehash(forged))
+    except ValueError:
+        refused = True
+    check("pinB11: replay refuses a present before the "
+          "claim's first observation", refused)
+    # present on a working claim
+    n = born(Nursery())
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    n.promote("alpha", actor=KEEPER)
+    snap = n.snapshot()
+    snap["state"]["events"].append(
+        ["present", "alpha", "filer-a", "filer-a"])
+    snap["state"]["candidacies"] = {"alpha": [{
+        "number": 1, "filer": ["filer-a", "filer-a"],
+        "packet": {"sources": [["src-a", "the sky is blue"]],
+                   "associations": []},
+        "contributors": [], "duplicates": [], "outcome": None}]}
+    snap["state"]["presentations"] = {"filer-a": 1}
+    snap["state"]["associations"]["alpha"]["stage"] = 2
+    refused = False
+    try:
+        Nursery().rollback(_rehash(snap))
+    except ValueError:
+        refused = True
+    check("pinB11: replay refuses a present on a working claim",
+          refused)
+
+
+def pin_b12_packet_validation_atomic():
+    n = born(Nursery())
+    n.present("alpha", actor="filer-a", sources=PKT)
+    snap = n.snapshot()
+    snap["state"]["candidacies"]["alpha"][0]["packet"][
+        "sources"] = [123, None]
+    victim = born(Nursery())
+    outcome = None
+    try:
+        victim.rollback(_rehash(snap))
+        outcome = "accepted"
+    except ValueError:
+        outcome = "value"
+    except TypeError:
+        outcome = "type"
+    check("pinB12: a malformed packet refuses as ValueError",
+          outcome == "value")
+    check("pinB12: a refused rollback leaves the nursery "
+          "untouched", victim.candidacies("alpha") == []
+          and victim.stage("alpha") == 1)
+    import copy
+    snap2 = born(Nursery()).snapshot()
+    snap2["state"]["candidacies"] = {"ghost": []}
+    refused = False
+    try:
+        Nursery().rollback(_rehash(snap2))
+    except ValueError:
+        refused = True
+    check("pinB12: ghost candidacies are refused", refused)
+    snap3 = copy.deepcopy(n.snapshot())
+    snap3["state"]["candidacies"]["alpha"][0]["packet"][
+        "sources"] = []
+    refused = False
+    try:
+        Nursery().rollback(_rehash(snap3))
+    except ValueError:
+        refused = True
+    check("pinB12: an empty packet is refused", refused)
+    snap4 = copy.deepcopy(n.snapshot())
+    snap4["state"]["candidacies"]["alpha"][0]["extra"] = 1
+    refused = False
+    try:
+        Nursery().rollback(_rehash(snap4))
+    except ValueError:
+        refused = True
+    check("pinB12: a candidacy with extra keys is refused",
+          refused)
+
+
+def pin_b13_no_pre_mark_present():
+    from nursery import migrate_legacy_snapshot
+    n = born(Nursery())
+    snap9 = n.snapshot()
+    st = snap9["state"]
+    st["version"] = 9
+    for key in ("mark", "candidacies", "presentations"):
+        st.pop(key)
+    for a in st["associations"].values():
+        a.pop("stage")
+    for e in st["events"]:
+        if e[0] == "observe":
+            del e[4]
+    mig, _a = migrate_legacy_snapshot(_rehash(snap9))
+    st = mig["state"]
+    st["events"].insert(0, ["present", "alpha", "filer-a",
+                            "filer-a"])
+    st["mark"] = len(st["events"])
+    st["candidacies"] = {"alpha": [{
+        "number": 1, "filer": ["filer-a", "filer-a"],
+        "packet": {"sources": [["src-a", "q"]],
+                   "associations": []},
+        "contributors": [], "duplicates": [], "outcome": None}]}
+    st["presentations"] = {"filer-a": 1}
+    st["associations"]["alpha"]["stage"] = 2
+    refused = False
+    try:
+        Nursery().rollback(_rehash(mig))
+    except ValueError:
+        refused = True
+    check("pinB13: a present event before the mark is refused",
+          refused)
+
+
+def pin_b14_duplicate_whole_identity():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "ᾳ",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is blue", "α",
+              parents=(), observed_at=2.0)
+    n.present("alpha", actor="filer-a",
+              sources=[("ᾳ", "the sky is blue")])
+    r = n.present("beta", actor="filer-b",
+                  sources=[("α", "the sky is blue")])
+    check("pinB14: the same source under the fold's other "
+          "spelling is the same source", r["merged"])
+    n2 = Nursery()
+    n2.observe("o1", "c1", "the sky is blue", "src-a",
+               parents=(), observed_at=1.0)
+    n2.observe("o2", "c3", "the sky is blue", "src-a",
+               parents=(), observed_at=2.0)
+    n2.observe("o3", "c3", "the sky is blue", "src-b",
+               parents=(), observed_at=3.0)
+    n2.present("c1", actor="filer-a", sources=PKT)
+    check("pinB14: an unpresented exact twin cannot promote "
+          "past a live candidacy",
+          not n2.promote("c3", actor=KEEPER)["eligible"])
+
+
+def pin_b15_no_exit_around_a_live_candidacy():
+    n = born(Nursery())
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    refused = 0
+    try:
+        n.supersede("alpha", "gamma", source_id="src-a",
+                    reason="gamma covers it now")
+    except ValueError:
+        refused += 1
+    try:
+        n.retire("alpha", source_id="src-a",
+                 reason="a clean reason for retiring this")
+    except ValueError:
+        refused += 1
+    check("pinB15: supersede and retire refuse a live "
+          "candidate", refused == 2
+          and n.status("alpha") == "quarantine"
+          and n.live("alpha"))
+
+
+def pin_b16_migration_refuses_joint3_keys():
+    from nursery import migrate_legacy_snapshot
+    def v9():
+        n = born(Nursery())
+        snap = n.snapshot()
+        st = snap["state"]
+        st["version"] = 9
+        st.pop("mark")
+        for e in st["events"]:
+            if e[0] == "observe":
+                del e[4]
+        return snap
+    refused = 0
+    snap = v9()
+    snap["state"]["candidacies"] = {"ghost": []}
+    snap["state"].pop("presentations")
+    for a in snap["state"]["associations"].values():
+        a.pop("stage")
+    try:
+        migrate_legacy_snapshot(_rehash(snap))
+    except ValueError:
+        refused += 1
+    snap = v9()
+    snap["state"].pop("candidacies")
+    snap["state"].pop("presentations")
+    try:
+        migrate_legacy_snapshot(_rehash(snap))
+    except ValueError:
+        refused += 1
+    check("pinB16: migration refuses legacy snapshots "
+          "carrying candidacies or a stage", refused == 2)
+
+
+def pin_b17_present_input_types():
+    n = born(Nursery())
+    refused = 0
+    for kw in (dict(sources=123),
+               dict(sources=PKT, associations=None),
+               dict(sources=PKT, associations="alpha")):
+        try:
+            n.present("alpha", actor="filer-a", **kw)
+        except ValueError:
+            refused += 1
+        except TypeError:
+            pass
+    check("pinB17: present() refuses non-list sources and "
+          "associations as ValueError", refused == 3)
+
+
 if __name__ == "__main__":
     # Slice A and B pins hold (Dec 26, 2026), and baseline pin 1
     # with them. Baseline pins 2-3 still fail, as designed,
@@ -486,6 +739,13 @@ if __name__ == "__main__":
     pin_b8_forged_candidacy_refused()
     pin_b9_present_validation()
     pin_b10_round_trip()
+    pin_b11_replay_present_rules()
+    pin_b12_packet_validation_atomic()
+    pin_b13_no_pre_mark_present()
+    pin_b14_duplicate_whole_identity()
+    pin_b15_no_exit_around_a_live_candidacy()
+    pin_b16_migration_refuses_joint3_keys()
+    pin_b17_present_input_types()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

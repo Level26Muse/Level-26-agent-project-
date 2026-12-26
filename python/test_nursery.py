@@ -2287,6 +2287,12 @@ def _v6ify(snap):
         events.append(e)
     st["events"] = events
     st.pop("mark", None)
+    # Joint 3 keys are v10-only: a true v6 shape never wrote
+    # them (migration refuses a legacy snapshot carrying any).
+    st.pop("candidacies", None)
+    st.pop("presentations", None)
+    for a in st["associations"].values():
+        a.pop("stage", None)
     for entry in st["edge_sources"]:
         entry[2] = [x[1:] for x in entry[2]]
     st["version"] = 6
@@ -2563,6 +2569,10 @@ check("edge echo survives rollback under another spelling",
 _snap7 = _n.snapshot()
 _snap7["state"]["version"] = 7
 _snap7["state"].pop("mark", None)
+_snap7["state"].pop("candidacies", None)
+_snap7["state"].pop("presentations", None)
+for _a7 in _snap7["state"]["associations"].values():
+    _a7.pop("stage", None)
 _snap7["state"]["edge_sources"][0][2] = [["αι", 1]]
 _snap7["state"]["events"] = [
     e[:4] if e[0] == "observe" else e
