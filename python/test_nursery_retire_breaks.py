@@ -98,7 +98,11 @@ def seeded(**vectors):
 
 def working():
     n = seeded()
-    given("alpha graduates", n.promote("alpha")["eligible"])
+    # Amended (fix round 4): setup promotes in this file name
+    # the claim's birth root -- promotion requires standing,
+    # and an unattributed setup call no longer promotes.
+    given("alpha graduates",
+          n.promote("alpha", actor="root-a")["eligible"])
     return n
 
 
@@ -328,11 +332,20 @@ def one_root_of_many_only_withdraws():
 
 @case
 def all_roots_together_retire():
-    n = seeded()
+    # Amended (fix round 3, the house call on Grok's break #4):
+    # as first staged this ran on the unpromoted claim, where
+    # the second root's standing came from its later observe().
+    # The call rules that attachment buys no fence standing --
+    # an unpromoted claim's fence reads its birth roots alone --
+    # so "all roots together" is staged here on the promoted
+    # claim, over the promotion-time roots path (b) speaks of.
+    # The substance is unchanged: one root alone cannot retire;
+    # all of them together can.
+    n = working()
     n.retire("alpha", source_id="root-a", reason=WHY)
     n = restored(n)
     check("a lone withdrawal survives rollback as one",
-          n.status("alpha") == "quarantine")
+          n.status("alpha") == "working")
     n.retire("alpha", source_id="root-z", reason=WHY)
     check("the last root to withdraw retires the claim",
           n.status("alpha") == "retired"
@@ -386,7 +399,14 @@ def attaching_as_a_root_buys_nothing():
 @case
 def retire_after_supersede_is_refused():
     n = seeded()
-    n.supersede("alpha", "beta", source_id="root-a", reason="restated")
+    # Amended for the supersede fence (Dec 25, 2026): the
+    # supersession itself now travels the fence -- root-a's
+    # request, the keeper's execution. The pin's substance (a
+    # tombstone retires for no one) is unchanged.
+    n.request_supersession("alpha", "beta", source_id="root-a",
+                           reason="restated")
+    n.supersede("alpha", "beta", source_id="keeper",
+                reason="restated")
     for actor in ("root-a", "keeper"):
         check(f"retiring a tombstone refused to {actor}, no trace",
               refused_clean(n, lambda: n.retire(
@@ -473,7 +493,8 @@ def margins_never_demote_it():
         for oid, source in (("a1", "root-a"), ("a2", "root-z")):
             n.observe(oid, "alpha", "alpha", source, parents=(),
                       vector=(1.0, 0.0))
-        given("alpha graduates", n.promote("alpha")["eligible"])
+        given("alpha graduates",
+              n.promote("alpha", actor="root-a")["eligible"])
         return n
 
     twin = alone()
@@ -498,7 +519,8 @@ def margins_never_restore_it():
         for oid, source in (("a1", "root-a"), ("a2", "root-z")):
             n.observe(oid, "alpha", "alpha", source, parents=(),
                       vector=(1.0, 0.0))
-        given("alpha graduates", n.promote("alpha")["eligible"])
+        given("alpha graduates",
+              n.promote("alpha", actor="root-a")["eligible"])
         n.observe("g1", "gamma", "gamma", "root-g", parents=(),
                   vector=(0.0, 1.0))
         n.observe("b1", "beta", "beta", "root-b", parents=(),
@@ -508,7 +530,15 @@ def margins_never_restore_it():
         return n
 
     def rival_leaves(n):
-        n.supersede("beta", "gamma", source_id="root-b",
+        # Amended Dec 25, 2026 (fix round 2, Grok break #5):
+        # beta's author holds no standing on gamma, so the
+        # rival's exit travels the fence (request + keeper)
+        # instead of the narrow door; the case's substance --
+        # the rival leaves by supersession and separation
+        # returns -- is unchanged.
+        n.request_supersession("beta", "gamma", source_id="root-b",
+                               reason="restated")
+        n.supersede("beta", "gamma", source_id="keeper",
                     reason="restated")
 
     twin = demoted()
@@ -901,7 +931,7 @@ def a_new_name_does_not_launder_it():
                 n = seeded(**({"alpha": (1.0, 0.0),
                                "beta": (0.0, 1.0)} if kw else {}))
                 given("alpha graduates",
-                      n.promote("alpha")["eligible"])
+                      n.promote("alpha", actor="root-a")["eligible"])
                 if disputed:
                     n.contradict("alpha", "c1", "doubt",
                                  source_id="root-q")
@@ -912,7 +942,7 @@ def a_new_name_does_not_launder_it():
                 retire_as_keeper(n, "alpha", "root-a")
                 if when == "after":
                     rekeyed(n, **kw)
-                n.promote("alpha-2")
+                n.promote("alpha-2", actor="root-a")
                 check(f"{label}, {shape}, renamed {when} the "
                       "retirement: the copy does not graduate",
                       n.status("alpha-2") != "working")
@@ -921,7 +951,8 @@ def a_new_name_does_not_launder_it():
                       restored(n).promotion_check("alpha-2")[
                           "eligible"])
     n = seeded()
-    given("alpha graduates", n.promote("alpha")["eligible"])
+    given("alpha graduates",
+          n.promote("alpha", actor="root-a")["eligible"])
     retire_as_keeper(n, "alpha", "root-a")
     for i, source in enumerate(("root-a", "root-z")):
         n.observe(f"s{i}", "unrelated", "a different finding", source,
@@ -933,7 +964,8 @@ def a_new_name_does_not_launder_it():
 @case
 def replay_refuses_a_laundered_name():
     n = seeded()
-    given("alpha graduates", n.promote("alpha")["eligible"])
+    given("alpha graduates",
+          n.promote("alpha", actor="root-a")["eligible"])
     retire_as_keeper(n, "alpha", "root-a")
     rekeyed(n)
     snap = carried(n.snapshot())
@@ -954,7 +986,8 @@ def with_dependent():
         n.observe(oid, "gamma", "gamma", source, parents=(),
                   observed_at=1.0)
     rests_on(n, "gamma", "alpha")
-    given("the dependent graduates", n.promote("gamma")["eligible"])
+    given("the dependent graduates",
+          n.promote("gamma", actor="root-g")["eligible"])
     return n
 
 
@@ -994,8 +1027,8 @@ def a_dependent_cannot_be_re_promoted():
         m.observe("g3", "gamma", "gamma", "root-new", parents=(),
                   observed_at=3.0)
     given("a twin with a live base re-graduates",
-          twin.promote("gamma")["eligible"])
-    n.promote("gamma")
+          twin.promote("gamma", actor="root-g")["eligible"])
+    n.promote("gamma", actor="root-g")
     check("with its base retired, the dependent does not",
           n.status("gamma") == "quarantine")
 
@@ -1027,7 +1060,7 @@ def retirement_clears_no_other_claims_doubt():
                  source_id="root-a")
     given("beta is blocked", not n.promotion_check("beta")["eligible"])
     retire_as_keeper(n, "alpha", "root-a")
-    n.promote("beta")
+    n.promote("beta", actor="root-b")
     check("beta is still disputed", n.status("beta") == "disputed")
     check("by the same doubt",
           list(n.associations["beta"].contradictions) == ["alpha"])
@@ -1045,7 +1078,7 @@ def retirement_clears_no_other_claims_doubt():
               reason="the witness statement was re-read in full; "
                      "it does not touch beta's finding")
     check("resolving it is what lifts it",
-          n.promote("beta")["eligible"])
+          n.promote("beta", actor="root-b")["eligible"])
 
 
 @case
@@ -1057,7 +1090,8 @@ def retire_leaves_no_margin_stale():
     for oid, source in (("b1", "root-b"), ("b2", "root-c")):
         n.observe(oid, "beta", "beta", source, parents=(),
                   vector=(0.99, 0.14))
-    given("beta graduates", n.promote("beta")["eligible"])
+    given("beta graduates",
+          n.promote("beta", actor="root-b")["eligible"])
     n.observe("g1", "gamma", "gamma", "root-g", parents=(),
               vector=(0.0, 1.0))
     n.observe("a1", "alpha", "alpha", "root-a", parents=(),
@@ -1104,7 +1138,14 @@ def no_edge_reaches_a_retired_claim():
 def no_chain_ends_in_a_retired_claim():
     n = seeded()
     n.observe("o1", "old", "old", "root-o", parents=())
-    n.supersede("old", "alpha", source_id="root-o", reason="restated")
+    # Amended Dec 25, 2026 (fix round 2, Grok break #5): old's
+    # author holds no standing on alpha, so the supersession
+    # travels the fence (request + keeper) instead of the
+    # narrow door; the case's substance -- a chain whose head
+    # retires -- is unchanged.
+    n.request_supersession("old", "alpha", source_id="root-o",
+                           reason="restated")
+    n.supersede("old", "alpha", source_id="keeper", reason="restated")
     given("alpha is the live head", n.canonical_head("old") == "alpha")
     retire_as_keeper(n, "alpha", "root-a")
     for key in ("old", "alpha"):

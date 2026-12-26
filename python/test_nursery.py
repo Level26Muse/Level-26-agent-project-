@@ -40,6 +40,15 @@ def seeded():
     return n
 
 
+def supersede_as_keeper(n, old, new, root, reason="revised"):
+    """The unified fence (Dec 25, 2026): a root of the old claim
+    files the request, the keeper executes. Stands in for the
+    keeper-alone supersessions these fixtures were written
+    against; the mechanics under test are unchanged."""
+    n.request_supersession(old, new, source_id=root, reason=reason)
+    return n.supersede(old, new, source_id="keeper", reason=reason)
+
+
 # 1. Copies are one witness: lineage, not source count.
 n = seeded()
 for i in range(2, 12):
@@ -51,9 +60,14 @@ check("one root cannot graduate", not n.promote("alpha")["eligible"])
 check("still quarantine", n.status("alpha") == "quarantine")
 
 # 2. Independent roots + separation graduate.
+# (Fix round 4 amendment: setup promotes in this file name the
+# claim's birth root -- promotion requires standing, and an
+# unattributed setup call no longer promotes. The checks still
+# read the promotion terms exactly as written.)
 n.observe("a12", "alpha", "alpha", "root-z", observed_at=12.0,
           vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
-check("two roots eligible", n.promote("alpha")["eligible"])
+check("two roots eligible",
+      n.promote("alpha", actor="root-a")["eligible"])
 check("graduated working", n.status("alpha") == "working")
 
 # 3. Activation ranks but never promotes.
@@ -113,7 +127,7 @@ check("self mass dominates", hit["ranked"][0]["mass"] > 0.99)
 n8 = seeded()
 n8.observe("a2", "alpha", "alpha", "root-z", observed_at=1.0,
            vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
-n8.promote("alpha")
+n8.promote("alpha", actor="root-a")
 check("working before contradiction", n8.status("alpha") == "working")
 n8.contradict("alpha", "c1", "rival report", source_id="keeper")
 check("contradiction demotes", n8.status("alpha") == "disputed")
@@ -127,7 +141,7 @@ check("consuming gate: spent roots cannot re-graduate",
       not n8.promote("alpha")["eligible"])
 n8.observe("a3", "alpha", "alpha", "root-fresh", observed_at=2.0,
            vector=(0.99, 0.01), cues=("alpha-cue",), parents=())
-n8.promote("alpha")
+n8.promote("alpha", actor="root-a")
 check("re-graduates on a fresh root", n8.status("alpha") == "working")
 
 # 9. Rollback is exact; tampered snapshots refused.
@@ -195,9 +209,9 @@ check("canonical hash order-independent",
 # (2) Supersession: tombstone retained, head canonical, no promotion.
 ns = seeded()
 ns.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01), parents=())
-ns.promote("alpha")
+ns.promote("alpha", actor="root-a")
 ns.observe("a9", "alpha-v2", "alpha revised", "root-a", vector=(1.0, 0.0), parents=())
-ns.supersede("alpha", "alpha-v2", source_id="keeper", reason="revised")
+supersede_as_keeper(ns, "alpha", "alpha-v2", "root-a")
 check("superseded tombstone retained",
       ns.status("alpha") == "superseded" and "a1" in ns.observations)
 check("canonical head follows supersession",
@@ -223,9 +237,10 @@ nc = seeded()
 nc.observe("a2", "alpha", "alpha", "root-z", vector=(0.99, 0.01), parents=())
 for _ in range(5):
     nc.promotion_check("alpha")
-check("check consumes nothing", nc.promote("alpha")["eligible"])
+check("check consumes nothing",
+      nc.promote("alpha", actor="root-a")["eligible"])
 promotions = nc.associations["alpha"].promotions
-nc.promote("alpha")
+nc.promote("alpha", actor="root-a")
 check("re-promote working is idempotent",
       nc.associations["alpha"].promotions == promotions)
 # (4) Gate terms shown, all required.
@@ -313,7 +328,8 @@ check("full decay prunes edges", nd.decay_edges(1.0, source_id="keeper") == {})
 nh = Nursery()
 nh.observe("h1", "only", "only", "r1", vector=(1.0, 0.0), parents=())
 nh.observe("h2", "only", "only", "r2", vector=(1.0, 0.0), parents=())
-check("honest single claim graduates", nh.promote("only")["eligible"]
+check("honest single claim graduates",
+      nh.promote("only", actor="r1")["eligible"]
       and nh.status("only") == "working")
 check("honest single retrieve not blend",
       not nh.retrieve((1.0, 0.0))["abstain"])
@@ -329,7 +345,8 @@ check("sustained needs fresh root",
       nh.status("only") == "quarantine"
       and not nh.promote("only")["eligible"])
 nh.observe("h3", "only", "only", "r3", vector=(1.0, 0.0), parents=())
-check("fresh root re-graduates", nh.promote("only")["eligible"])
+check("fresh root re-graduates",
+      nh.promote("only", actor="r1")["eligible"])
 for name, fn in [
         ("unknown resolve refused",
          lambda: nh.resolve("only", "nope", source_id="keeper")),
@@ -470,7 +487,7 @@ check("rollback honest snapshot still exact",
 # Tombstone: resolve/actr refused, head still works.
 nt = seeded()
 nt.contradict("alpha", "c1", "doubt", source_id="keeper")
-nt.supersede("alpha", "beta", source_id="keeper", reason="revised")
+supersede_as_keeper(nt, "alpha", "beta", "root-a")
 for name, fn in [
         ("resolve tombstone refused",
          lambda: nt.resolve("alpha", "c1", source_id="keeper")),
@@ -499,7 +516,7 @@ def _rehashed(snap):
 
 n2a = seeded()
 n2a.contradict("alpha", "c1", "doubt", source_id="keeper")
-n2a.supersede("alpha", "beta", source_id="keeper", reason="revised")
+supersede_as_keeper(n2a, "alpha", "beta", "root-a")
 _ev_before = list(n2a.events)
 try:
     n2a.resolve("alpha", "c1", source_id="keeper")
@@ -531,9 +548,9 @@ n2b.observe("u1", "one", "x", "src-a", vector=(1.0, 0.0), parents=())
 n2b.observe("u2", "one", "x", "src-b", vector=(1.0, 0.0), parents=())
 n2b.contradict("one", "c1", "doubt", source_id="keeper")
 n2b.observe("v1", "two", "x", "src-a", vector=(0.0, 1.0), parents=())
-n2b.supersede("one", "two", source_id="keeper", reason="r1")
+supersede_as_keeper(n2b, "one", "two", "src-a", "r1")
 n2b.observe("w1", "three", "x", "src-a", vector=(1.0, 1.0), parents=())
-n2b.supersede("two", "three", source_id="keeper", reason="r2")
+supersede_as_keeper(n2b, "two", "three", "src-a", "r2")
 try:
     n2b.resolve("one", "c1", source_id="keeper")
     check("2a chain resolve raises", False)
@@ -545,7 +562,7 @@ except ValueError as _e2b:
 # even with the claimed state adjusted to replay's own arithmetic.
 n2c = seeded()
 n2c.contradict("alpha", "c1", "doubt", source_id="keeper")
-n2c.supersede("alpha", "beta", source_id="keeper", reason="revised")
+supersede_as_keeper(n2c, "alpha", "beta", "root-a")
 _forged2a = copy.deepcopy(n2c.snapshot())
 _forged2a["state"]["events"].append(
     ["resolve", "alpha", "c1", "keeper", "false_alarm"])
@@ -562,18 +579,19 @@ check("2a honest tombstone snapshot rollback exact",
 nsup = Nursery()
 nsup.observe("s1", "old", "x", "src-a", vector=(1.0, 0.0), parents=())
 nsup.observe("s2", "old", "x", "src-b", vector=(1.0, 0.0), parents=())
-nsup.promote("old")
+nsup.promote("old", actor="src-a")
 nsup.contradict("old", "c1", "doubt", source_id="keeper")
 nsup.observe("t1", "new", "x", "src-a", vector=(1.0, 0.0), parents=())
 nsup.observe("t2", "new", "x", "src-b", vector=(1.0, 0.0), parents=())
-nsup.supersede("old", "new", source_id="keeper", reason="revised")
+supersede_as_keeper(nsup, "old", "new", "src-a")
 check("supersession carries dispute", nsup.status("new") == "disputed")
 nsup.resolve("new", "c1", source_id="keeper", disposition="sustained")
 check("supersession cannot re-spend roots",
       not nsup.promote("new")["eligible"])
 nsup.observe("t3", "new", "x", "src-c", vector=(1.0, 0.0), parents=())
 check("successor fresh root graduates",
-      nsup.promote("new")["eligible"] and nsup.status("new") == "working")
+      nsup.promote("new", actor="src-a")["eligible"]
+      and nsup.status("new") == "working")
 check("carried-consumed snapshot rollbacks exact",
       nsup.rollback(nsup.snapshot()) == nsup.snapshot()["sha256"])
 # Tombstone ghost does not vote in ACT-R fan.
@@ -582,7 +600,7 @@ ng.observe("g1", "live", "x", "r1", cues=("shared",), parents=())
 ng.observe("g2", "dead", "x", "r2", cues=("shared",), parents=())
 ng.observe("g3", "head", "x", "r3", parents=())
 before_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
-ng.supersede("dead", "head", source_id="keeper", reason="revised")
+supersede_as_keeper(ng, "dead", "head", "r2")
 after_fan = ng.actr_activation("live", ["shared"], now=10.0)["association"]
 check("tombstone excluded from fan", after_fan > before_fan)
 
@@ -635,17 +653,17 @@ check("tiny vector normalised",
 nchain = Nursery()
 for oid, claim, root in [("a1", "a", "s1"), ("a2", "a", "s2")]:
     nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0), parents=())
-nchain.promote("a")
+nchain.promote("a", actor="s1")
 for oid, claim, root in [("b1", "b", "s3"), ("b2", "b", "s4")]:
     nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0), parents=())
-nchain.supersede("a", "b", source_id="keeper", reason="revised")
-nchain.promote("b")
+supersede_as_keeper(nchain, "a", "b", "s1")
+nchain.promote("b", actor="s3")
 check("chain consumed union kept",
       nchain.associations["b"].consumed_roots
       == frozenset({("s1", "s1"), ("s2", "s2"), ("s3", "s3"), ("s4", "s4")}))
 for oid, claim, root in [("c1", "c", "s1"), ("c2", "c", "s2")]:
     nchain.observe(oid, claim, "x", root, vector=(1.0, 0.0), parents=())
-nchain.supersede("b", "c", source_id="keeper", reason="revised")
+supersede_as_keeper(nchain, "b", "c", "s3")
 check("chain cannot re-spend ancestor roots",
       not nchain.promote("c")["eligible"])
 # Invariant 3: rollback must refuse a consumed set shrunk below the
@@ -697,11 +715,11 @@ check("rollback head still cannot re-spend after honest restore",
 ndis = Nursery()
 ndis.observe("d1", "old", "x", "w1", vector=(1.0, 0.0), parents=())
 ndis.observe("d2", "old", "x", "w2", vector=(1.0, 0.0), parents=())
-ndis.promote("old")
+ndis.promote("old", actor="w1")
 ndis.observe("e1", "new", "x", "v1", vector=(0.0, 1.0), parents=())
 ndis.observe("e2", "new", "x", "v2", vector=(0.0, 1.0), parents=())
-ndis.supersede("old", "new", source_id="keeper", reason="revised")
-ndis.promote("new")
+supersede_as_keeper(ndis, "old", "new", "w1")
+ndis.promote("new", actor="v1")
 check("disjoint successor carries spent roots",
       ndis.associations["new"].consumed_roots
       == frozenset({("w1", "w1"), ("w2", "w2"), ("v1", "v1"), ("v2", "v2")}))
@@ -716,9 +734,9 @@ check("disjoint-root snapshot rollbacks exact",
 ncarry = Nursery()
 ncarry.observe("f1", "old", "x", "u1", vector=(1.0, 0.0), parents=())
 ncarry.observe("f2", "old", "x", "u2", vector=(1.0, 0.0), parents=())
-ncarry.promote("old")
+ncarry.promote("old", actor="u1")
 ncarry.observe("g1", "new", "x", "t1", vector=(0.0, 1.0), parents=())
-ncarry.supersede("old", "new", source_id="keeper", reason="revised")
+supersede_as_keeper(ncarry, "old", "new", "u1")
 snap_carry = ncarry.snapshot()
 ncarry_r = Nursery()
 check("carry-only disjoint snapshot rollbacks exact",
@@ -729,15 +747,15 @@ check("carry-only disjoint snapshot rollbacks exact",
 ndeep = Nursery()
 ndeep.observe("h1", "a", "x", "p1", vector=(1.0, 0.0), parents=())
 ndeep.observe("h2", "a", "x", "p2", vector=(1.0, 0.0), parents=())
-ndeep.promote("a")
+ndeep.promote("a", actor="p1")
 ndeep.observe("i1", "b", "x", "q1", vector=(1.0, 0.0), parents=())
 ndeep.observe("i2", "b", "x", "q2", vector=(1.0, 0.0), parents=())
-ndeep.supersede("a", "b", source_id="keeper", reason="revised")
-ndeep.promote("b")
+supersede_as_keeper(ndeep, "a", "b", "p1")
+ndeep.promote("b", actor="q1")
 ndeep.observe("j1", "c", "x", "r1", vector=(0.0, 1.0), parents=())
 ndeep.observe("j2", "c", "x", "r2", vector=(0.0, 1.0), parents=())
-ndeep.supersede("b", "c", source_id="keeper", reason="revised")
-ndeep.promote("c")
+supersede_as_keeper(ndeep, "b", "c", "q1")
+ndeep.promote("c", actor="r1")
 snap_deep = ndeep.snapshot()
 ndeep_r = Nursery()
 check("two-level disjoint chain rollbacks exact",
@@ -759,7 +777,7 @@ ncoll.observe("n1", "new", "x", "r2", parents=())
 ncoll.contradict("old", "c1", "old doubt", source_id="keeper")
 ncoll.contradict("new", "c1", "new doubt", source_id="keeper")
 ncoll.contradict("new", "old:c1", "new prefixed doubt", source_id="keeper")
-ncoll.supersede("old", "new", source_id="keeper", reason="revised")
+supersede_as_keeper(ncoll, "old", "new", "r1")
 check("carried contradiction collision keeps all",
       {v["reason"] for v in
        ncoll.associations["new"].contradictions.values()}
@@ -831,7 +849,7 @@ nr2 = Nursery()
 nr2.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0), parents=())
 nr2.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0), parents=())
 nr2.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0), parents=())
-nr2.promote("alpha")
+nr2.promote("alpha", actor="root-a")
 snap2 = nr2.snapshot()
 def mutated2(fn):
     st = copy.deepcopy(snap2["state"]); fn(st); return rehashed2(st)
@@ -883,7 +901,7 @@ check("rollback honest still exact after breaks",
 nedge = seeded()
 nedge.observe("g1", "gamma", "x", "root-g", vector=(-1.0, 0.0), parents=())
 nedge.consolidate("alpha", "gamma", source_id="keeper")
-nedge.supersede("alpha", "beta", source_id="keeper", reason="revised")
+supersede_as_keeper(nedge, "alpha", "beta", "root-a")
 check("edges migrate off tombstone",
       all("alpha" not in key for key in nedge.edges)
       and ("beta", "gamma") in nedge.edges)
@@ -909,7 +927,7 @@ np1.observe("a2", "claim", "verified x", "s2", parents=("a1",),
             independent=True, vector=(1.0, 0.0))
 check("independent verifier is a root",
       np1.roots_for("claim") == {"s1", "s2"}
-      and np1.promote("claim")["eligible"])
+      and np1.promote("claim", actor="s1")["eligible"])
 check("independent snapshot rollbacks exact",
       np1.rollback(np1.snapshot()) == np1.snapshot()["sha256"])
 np1b = Nursery()
@@ -919,12 +937,14 @@ check("undeclared child still a copy",
       np1b.roots_for("claim") == {"s1"}
       and not np1b.promote("claim")["eligible"])
 # P4: rival cannot be censored into junk by a stranger; margin
-# blocker stands. Root of old claim and keeper may supersede,
-# with a stated reason. Honest successor still promotes.
+# blocker stands. Supersession travels the unified fence (Dec
+# 25, 2026): a root of the old claim files, the keeper executes
+# -- a single root of a promoted claim executes nothing alone.
+# Honest successor still promotes.
 np4 = Nursery()
 np4.observe("r1", "rival", "x", "root-r1", vector=(1.0, 0.1), parents=())
 np4.observe("r2", "rival", "x", "root-r2", vector=(1.0, 0.1), parents=())
-np4.promote("rival")
+np4.promote("rival", actor="root-r1")
 np4.observe("t1", "target", "x", "root-t1", vector=(1.0, 0.0), parents=())
 np4.observe("t2", "target", "x", "root-t2", vector=(1.0, 0.0), parents=())
 np4.observe("j1", "junk", "junk", "mallory", parents=())
@@ -950,16 +970,22 @@ check("rival margin-demoted not censored, target still blocked",
       np4.status("rival") == "quarantine"
       and np4.associations["rival"].margin_demoted
       and not np4.promote("target")["eligible"])
-np4.supersede("rival", "target", source_id="root-r1",
+_p4_filed = np4.supersede("rival", "target", source_id="root-r1",
+                          reason="rival withdrawn by its root")
+check("a single root of a promoted claim files, not executes",
+      isinstance(_p4_filed, tuple)
+      and _p4_filed[0] == "supersede_request"
+      and np4.status("rival") == "quarantine")
+np4.supersede("rival", "target", source_id="keeper",
               reason="rival withdrawn by its root")
 check("old-root supersession clears margin, target promotes",
-      np4.promote("target")["eligible"]
+      np4.promote("target", actor="root-t1")["eligible"]
       and np4.status("target") == "working")
 # P8: contradict carries contradictor; resolve authority split.
 np8 = Nursery()
 np8.observe("o1", "claim", "x", "alice", vector=(1.0, 0.0), parents=())
 np8.observe("o2", "claim", "x", "bob", vector=(1.0, 0.0), parents=())
-np8.promote("claim")
+np8.promote("claim", actor="alice")
 for name, fn in [
         ("contradict empty reason refused", lambda:
          np8.contradict("claim", "c0", "", source_id="mallory")),
@@ -1016,7 +1042,7 @@ check("edge-source snapshot rollbacks exact",
 nlatch = Nursery()
 nlatch.observe("a1", "alpha", "x", "s1", vector=(1.0, 0.0), parents=())
 nlatch.observe("a2", "alpha", "x", "s2", vector=(1.0, 0.0), parents=())
-nlatch.promote("alpha")
+nlatch.promote("alpha", actor="s1")
 nlatch.observe("b1", "beta", "near x", "s3", vector=(1.0, 0.01), parents=())
 check("rival arrival demotes working (not latched)",
       nlatch.status("alpha") == "quarantine"
@@ -1113,7 +1139,7 @@ _ng.observe("g2", "solo", "solo", "root-z", observed_at=1.0, parents=())
 check("no-geometry margin_status",
       _ng.hopfield_margin("solo")["margin_status"] == "no_geometry")
 check("no-geometry two roots graduate",
-      _ng.promote("solo")["eligible"]
+      _ng.promote("solo", actor="root-a")["eligible"]
       and _ng.status("solo") == "working")
 _nr = Nursery()
 _nr.observe("r1", "lone", "lone", "root-a", observed_at=0.0,
@@ -1123,7 +1149,7 @@ _nr.observe("r2", "lone", "lone", "root-z", observed_at=1.0,
 check("no-rival margin_status",
       _nr.hopfield_margin("lone")["margin_status"] == "no_rival")
 check("no-rival two roots graduate",
-      _nr.promote("lone")["eligible"]
+      _nr.promote("lone", actor="root-a")["eligible"]
       and _nr.status("lone") == "working")
 _nr.observe("r3", "twin", "twin", "root-a", observed_at=2.0,
             vector=(1.0, 0.0), parents=())
@@ -1292,7 +1318,7 @@ def _i7e_base():
               parents=())
     n.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
               parents=())
-    n.promote("alpha")
+    n.promote("alpha", actor="root-a")
     return n
 
 
@@ -1322,7 +1348,7 @@ _i7e_nr.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
                 parents=())
 _i7e_nr.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
                 parents=())
-_i7e_nr.promote("alpha")
+_i7e_nr.promote("alpha", actor="root-a")
 _snap_nr = _i7e_nr.snapshot()
 check("i7e honest promoted no rival rollback exact",
       Nursery().rollback(_copy.deepcopy(_snap_nr))
@@ -1335,7 +1361,7 @@ _i7e_t0.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
 _i7e_t0.observe("b1", "beta", "x", "root-b", vector=(1.0, 0.0),
                 parents=())
 check("i7e threshold zero identical rival promotes",
-      _i7e_t0.promote("alpha")["eligible"]
+      _i7e_t0.promote("alpha", actor="root-a")["eligible"]
       and _i7e_t0.status("alpha") == "working")
 _snap_t0 = _i7e_t0.snapshot()
 check("i7e threshold zero margin zero rollback exact",
@@ -1349,7 +1375,7 @@ _i7e_at.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
 _i7e_at.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
                 parents=())
 check("i7e margin exactly at threshold promotes",
-      _i7e_at.promote("alpha")["eligible"]
+      _i7e_at.promote("alpha", actor="root-a")["eligible"]
       and _i7e_at.status("alpha") == "working")
 _snap_at = _i7e_at.snapshot()
 check("i7e margin exactly at threshold rollback exact",
@@ -1360,7 +1386,7 @@ _i7e_cr.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
                 parents=())
 _i7e_cr.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
                 parents=())
-_i7e_cr.promote("alpha")
+_i7e_cr.promote("alpha", actor="root-a")
 _i7e_cr.observe("b1", "beta", "x", "root-b", vector=(1.0, 0.0),
                 parents=())
 check("i7e close rival demotes working to quarantine",
@@ -1372,8 +1398,8 @@ check("i7e margin-demoted snapshot rollback exact",
       == _snap_cr["sha256"])
 _i7e_cr.observe("g1", "gamma", "x", "root-g", vector=(0.0, 1.0),
                 parents=())
-_i7e_cr.supersede("beta", "gamma", source_id="keeper",
-                  reason="rival withdrawn")
+supersede_as_keeper(_i7e_cr, "beta", "gamma", "root-b",
+                    "rival withdrawn")
 check("i7e rival superseded away restores working",
       _i7e_cr.status("alpha") == "working")
 _snap_rs = _i7e_cr.snapshot()
@@ -1389,10 +1415,10 @@ _i7e_tb.observe("g1", "gamma", "x", "root-g", vector=(1.0, 0.0),
                 parents=())
 _i7e_tb.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
                 parents=())
-_i7e_tb.supersede("gamma", "beta", source_id="keeper",
-                  reason="gamma folded into beta")
+supersede_as_keeper(_i7e_tb, "gamma", "beta", "root-g",
+                    "gamma folded into beta")
 check("i7e close tombstone does not block promotion",
-      _i7e_tb.promote("alpha")["eligible"]
+      _i7e_tb.promote("alpha", actor="root-a")["eligible"]
       and _i7e_tb.status("alpha") == "working")
 _snap_tb = _i7e_tb.snapshot()
 check("i7e working close only to tombstone rollback exact",
@@ -1427,8 +1453,7 @@ _ff_tomb.observe("d1", "dead", "x", "r2", cues=("shared",),
                  parents=())
 _ff_tomb.observe("h1", "head", "x", "r3", cues=("shared",),
                  parents=())
-_ff_tomb.supersede("dead", "head", source_id="keeper",
-                   reason="revised")
+supersede_as_keeper(_ff_tomb, "dead", "head", "r2")
 check("fanfix tombstone adds nothing, successor counts once",
       _ff_tomb.actr_activation("live", ["shared"], now=10.0)
       ["association"] == _ff_fan_direct
@@ -1439,8 +1464,7 @@ _ff_tomb2.observe("l1", "live", "x", "r1", cues=("shared",),
 _ff_tomb2.observe("d1", "dead", "x", "r2", cues=("shared",),
                   parents=())
 _ff_tomb2.observe("h1", "head", "x", "r3", parents=())
-_ff_tomb2.supersede("dead", "head", source_id="keeper",
-                    reason="revised")
+supersede_as_keeper(_ff_tomb2, "dead", "head", "r2")
 check("fanfix cue-less successor leaves fan at one",
       _ff_tomb2.actr_activation("live", ["shared"], now=10.0)
       ["association"] == _ff_fan1)
@@ -1453,10 +1477,9 @@ _ff_chain.observe("b1", "bb", "x", "r3", cues=("shared",),
                   parents=())
 _ff_chain.observe("c1", "cc", "x", "r4", cues=("shared",),
                   parents=())
-_ff_chain.supersede("aa", "bb", source_id="keeper",
-                    reason="revised")
-_ff_chain.supersede("bb", "cc", source_id="keeper",
-                    reason="revised again")
+supersede_as_keeper(_ff_chain, "aa", "bb", "r2")
+supersede_as_keeper(_ff_chain, "bb", "cc", "r3",
+                    "revised again")
 check("fanfix chain of tombstones counts only the head",
       _ff_chain.actr_activation("live", ["shared"], now=10.0)
       ["association"] == _ff_fan_direct)
@@ -1494,7 +1517,7 @@ _ff_7e.observe("a1", "alpha", "x", "root-a", vector=(1.0, 0.0),
                parents=())
 _ff_7e.observe("a2", "alpha", "x", "root-z", vector=(1.0, 0.0),
                parents=())
-_ff_7e.promote("alpha")
+_ff_7e.promote("alpha", actor="root-a")
 _ff_7e.observe("b1", "beta", "x", "root-b", vector=(1.0, 0.0),
                parents=())
 check("fanfix close rival demoted the working claim live",
@@ -1504,8 +1527,8 @@ _snap_7e_demoted = _ff_7e.snapshot()
 check("fanfix post-promotion close-rival snapshot exact",
       Nursery().rollback(_copy.deepcopy(_snap_7e_demoted))
       == _snap_7e_demoted["sha256"])
-_ff_7e.supersede("beta", "alpha", source_id="keeper",
-                 reason="rival folded into alpha")
+supersede_as_keeper(_ff_7e, "beta", "alpha", "root-b",
+                    "rival folded into alpha")
 check("fanfix rival superseded away restores working",
       _ff_7e.status("alpha") == "working")
 _snap_7e_restored = _ff_7e.snapshot()
@@ -1533,8 +1556,8 @@ _i3.observe("b1", "beta", "x", "root-b", vector=(0.0, 1.0),
 _i3.observe("g1", "gamma", "x", "root-g", vector=(-1.0, 0.0),
             parents=())
 _i3.consolidate("alpha", "gamma", source_id="keeper", strength=0.8)
-_i3.promote("alpha")
-_i3.supersede("alpha", "beta", source_id="keeper", reason="revised")
+_i3.promote("alpha", actor="root-a")
+supersede_as_keeper(_i3, "alpha", "beta", "root-a")
 _snap_i3 = _i3.snapshot()
 _tomb = _copy.deepcopy(_snap_i3)
 _tomb["state"]["edges"].append(["alpha", "gamma", 0.1])
@@ -1575,7 +1598,7 @@ _i2.observe("a1", "claim", "x", "root-a", vector=(1.0, 0.0),
             parents=())
 _i2.observe("a2", "claim", "x", "root-z", vector=(1.0, 0.0),
             parents=())
-_i2.promote("claim")
+_i2.promote("claim", actor="root-a")
 _i2.observe("r1", "rival", "x", "root-r", vector=(0.999949, 0.0101),
             parents=())
 _mgn = _i2.hopfield_margin("claim")["margin"]
@@ -1851,7 +1874,7 @@ def _tuned_round_trip(threshold, rows, rival):
     _n = Nursery(margin_threshold=threshold)
     for _oid, _v in rows:
         _n.observe(_oid, "work", "x", "src-" + _oid, parents=(), vector=_v)
-    _n.promote("work")
+    _n.promote("work", actor="src-" + rows[0][0])
     _n.observe("b1", "rival", "y", "src-b", parents=(), vector=rival)
     _s = _n.snapshot()
     try:
@@ -1890,7 +1913,7 @@ _mw = Nursery()
 _mw.observe("a1", "alpha", "x", "src-a", parents=())
 _mw.observe("a2", "alpha", "x", "src-b", parents=())
 _mw.observe("b1", "beta", "y", "src-c", parents=())
-_mw.promote("alpha")
+_mw.promote("alpha", actor="src-a")
 _mw.consolidate("alpha", "beta", source_id="src-a")
 _snap_mw = _mw.snapshot()
 _MALFORMED = {
@@ -2099,7 +2122,7 @@ def _silent_base(source):
                    independent=True)
     _n.observe("a3", "a", "x", "t", parents=("a1", "a2"))
     _n.observe("z1", "zz", "x", source, parents=())
-    _n.promote("a")
+    _n.promote("a", actor="ra")
     _n.consolidate("a", "b", source_id="s")
     _n.consolidate("b", "c", source_id="s")
     _n.consolidate("b", "c", source_id="t")
@@ -2150,7 +2173,7 @@ _ord.observe("i1", "Ħ", "x", "is", parents=("ħ1",), independent=True)
 _ord.observe("i2", "Ħ", "x", "z", parents=("ħ1", "i1"))
 _ord.observe("i3", "i", "x", "z", parents=())
 _ord.observe("z1", "z", "x", "z", parents=())
-_ord.promote("Ħ")
+_ord.promote("Ħ", actor="Ħs")
 _ord.consolidate("Ħ", "i", source_id="Ħs")
 _ord.consolidate("Ħ", "i", source_id="is")
 _ord.consolidate("i", "z", source_id="is")
@@ -2221,7 +2244,7 @@ check("dual-key no merge event when there were never two groups",
 _n = Nursery()
 _n.observe("o1", "sky", "x", "ᾳ", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
-_n.promote("sky")
+_n.promote("sky", actor="ᾳ")
 _snap7 = _n.snapshot()
 check("snapshot carries both keys",
       _snap7["state"]["version"] == 9
@@ -2269,7 +2292,7 @@ def _v6ify(snap):
 _n = Nursery()
 _n.observe("o1", "sky", "x", "alpha", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "beta", parents=(), observed_at=1.0)
-_n.promote("sky")
+_n.promote("sky", actor="alpha")
 _snap6 = _v6ify(_n.snapshot())
 check("v6 snapshot refused by rollback as old version",
       _refused(lambda: Nursery().rollback(_copy.deepcopy(_snap6))))
@@ -2285,7 +2308,7 @@ check("v6 migrated snapshot rolls back exact, same behaviour",
 _n = Nursery()
 _n.observe("o1", "sky", "x", "ΑΙ", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "beta", parents=(), observed_at=1.0)
-_n.promote("sky")
+_n.promote("sky", actor="ΑΙ")
 _snap6 = _v6ify(_n.snapshot())
 _mig, _acts = _migrate(_snap6)
 check("v6 untraceable αι flagged, never guessed",
@@ -2306,7 +2329,7 @@ check("fresh ᾳ still bridges migrated αι with α by full key",
 _n = Nursery()
 _n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "ΑΙ", parents=(), observed_at=1.0)
-_n.promote("sky")
+_n.promote("sky", actor="α")
 check("pre-bridge claim working", _n.status("sky") == "working")
 _n.observe("o3", "sky", "x", "ᾳ", parents=(), observed_at=2.0)
 check("bridge demotes working claim, merge + demotion logged",
@@ -2331,7 +2354,7 @@ _n = Nursery()
 for _i, _s in enumerate(("α", "ΑΙ", "β")):
     _n.observe(f"o{_i}", "sky", "x", _s, parents=(),
                observed_at=float(_i))
-_n.promote("sky")
+_n.promote("sky", actor="α")
 _n.observe("o4", "sky", "x", "ᾳ", parents=(), observed_at=3.0)
 check("bridge above the gate: still working, merge logged only",
       _n.status("sky") == "working"
@@ -2349,7 +2372,7 @@ check("bridge never raises a claim",
 _n = Nursery()
 _n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "ΑΙ", parents=(), observed_at=1.0)
-_n.promote("sky")
+_n.promote("sky", actor="α")
 _n.contradict("sky", "c1", "doubt", source_id="keeper")
 _n.observe("o3", "sky", "x", "ᾳ", parents=(), observed_at=2.0)
 check("bridge during dispute is logged",
@@ -2362,7 +2385,7 @@ check("restore after bridge re-derives: quarantine, not working",
 _n = Nursery()
 _n.observe("o1", "sky", "x", "α", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
-_n.promote("sky")
+_n.promote("sky", actor="α")
 _n.contradict("sky", "c1", "doubt", source_id="keeper")
 _n.resolve("sky", "c1", source_id="keeper", disposition="sustained")
 _n.observe("o3", "sky", "x", "ᾳ", parents=(), observed_at=2.0)
@@ -2376,22 +2399,39 @@ check("spent group: ΑΙ spelling is not fresh either",
 _n.observe("o5", "sky", "x", "γ", parents=(), observed_at=4.0)
 check("a genuinely new root is fresh and re-graduates",
       _n.promotion_check("sky")["fresh_roots"] == ["γ"]
-      and _n.promote("sky")["eligible"])
-# Authority is direct-key only (B): bridging is for counting.
+      and _n.promote("sky", actor="α")["eligible"])
+# Authority is the fence (B): bridging is for counting, never
+# for power. Amended for the supersede fence (Dec 25, 2026):
+# under the old direct-key rule the bridge spelling ᾳ executed
+# alone; now neither spelling executes -- the road is a direct
+# root's request and the keeper's act.
 _n = Nursery()
 _n.observe("o1", "old", "x", "ΑΙ", parents=(), observed_at=0.0)
 _n.observe("o2", "old", "x", "β", parents=(), observed_at=1.0)
+# Amended for fix round 3 (the house call on Grok's break #4):
+# standing on an unpromoted claim reads its birth roots alone,
+# so an attacher's request no longer files. The claim is
+# promoted here, so both roots stand at promotion time -- the
+# bridge refusals below still test exactly what they tested
+# (a spelling of a fence root, and a bridge-only spelling,
+# hold no power), and the direct-key road is unchanged.
+_n.promote("old", actor="ΑΙ")
 _n.observe("n1", "new", "x", "β", parents=(), observed_at=2.0)
 check("supersede by unshared spelling refused",
       _refused(lambda: _n.supersede("old", "new", source_id="α",
                                     reason="takeover")))
-check("supersede by directly-sharing spelling allowed",
-      _n.supersede("old", "new", source_id="ᾳ", reason="author")
-      == "new")
+check("supersede by bridge-only spelling refused",
+      _refused(lambda: _n.supersede("old", "new", source_id="ᾳ",
+                                    reason="author")))
+check("the direct-key road: a root's request, the keeper's act",
+      _n.request_supersession("old", "new", source_id="β",
+                              reason="author")["requested_by"] == "β"
+      and _n.supersede("old", "new", source_id="keeper",
+                       reason="author") == "new")
 _n = Nursery()
 _n.observe("o1", "sky", "x", "ᾳ", parents=(), observed_at=0.0)
 _n.observe("o2", "sky", "x", "β", parents=(), observed_at=1.0)
-_n.promote("sky")
+_n.promote("sky", actor="ᾳ")
 _n.contradict("sky", "c1", "doubt", source_id="ΑΙ")
 check("withdrawal by transitive-only spelling refused",
       _refused(lambda: _n.resolve("sky", "c1", source_id="α")))
@@ -2403,9 +2443,10 @@ check("withdrawal by directly-sharing spelling allowed",
 # with the keeper's rulings on supersession and quotes.
 def _claims(*steps):
     _n = Nursery()
+    _birth = next(_s for _s in steps if _s != "PROMOTE")
     for _i, _s in enumerate(steps):
         if _s == "PROMOTE":
-            _n.promote("sky")
+            _n.promote("sky", actor=_birth)
         else:
             _n.observe(f"o{_i}", "sky", "x", _s, parents=())
     return _n
@@ -2425,7 +2466,7 @@ _n = _claims("α", "ΑΙ", "PROMOTE", "z", "ᾳ")
 check("bridge leaving one spent group demotes, snapshot rolls back",
       _n.status("sky") == "quarantine"
       and ("bridge_demote", "sky") in _n.events and _rolls(_n))
-_n.promote("sky")
+_n.promote("sky", actor="α")
 check("and re-promotes on the root that was never spent",
       _n.status("sky") == "working" and _rolls(_n))
 _n = _claims("α", "ΑΙ", "z", "PROMOTE", "ᾳ")
@@ -2440,9 +2481,11 @@ def _successor(new, old, late=()):
     for _k, _ss in (("new", new), ("old", old)):
         for _i, _s in enumerate(_ss):
             _n.observe(f"{_k}{_i}", _k, "x", _s, parents=())
-        _n.promote(_k)
+        _n.promote(_k, actor=_ss[0])
     for _i, _s in enumerate(late):
         _n.observe(f"late{_i}", "old", "x", _s, parents=())
+    _n.request_supersession("old", "new", source_id=old[0],
+                            reason="r")
     _n.supersede("old", "new", source_id="keeper", reason="r")
     return _n
 
@@ -2462,7 +2505,7 @@ _n.observe("n9", "new", "x", "w", parents=())
 check("an inherited spent root is not fresh",
       not _n.promotion_check("new")["eligible"])
 _n.observe("n10", "new", "x", "y", parents=())
-_n.promote("new")
+_n.promote("new", actor="α")
 check("a genuinely fresh root re-promotes the successor",
       _n.status("new") == "working" and _rolls(_n))
 _n = _successor(("a", "b"), ("c", "d"))
@@ -2572,7 +2615,7 @@ def _tg_rich():
               vector=(0.5, 0.5), cues=("g",), parents=())
     n.observe("d1", "delta", "delta", "root-d", observed_at=2.0,
               vector=(0.5, 0.5), cues=("g",), parents=())
-    n.supersede("gamma", "delta", source_id="keeper", reason="revised")
+    supersede_as_keeper(n, "gamma", "delta", "root-g")
     return n
 
 

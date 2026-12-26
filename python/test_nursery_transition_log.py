@@ -8,10 +8,13 @@ transition; ours logged almost nothing. What did NOT come across:
 the spec's default actor name. An unsigned transition here records
 actor=None -- the log shows the absence; it never invents a signer.
 
-Pins: signed and unsigned promotion, contradiction / resolution /
+Pins: signed promotion, contradiction / resolution /
 supersession entries, per-claim versions, snapshot carriage, the
 pre-log snapshot clearing rule, and canonical-hash neutrality
-(the log is audit, not state).
+(the log is audit, not state). Unsigned entries remain where
+the mechanism itself acts (the margin veto signs actor=None);
+an unattributed promotion is no longer an act that exists --
+promotion requires standing (supersede fence, fix round 4).
 """
 from nursery import Nursery
 
@@ -37,15 +40,33 @@ def seeded():
     return n
 
 
-# 1. Unsigned promotion records its unsignedness.
+# 1. Promotion is a signed act now. (Amended for the supersede
+# fence, fix round 4: this section pinned unsigned promotion
+# succeeding and logging actor=None. The house call -- promotion
+# requires standing, the keeper's or a birth root's -- supersedes
+# that premise: an unattributed promote is refused and writes
+# nothing. What survives of the original pin, restated where it
+# still lives: a signed promotion logs its signer, and an
+# unsigned transition still records its unsignedness where the
+# mechanism itself acts -- the margin veto signs actor=None and
+# names itself in the reason. The log shows the absence; it
+# never invents a signer.)
 n = seeded()
-check("eligible", n.promote("alpha")["eligible"])
+check("unsigned promote refused", not n.promote("alpha")["eligible"])
+check("the refusal leaves no entry", n.transitions("alpha") == [])
+check("eligible", n.promote("alpha", actor="root-a")["eligible"])
 log = n.transitions("alpha")
 check("one entry", len(log) == 1)
 check("kind promote", log[0]["kind"] == "promote")
-check("unsigned actor is None", log[0]["actor"] is None)
-check("unsigned reason empty", log[0]["reason"] == "")
+check("signed actor is the birth root", log[0]["actor"] == "root-a")
+check("signed reason empty", log[0]["reason"] == "")
 check("first version is 1", log[0]["version"] == 1)
+n.observe("r1", "rival", "rival", "root-q", observed_at=3.0,
+          vector=(1.0, 0.001), cues=(), parents=())
+log = n.transitions("alpha")
+check("margin demotion logged", log[-1]["kind"] == "demote_margin")
+check("unsigned actor is None", log[-1]["actor"] is None)
+check("mechanism named in the reason", log[-1]["reason"] != "")
 
 # 2. Signed promotion records the signature.
 n = seeded()
@@ -72,7 +93,11 @@ check("resolve reason is the disposition",
       log[-1]["reason"] == "false_alarm")
 check("version 3", log[-1]["version"] == 3)
 
-# 4. Supersession signs the tombstone.
+# 4. Supersession signs the tombstone. (Amended for the
+# supersede fence, Dec 25, 2026: the keeper's execution travels
+# on root-a's standing request for the pair.)
+n.request_supersession("alpha", "beta", source_id="root-a",
+                       reason="alpha was a draft of beta")
 n.supersede("alpha", "beta", source_id="keeper",
             reason="alpha was a draft of beta")
 log = n.transitions("alpha")
@@ -97,9 +122,12 @@ n.rollback(old_style)
 check("pre-log snapshot clears the log", n.transition_log == [])
 
 # 7. The log is audit, not state: signatures never move the
-# canonical hash.
+# canonical hash. (Amended for fix round 4: x's promotion is
+# signed by the birth root where it was unsigned -- the
+# comparison is signature against signature, which is the
+# pin's subject.)
 x, y = seeded(), seeded()
-x.promote("alpha")
+x.promote("alpha", actor="root-a")
 y.promote("alpha", actor="keeper", reason="signed")
 check("canonical hash ignores signatures",
       x.canonical_hash() == y.canonical_hash())

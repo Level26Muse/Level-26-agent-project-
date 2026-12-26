@@ -1299,7 +1299,14 @@ def check_claim(nursery, claim, anchored_roots=None):
         for con in open_contra:
             nursery.contradict(cid, con["id"], con["reason"],
                                source_id=con["source"])
-        promo = nursery.promote(cid)
+        # Promotion requires standing (supersede fence, fix
+        # round 4): the gate executes its grading promotion on
+        # the standing of the claim's birth root -- the first
+        # counted witness, whose observation borned the claim
+        # in this scratch nursery. The nursery is the gate's
+        # instrument and its transition log is not kept; the
+        # receipt reads the check's roots/reasons/status only.
+        promo = nursery.promote(cid, actor=effective[0]["root"])
         roots = sorted(promo["roots"])
         reasons = list(promo["reasons"])
         status = nursery.status(cid)

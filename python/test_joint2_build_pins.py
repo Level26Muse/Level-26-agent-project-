@@ -3,18 +3,16 @@ set, written with the build. Claude's 62 breaks-first cases live in
 her three harness files; these pins cover what the brief named
 beside them -- the authority edges of design section 2, the delay
 in its replay-provable form, the dependents rules, and the
-supersede fence AS IT STANDS.
+supersede fence.
 
-THE SUPERSEDE FENCE (design section 8) IS THE NAMED OPEN DOOR.
-Aligning supersede's execution to the (a)/(b)/(c) discipline was
-assessed against the existing suite and stopped, per the design's
-own fallback: test_nursery.py holds 37 supersede call sites, some
-30 of them keeper-alone on claims with eligible non-keeper roots,
-pinning settled behaviour (successor inheritance, tombstones,
-freeze frames) -- and the design settles no request mechanism for
-supersede (no event kind, no filing verb) to amend them toward.
-Pin 4 below therefore pins the fence as it stands: supersede is
-not retirement, and its own direct-key rule is unchanged.
+THE SUPERSEDE FENCE (design section 8) WAS THE NAMED OPEN DOOR.
+It was aligned on Dec 25, 2026 (the supersede fence build): the
+request mechanism the design lacked now exists (the
+supersede_request event kind, request_supersession), supersede's
+execution runs the same (a)/(b)/(c) discipline as retirement,
+and a narrow sole-author door covers an unpromoted claim. Pin 4
+below is amended to pin the aligned fence; its stranger-refusal
+and supersession-is-not-retirement checks stand as written.
 
 Exit 0: every pin holds. Anything else is a failure on the merits.
 """
@@ -47,10 +45,15 @@ def refused(call):
 
 def promoted(claim="alpha", *roots):
     n = Nursery()
-    for i, root in enumerate(roots or ("root-a", "root-z")):
+    roots = roots or ("root-a", "root-z")
+    for i, root in enumerate(roots):
         n.observe(f"o{i}", claim, claim, root, parents=(),
                   observed_at=1.0)
-    n.promote(claim)
+    # Amended (fix round 4): the setup promote names the
+    # claim's birth root (the first root observed) -- promotion
+    # requires standing, and an unattributed setup call no
+    # longer promotes.
+    n.promote(claim, actor=roots[0])
     return n
 
 
@@ -82,7 +85,11 @@ n.observe("o1", "staked", "staked", "keeper", parents=(),
           observed_at=1.0)
 n.observe("o2", "staked", "staked", "root-a", parents=(),
           observed_at=1.0)
-n.promote("staked")
+# Amended (fix round 3): "staked" is born to the keeper, so its
+# promotion is the keeper's act under the house call on Grok's
+# break #4 -- the setup promotes as the keeper. The recusal
+# shapes pinned below are unchanged.
+n.promote("staked", actor="keeper")
 n.request_retirement("staked", source_id=KEEPER, reason=WHY)
 act = n.retire("staked", source_id="root-a", reason=WHY)
 check("recusal: the root cannot execute on the keeper's request "
@@ -105,25 +112,42 @@ check("an unanswered request survives rollback, signed",
 check("and the claim it names is still live on the audit path",
       m.audit("alpha")["status"] == "working")
 
-# 4. The supersede fence as it stands (the open door, pinned
-# honestly): supersede is not retirement.
+# 4. The supersede fence, aligned (Dec 25, 2026): supersession
+# travels retirement's fence -- a root's request, the keeper's
+# execution -- and the narrow sole-author door covers the
+# unpromoted claim. Supersession is still not retirement.
 n = Nursery()
 n.observe("o1", "old", "old", "root-o", parents=(), observed_at=1.0)
 n.observe("o2", "new", "new", "root-n", parents=(), observed_at=1.0)
 check("a stranger cannot supersede",
       refused(lambda: n.supersede("old", "new", source_id="mallory",
                                   reason="revised")))
+check("nor file the request the fence executes on",
+      refused(lambda: n.request_supersession(
+          "old", "new", source_id="mallory", reason="revised")))
+check("the keeper alone supersedes nothing either",
+      refused(lambda: n.supersede("old", "new", source_id=KEEPER,
+                                  reason="revised")))
+n.request_supersession("old", "new", source_id="root-o",
+                       reason="revised")
 n.supersede("old", "new", source_id=KEEPER, reason="revised")
-check("the keeper supersedes, and supersession is not retirement",
+check("on a root's request the keeper supersedes, and "
+      "supersession is not retirement",
       n.status("old") == "superseded"
       and n.audit("old")["status"] == "superseded"
       and n.canonical_head("old") == "new"
       and n.status("new") == "quarantine")
 n2 = Nursery()
 n2.observe("o1", "old", "old", "root-o", parents=(), observed_at=1.0)
-n2.observe("o2", "new", "new", "root-n", parents=(), observed_at=1.0)
+# Amended Dec 25, 2026 (fix round 2, Grok break #5): the narrow
+# door now requires the caller's standing on the target too, so
+# the door's target here is the author's own claim; the pin's
+# substance -- a sole author superseding alone through the door
+# -- is unchanged.
+n2.observe("o2", "new", "new", "root-o", parents=(), observed_at=1.0)
 n2.supersede("old", "new", source_id="root-o", reason="author")
-check("a root of the old claim supersedes by its direct key",
+check("the sole author of an unpromoted claim supersedes "
+      "through the narrow door",
       n2.status("old") == "superseded")
 retire_as_keeper(n, "new", "root-n")
 check("the head a supersession points at is retired by "
@@ -140,7 +164,11 @@ n.observe("o1", "alpha", "alpha", "keeper", parents=(),
           observed_at=1.0)
 n.observe("o2", "alpha", "alpha", "root-a", parents=(),
           observed_at=1.0)
-n.promote("alpha")
+# Amended (fix round 3): "alpha" is born to the keeper, so its
+# promotion is the keeper's act under the house call on Grok's
+# break #4 -- the setup promotes as the keeper. The packed-roots
+# attribution pinned below is unchanged.
+n.promote("alpha", actor="keeper")
 n.request_retirement("alpha", source_id="root-a", reason=WHY)
 receipt = n.retire("alpha", source_id=KEEPER, reason=WHY)
 check("packed roots: the retirement executes (no refusal)",
