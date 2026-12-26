@@ -59,6 +59,117 @@ def pin_3_replay_promote_carries_actor():
     check("pin3: a header mark exists", "mark" in snap["state"])
 
 
+# --- Slice A pins (format, §9): written pins-first, Dec 26, 2026.
+# Each must FAIL on the branch until slice A lands; they join the
+# __main__ run as the slice's implementation passes them.
+
+def _legacy_v9(n):
+    """A v9 snapshot of nursery's current state, honestly rehashed."""
+    import copy, hashlib, json
+    snap = copy.deepcopy(n.snapshot())
+    snap["state"]["version"] = 9
+    snap["state"].pop("mark", None)
+    blob = json.dumps(snap["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    snap["sha256"] = hashlib.sha256(blob).hexdigest()
+    return snap
+
+
+def pin_a1_snapshot_v10_mark_zero():
+    n = born(Nursery())
+    snap = n.snapshot()
+    check("pinA1: new snapshots are version 10",
+          snap["state"]["version"] == 10)
+    check("pinA1: a fresh nursery's mark is 0",
+          snap["state"].get("mark") == 0)
+
+
+def pin_a2_observe_carries_pair():
+    n = born(Nursery())
+    ev = [e for e in n.events if e[0] == "observe"]
+    check("pinA2: v10 observe carries the bare key at index 4",
+          len(ev) == 1 and len(ev[0]) == 5 and bool(ev[0][4]))
+
+
+def pin_a3_decay_carries_pair():
+    n = born(Nursery())
+    n.decay_edges(0.5, source_id="src-a")
+    ev = [e for e in n.events if e[0] == "decay_edges"]
+    check("pinA3: v10 decay_edges carries (full, bare) at (2, 3)",
+          len(ev) == 1 and len(ev[0]) == 4)
+
+
+def pin_a4_promote_five_fields():
+    n = born(Nursery())
+    n.promote("alpha", actor=KEEPER)
+    ev = [e for e in n.events if e[0] == "promote"]
+    check("pinA4: v10 promote is five fields",
+          len(ev) == 1 and len(ev[0]) == 5)
+    check("pinA4: a keeper promote's packet hash slot is empty",
+          ev[0][4] == "")
+
+
+def pin_a5_delay_rulings():
+    from nursery import _DELAY_COUNTED_KINDS
+    new = {"present", "verdict", "refuse", "withdraw", "moot",
+           "not_reopened"}
+    check("pinA5: no new kind ticks the delay",
+          not (new & _DELAY_COUNTED_KINDS))
+    check("pinA5: the twelve counted kinds still count",
+          len(_DELAY_COUNTED_KINDS) == 12)
+
+
+def pin_a6_migration_through_fresh_nursery():
+    legacy = _legacy_v9(born(Nursery()))
+    fresh = Nursery()
+    fresh.rollback(legacy)
+    snap = fresh.snapshot()
+    check("pinA6: a migrated snapshot is version 10",
+          snap["state"]["version"] == 10)
+    check("pinA6: migration sets the mark at the event count",
+          snap["state"].get("mark") == len(snap["state"]["events"]))
+    check("pinA6: no pre-mark event changes shape",
+          [len(e) for e in snap["state"]["events"]]
+          == [len(e) for e in legacy["state"]["events"]])
+
+
+def pin_a7_rollback_across_mark_refused():
+    legacy = _legacy_v9(born(Nursery()))
+    fresh = Nursery()
+    fresh.rollback(legacy)  # migrated: mark == 1
+    refused = False
+    try:
+        fresh.rollback(born(Nursery()).snapshot())  # mark 0 != 1
+    except Exception:
+        refused = True
+    check("pinA7: a marked nursery refuses a foreign-mark rollback",
+          refused)
+    bad = _legacy_v9(born(Nursery()))
+    bad["state"]["mark"] = 99  # past the end of its own log
+    import hashlib, json
+    blob = json.dumps(bad["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    bad["sha256"] = hashlib.sha256(blob).hexdigest()
+    refused = False
+    try:
+        Nursery().rollback(bad)
+    except Exception:
+        refused = True
+    check("pinA7: a mark past the log is refused", refused)
+
+
+def pin_a8_marked_snapshot_needs_fresh_nursery():
+    legacy = _legacy_v9(born(Nursery()))
+    holder = born(Nursery())  # holds an event under mark 0
+    refused = False
+    try:
+        holder.rollback(legacy)
+    except Exception:
+        refused = True
+    check("pinA8: a nursery holding mark-0 events refuses a "
+          "migrated snapshot", refused)
+
+
 if __name__ == "__main__":
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
