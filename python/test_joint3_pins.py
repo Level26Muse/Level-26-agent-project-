@@ -1120,6 +1120,361 @@ def pin_c9_verdicts_and_moots_replay():
           "is refused", refused)
 
 
+def _forge_verdict(snap, claim, **record_kw):
+    """Rewrite the claim's first verdict record and its event
+    to match, and rehash: the forgery rollback must refuse."""
+    import copy
+    f = copy.deepcopy(snap)
+    rec = f["state"]["verdicts"][claim][0]
+    event = next(e for e in f["state"]["events"]
+                 if e[0] == "verdict")
+    for k, v in record_kw.items():
+        if k == "grader":
+            rec["grader"] = [v, v]
+            event[3], event[4] = v, v
+        elif k == "value":
+            rec["value"] = v
+            event[2] = v
+        elif k == "reason_digest":
+            rec["reason_digest"] = v
+            event[5] = v
+    return _rehash(f)
+
+
+def _rollback_refused(snap):
+    try:
+        Nursery().rollback(snap)
+        return False
+    except ValueError:
+        return True
+
+
+# --- Slice C fix round 1 pins (Grok's nine breaks, Dec 26,
+# 2026; each reproduced by the keeper before the fix. Break 5
+# is pinned the other way: see pin_c15.)
+
+def pin_c11_replay_verdict_enforces_the_line():
+    import hashlib
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="carries")
+    snap = n.snapshot()
+    empty = hashlib.sha256(b"").hexdigest()
+    check("pinC11: replay refuses a verdict signed by dot",
+          _rollback_refused(_forge_verdict(snap, "alpha",
+                                           grader="dot")))
+    check("pinC11: replay refuses a reopened verdict",
+          _rollback_refused(_forge_verdict(snap, "alpha",
+                                           value="reopened")))
+    check("pinC11: replay refuses a verdict signed by the "
+          "filer", _rollback_refused(_forge_verdict(
+              snap, "alpha", grader="filer-a")))
+    check("pinC11: replay refuses a verdict signed by a "
+          "birth root", _rollback_refused(_forge_verdict(
+              snap, "alpha", grader="src-a")))
+    check("pinC11: replay refuses the empty-reason digest",
+          _rollback_refused(_forge_verdict(
+              snap, "alpha", reason_digest=empty)))
+    n2 = Nursery()
+    n2.observe("o1", "solo", "a lone claim", "only-root",
+               parents=(), observed_at=1.0)
+    n2.observe("o2", "solo", "a lone claim", "other",
+               parents=(), observed_at=2.0)
+    n2.present("solo", actor="only-root",
+               sources=[("only-root", "a lone claim")])
+    n2.verdict("solo", value="promote", actor="grader-a",
+               reason="carries")
+    check("pinC11: replay refuses the keeper's verdict on a "
+          "claim filed by its sole root",
+          _rollback_refused(_forge_verdict(
+              n2.snapshot(), "solo", grader="keeper")))
+
+
+def pin_c12_replay_moot_enforces_the_line():
+    import copy
+    n = _judged()
+    n.moot("alpha", settler="gamma", relation="for",
+           actor="src-a", reason="gamma settles it")
+    snap = n.snapshot()
+    f = copy.deepcopy(snap)
+    mo = f["state"]["candidacies"]["alpha"][0]["moot"]
+    mo["actor"] = ["filer-a", "filer-a"]
+    mo["executor"] = ["filer-a", "filer-a"]
+    for e in f["state"]["events"]:
+        if e[0] == "moot":
+            e[4], e[5] = "filer-a", "filer-a"
+    check("pinC12: replay refuses a moot-for signed by the "
+          "filer", _rollback_refused(_rehash(f)))
+    f = copy.deepcopy(snap)
+    f["state"]["candidacies"]["alpha"][0]["moot"][
+        "settler"] = "alpha"
+    for e in f["state"]["events"]:
+        if e[0] == "moot":
+            e[2] = "alpha"
+    check("pinC12: replay refuses a moot whose settler does "
+          "not stand", _rollback_refused(_rehash(f)))
+    n2 = _judged()
+    n2.observe("o5", "delta", "the sky is blue-grey", "src-a",
+               parents=(), observed_at=5.0)
+    n2.observe("o6", "delta", "the sky is blue-grey", "src-b",
+               parents=(), observed_at=6.0)
+    n2.promote("delta", actor=KEEPER)
+    n2.present("alpha", actor="filer-a", sources=PKT,
+               associations=["delta"])
+    n2.moot("alpha", settler="gamma", relation="against",
+            actor="grader-a", executor=KEEPER,
+            reason="gamma settles it against")
+    f = copy.deepcopy(n2.snapshot())
+    mo = f["state"]["candidacies"]["alpha"][-1]["moot"]
+    mo["citations"] = ["gamma"]
+    mo["one_claim"] = True
+    check("pinC12: replay refuses a moot-against whose "
+          "citations are not the record's citations",
+          _rollback_refused(_rehash(f)))
+
+
+def pin_c13_conflict_decider_executes():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor=KEEPER,
+              reason="for")
+    n.verdict("alpha", value="refuse", actor="grader-b",
+              reason="against", ground="merits")
+    r = n.promote("alpha", actor="grader-c")
+    check("pinC13: an eligible grader who signed neither "
+          "verdict decides a conflict by executing",
+          r["eligible"] and n.status("alpha") == "working")
+    back = Nursery()
+    back.rollback(n.snapshot())
+    check("pinC13: the decider's execution rolls back",
+          back.status("alpha") == "working")
+
+
+def pin_c14_every_signer_is_tracked():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor=KEEPER,
+              reason="for")
+    n.verdict("alpha", value="promote", actor="grader-b",
+              reason="also for")
+    check("pinC14: a signer of a governing promote verdict "
+          "may not execute it, however many signed",
+          not n.promote("alpha", actor=KEEPER)["eligible"])
+    r = n.promote("alpha", actor="src-a")
+    check("pinC14: a standing holder who signed nothing "
+          "executes", r["eligible"])
+    back = Nursery()
+    back.rollback(n.snapshot())
+    check("pinC14: the executed history rolls back",
+          back.status("alpha") == "working")
+    n2 = _judged()
+    n2.verdict("alpha", value="promote", actor=KEEPER,
+               reason="for")
+    n2.verdict("alpha", value="promote", actor="grader-b",
+               reason="also for")
+    n2.verdict("alpha", value="refuse", actor="grader-c",
+               reason="against", ground="merits")
+    check("pinC14: the keeper who signed a promote verdict "
+          "does not decide the conflict it created",
+          not n2.promote("alpha", actor=KEEPER)["eligible"])
+    check("pinC14: a grader who signed neither decides",
+          n2.promote("alpha", actor="grader-d")["eligible"])
+
+
+def pin_c15_conflicts_judged_as_of_signing():
+    # Grok's break 5, graded against the design: section 2
+    # and item 40 settle that conflict relations are judged
+    # as of signing -- evidence merged later, by anyone,
+    # including a signer, never retroactively disqualifies
+    # a signed verdict or its executor, and present() is
+    # open to any key. This pin holds the settlement.
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="carries")
+    n.present("alpha", actor="grader-a", sources=PKT)
+    gov = n.governing("alpha")
+    check("pinC15: a signer's later contribution does not "
+          "void their signed verdict (design section 2, "
+          "item 40)", gov["promote"] is not None)
+    try:
+        n.verdict("alpha", value="hold", actor="grader-a",
+                  reason="grading my own evidence now")
+        later = True
+    except ValueError:
+        later = False
+    check("pinC15: the contributor the merge made may not "
+          "sign a later verdict", not later)
+    check("pinC15: the signed verdict still executes",
+          n.promote("alpha", actor=KEEPER)["eligible"])
+
+
+def pin_c16_replay_promote_standing_and_fate():
+    import copy
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="carries")
+    n.promote("alpha", actor=KEEPER)
+    f = copy.deepcopy(n.snapshot())
+    for e in f["state"]["events"]:
+        if e[0] == "promote" and e[1] == "alpha":
+            e[2], e[3] = "mallory", "mallory"
+    check("pinC16: replay refuses a promote executed by a "
+          "stranger with no standing",
+          _rollback_refused(_rehash(f)))
+    n2 = Nursery()
+    n2.observe("o1", "alpha", "the sky is blue", "src-a",
+               parents=(), observed_at=1.0)
+    n2.observe("o9", "alpha", "the sky is blue", "src-b",
+               parents=(), observed_at=1.5)
+    n2.observe("o2", "beta", "the sky is blue", "src-a",
+               parents=(), observed_at=2.0)
+    n2.observe("o3", "beta", "the sky is blue", "src-b",
+               parents=(), observed_at=3.0)
+    n2.present("alpha", actor="filer-a", sources=PKT)
+    n2.present("beta", actor="filer-b", sources=PKT)
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="carries")
+    n2.promote("alpha", actor=KEEPER)
+    f = copy.deepcopy(n2.snapshot())
+    f["state"]["events"].append(
+        ["promote", "beta", "keeper", "keeper", ""])
+    f["state"]["associations"]["beta"]["status"] = "working"
+    f["state"]["associations"]["beta"]["promotions"] = 1
+    f["state"]["associations"]["beta"][
+        "consumed_roots"] = [["src-a", "src-a"],
+                             ["src-b", "src-b"]]
+    check("pinC16: replay refuses a promote its duplicate "
+          "fate closes", _rollback_refused(_rehash(f)))
+    n3 = Nursery()
+    n3.observe("o1", "alpha", "the sky is blue", "src-a",
+               parents=None, observed_at=1.0)
+    n3.observe("o1b", "alpha", "the sky is blue", "src-b",
+               parents=(), observed_at=1.5)
+    n3.observe("o1c", "alpha", "the sky is blue", "src-c",
+               parents=(), observed_at=1.6)
+    n3.observe("o2", "beta", "the sky is blue", "src-a",
+               parents=(), observed_at=2.0)
+    n3.present("alpha", actor="filer-a", sources=PKT)
+    n3.present("beta", actor="filer-b", sources=PKT)
+    n3.verdict("alpha", value="promote", actor="grader-a",
+               reason="for")
+    n3.verdict("alpha", value="refuse", actor="grader-b",
+               reason="against", ground="merits")
+    f = copy.deepcopy(n3.snapshot())
+    f["state"]["events"].append(
+        ["promote", "alpha", "src-a", "src-a", ""])
+    f["state"]["associations"]["alpha"][
+        "status"] = "working"
+    f["state"]["associations"]["alpha"]["promotions"] = 1
+    f["state"]["associations"]["alpha"][
+        "consumed_roots"] = [["src-b", "src-b"],
+                             ["src-c", "src-c"]]
+    f["state"]["candidacies"]["alpha"][-1][
+        "outcome"] = "promoted"
+    check("pinC16: replay refuses a conflicted execution by "
+          "a recorded duplicate's birth root",
+          _rollback_refused(_rehash(f)))
+
+
+def pin_c17_unpresented_twin_fate():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is blue", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "beta", "the sky is blue", "src-b",
+              parents=(), observed_at=3.0)
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="carries")
+    n.promote("alpha", actor=KEEPER)
+    r = n.promote("beta", actor=KEEPER)
+    check("pinC17: a promoted claim's unpresented birth-"
+          "twin is mooted-for, presented or not",
+          not r["eligible"]
+          and any("mooted-for" in x for x in r["reasons"]))
+
+
+def pin_c18_relied_upon_must_still_stand():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="gamma carries it",
+              relied_upon=[("assoc", "gamma")])
+    n.request_retirement("gamma", source_id="src-a",
+                         reason="gamma is withdrawn")
+    n.retire("gamma", source_id=KEEPER,
+             reason="gamma is withdrawn")
+    gov = n.governing("alpha")
+    check("pinC18: a verdict that relied on a retired "
+          "claim is stale and governs nothing",
+          gov["promote"] is None
+          and not n.promote("alpha", actor=KEEPER)[
+              "eligible"])
+    n2 = _judged()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="gamma carries it",
+               relied_upon=[("assoc", "gamma")])
+    n2.contradict("gamma", "c1", "gamma is contested",
+                  source_id="src-a")
+    check("pinC18: a verdict that relied on a disputed "
+          "claim is stale", n2.governing("alpha")[
+              "promote"] is None)
+
+
+def pin_c19_relied_upon_validation():
+    n = _judged()
+    refused = 0
+    for bad in (123, None, [("src", "src-absent")],
+                [("assoc", "delta")]):
+        try:
+            n.verdict("alpha", value="promote",
+                      actor="grader-a", reason="x",
+                      relied_upon=bad)
+        except ValueError:
+            refused += 1
+    check("pinC19: verdict() refuses untyped and absent "
+          "relied_upon refs, all as ValueError", refused == 4)
+    r = n.verdict("alpha", value="promote", actor="grader-a",
+                  reason="carries",
+                  relied_upon=[("src", " SRC-A "),
+                               ("assoc", "gamma")])
+    check("pinC19: canonicalisable refs are stored "
+          "canonical", r["relied_upon"] == [
+              ["src", "src-a"], ["assoc", "gamma"]])
+    import copy
+    f = copy.deepcopy(n.snapshot())
+    f["state"]["verdicts"]["alpha"][0]["relied_upon"] = [
+        ["src", " SRC-A "]]
+    check("pinC19: rollback refuses an uncanonical "
+          "relied_upon ref", _rollback_refused(_rehash(f)))
+
+
+def pin_c20_twin_candidacy_freezes_no_working_claim():
+    n = Nursery()
+    n.observe("o1", "gamma", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "gamma", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    n.promote("gamma", actor=KEEPER)
+    n.observe("o3", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=3.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.request_retirement("gamma", source_id="src-a",
+                         reason="gamma is withdrawn")
+    try:
+        n.retire("gamma", source_id=KEEPER,
+                 reason="gamma is withdrawn")
+        retired = n.status("gamma") == "retired"
+    except ValueError:
+        retired = False
+    check("pinC20: a twin's live candidacy does not freeze "
+          "retirement of the working claim", retired)
+    back = Nursery()
+    back.rollback(n.snapshot())
+    check("pinC20: the retirement rolls back",
+          back.status("gamma") == "retired")
+
+
 def pin_c10_migration_refuses_verdicts():
     from nursery import migrate_legacy_snapshot
     n = _judged()
@@ -1182,6 +1537,16 @@ if __name__ == "__main__":
     pin_c8_moot_against()
     pin_c9_verdicts_and_moots_replay()
     pin_c10_migration_refuses_verdicts()
+    pin_c11_replay_verdict_enforces_the_line()
+    pin_c12_replay_moot_enforces_the_line()
+    pin_c13_conflict_decider_executes()
+    pin_c14_every_signer_is_tracked()
+    pin_c15_conflicts_judged_as_of_signing()
+    pin_c16_replay_promote_standing_and_fate()
+    pin_c17_unpresented_twin_fate()
+    pin_c18_relied_upon_must_still_stand()
+    pin_c19_relied_upon_validation()
+    pin_c20_twin_candidacy_freezes_no_working_claim()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

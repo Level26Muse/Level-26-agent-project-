@@ -479,6 +479,13 @@ def _snapshot_type_fault(state):
                             mo["reason_digest"]):
                     return (f"candidacy of {key!r} is "
                             f"malformed: its moot record is")
+                if "dot" in mo["actor"] or "dot" in mo[
+                        "executor"] or mo[
+                        "reason_digest"] == _EMPTY_REASON_DIGEST:
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its moot record is "
+                            f"signed by the reserved name or "
+                            f"carries an empty reason")
             elif c.get("outcome") == "mooted":
                 return (f"candidacy of {key!r} is malformed: "
                         f"a mooted outcome without a moot record")
@@ -529,6 +536,27 @@ def _snapshot_type_fault(state):
                         and isinstance(x[1], str)
                         for x in r["relied_upon"]):
                 return f"verdict on {key!r} is malformed"
+            if r["value"] == "reopened":
+                return (f"verdict on {key!r} is malformed: "
+                        f"the re-filing value stands before "
+                        f"any re-filing exists")
+            if "dot" in r["grader"]:
+                return (f"verdict on {key!r} is malformed: "
+                        f"signed by the reserved name")
+            if r["reason_digest"] == _EMPTY_REASON_DIGEST:
+                return (f"verdict on {key!r} is malformed: "
+                        f"the digest of an empty reason")
+            for x in r["relied_upon"]:
+                try:
+                    canon = _label(
+                        x[1], "source_id" if x[0] == "src"
+                        else "claim_key")
+                except ValueError:
+                    canon = None
+                if canon != x[1]:
+                    return (f"verdict on {key!r} is "
+                            f"malformed: a relied_upon ref "
+                            f"is not in canonical form")
     if not isinstance(state.get("rests"), list) or not all(
             isinstance(r, list) and len(r) == 2
             and isinstance(r[0], str) and isinstance(r[1], str)
@@ -632,6 +660,13 @@ def _packet_version(packet):
     blob = json.dumps(packet, sort_keys=True,
                       allow_nan=False).encode("utf-8")
     return hashlib.sha256(blob).hexdigest()
+
+
+# The digest of a reason that cleans to nothing. verdict()
+# and moot() refuse such reasons live (the cleaned text must
+# be non-empty), so no honest record carries this digest;
+# the fault layer and replay refuse it on sight.
+_EMPTY_REASON_DIGEST = hashlib.sha256(b"").hexdigest()
 
 
 def _birth_match(b1, b2):
@@ -2158,7 +2193,22 @@ class Nursery:
             actor_is_birth_root = actor_keys is not None and any(
                 actor_keys[0] == pair[0]
                 or actor_keys[1] == pair[1] for pair in birth)
-            if actor != KEEPER and not actor_is_birth_root:
+            # The conflict decider is the one hand this gate
+            # does not reach: an eligible grader who signed
+            # neither verdict decides by executing (design
+            # section 2), and the decider is by the same
+            # section never a root of the claim -- the
+            # standing gate would deadlock every conflict a
+            # non-root decider exists to settle (slice C fix
+            # round 1, Grok's break 2).
+            decider = False
+            if cand is not None and actor_keys is not None:
+                gov = self.governing(claim_key)
+                decider = gov["conflict"] and self._is_decider(
+                    claim_key, cand,
+                    [actor_keys[0], actor_keys[1]], gov)
+            if actor != KEEPER and not actor_is_birth_root \
+                    and not decider:
                 check = dict(check)
                 check["eligible"] = False
                 if keeper_born:
@@ -2268,8 +2318,18 @@ class Nursery:
         for kind, key in record["relied_upon"]:
             if kind == "src" and key not in sources:
                 return True
-            if kind == "assoc" and key not in assocs:
-                return True
+            if kind == "assoc":
+                # Relied-upon material must still STAND, not
+                # merely still be named: the packet's
+                # association list is append-only, so a claim
+                # retired, superseded, disputed or demoted
+                # out of working leaves its name behind --
+                # and a verdict that relied on it is stale
+                # (slice C fix round 1, Grok's break 7).
+                assoc = self.associations.get(key)
+                if key not in assocs or assoc is None \
+                        or assoc.status != "working":
+                    return True
         return False
 
     def governing(self, claim_key):
@@ -2282,7 +2342,8 @@ class Nursery:
         import copy as _copy
         claim_key = _label(claim_key, "claim_key")
         out = {"promote": None, "refuse": None, "holds": [],
-               "conflict": False}
+               "conflict": False, "promote_all": [],
+               "refuse_all": []}
         cand = self._live_candidacy(claim_key)
         if cand is None:
             return out
@@ -2302,7 +2363,16 @@ class Nursery:
                 out["holds"].append(
                     {**_copy.deepcopy(r), "stale": stale})
             elif not stale:
+                # Every current signer stands on the record,
+                # not only the last per value: execution and
+                # the decider's chair answer to ANY hand that
+                # signed a governing verdict (slice C fix
+                # round 1, Grok's break 3). The single record
+                # per value stays for the readers that ask
+                # what governs, last signer standing.
                 out[r["value"]] = _copy.deepcopy(r)
+                out[r["value"] + "_all"].append(
+                    _copy.deepcopy(r))
         out["conflict"] = bool(out["promote"] and out["refuse"])
         return out
 
@@ -2376,7 +2446,14 @@ class Nursery:
                         "the keeper may not sign a verdict "
                         "that creates a conflict the keeper "
                         "would then judge (design section 2)")
+        if not isinstance(relied_upon, (list, tuple)):
+            raise ValueError(
+                "relied_upon names packet material by "
+                "('src', source) or ('assoc', claim) pairs")
         refs = []
+        packet_sources = {s[0]
+                          for s in cand["packet"]["sources"]}
+        packet_assocs = set(cand["packet"]["associations"])
         for ref in relied_upon:
             if not isinstance(ref, (list, tuple)) \
                     or len(ref) != 2 or ref[0] not in (
@@ -2385,7 +2462,22 @@ class Nursery:
                 raise ValueError(
                     "relied_upon names packet material by "
                     "('src', source) or ('assoc', claim) pairs")
-            refs.append([ref[0], ref[1]])
+            # Canonical, and present: a ref the fold would
+            # rewrite, or one naming material the packet
+            # does not carry, would mint a verdict stale
+            # from birth and hide the fact in the record
+            # (slice C fix round 1, Grok's break 8).
+            canon = _label(ref[1], "source_id"
+                           if ref[0] == "src" else "claim_key")
+            if ref[0] == "src" and canon not in packet_sources:
+                raise ValueError(
+                    "relied_upon names a source the packet "
+                    f"does not carry: {ref[1]!r}")
+            if ref[0] == "assoc" and canon not in packet_assocs:
+                raise ValueError(
+                    "relied_upon names an association the "
+                    f"packet does not carry: {ref[1]!r}")
+            refs.append([ref[0], canon])
         record = {
             "candidacy": cand["number"], "value": value,
             "ground": ground, "grader": actor_pair,
@@ -2456,9 +2548,10 @@ class Nursery:
                     "mooting for takes one key: no executor "
                     "stands beside the mooter")
             gov = self.governing(claim_key)
-            grader_pairs = [gov[k]["grader"]
-                            for k in ("promote", "refuse")
-                            if gov[k] is not None]
+            grader_pairs = [rec["grader"]
+                            for k in ("promote_all",
+                                      "refuse_all")
+                            for rec in gov[k]]
             if not (actor_keys[1] == KEEPER
                     or any(_pair_overlap(actor_pair, pair)
                            for pair in self._creation_roots(
@@ -2564,9 +2657,14 @@ class Nursery:
     def _closed_by_live_candidacy(self, claim_key):
         """The claim governing this claim's closed roads, if
         any: itself, under its own live candidacy; its recorded
-        original; or its live twin."""
+        original; or its live twin. The duplicate and twin
+        closures guard the quarantined road -- a claim that
+        already stands working is not frozen by its twin's
+        examination (slice C fix round 1, Grok's break 9)."""
         if self._live_candidacy(claim_key) is not None:
             return claim_key
+        if self.associations[claim_key].status != "quarantine":
+            return None
         return self._live_duplicate_of(claim_key) \
             or self._live_twin_of(claim_key)
 
@@ -2596,9 +2694,10 @@ class Nursery:
                     "while an examination is open, the claim "
                     "exits quarantine only through the door, on "
                     "a verdict (joint 3, section 1)")
-        if _pair_overlap(actor_pair, gov["promote"]["grader"]):
-            return ("the grader may not execute their own "
-                    "verdict: the verdict proposes, a distinct "
+        if any(_pair_overlap(actor_pair, rec["grader"])
+               for rec in gov["promote_all"]):
+            return ("a grader may not execute a verdict they "
+                    "signed: the verdict proposes, a distinct "
                     "standing holder disposes (joint 3, "
                     "section 3)")
         return None
@@ -2609,8 +2708,9 @@ class Nursery:
         grader who signed neither -- never a root of the
         claim, never dot. Where the keeper authored either
         verdict, the keeper does not decide."""
-        if any(_pair_overlap(actor_pair, gov[k]["grader"])
-               for k in ("promote", "refuse")):
+        if any(_pair_overlap(actor_pair, rec["grader"])
+               for k in ("promote_all", "refuse_all")
+               for rec in gov[k]):
             return False
         if actor_pair[1] == KEEPER:
             return True
@@ -2626,10 +2726,21 @@ class Nursery:
         settler; mooted-against -- the road stays closed.
         Refused and withdrawn fates land with their slices."""
         fate = None
+        own_birth = self._birth_record(claim_key)
         for other, cands in self._candidacies.items():
+            # A birth-twin of the candidate stands under the
+            # same fate, presented and recorded or not: the
+            # fate table speaks of the claim the candidacy
+            # examined, and an unpresented twin is that claim
+            # under a second name (slice C fix round 1,
+            # Grok's break 6).
+            twin = other != claim_key and _birth_match(
+                own_birth, self._birth_record(other))
             for c in cands:
+                if c["outcome"] is None:
+                    continue
                 if claim_key not in c["duplicates"] \
-                        or c["outcome"] is None:
+                        and not twin:
                     continue
                 if c["outcome"] == "promoted":
                     fate = (f"mooted-for by {other}: the claim "
@@ -3651,6 +3762,7 @@ class Nursery:
         replay_verdicts = {}
         replay_presentations = {}
         replay_stage = {}
+        verdict_event_counts = {}
 
         def birth_pair(key):
             oid = first_oid.get(key)
@@ -3659,13 +3771,44 @@ class Nursery:
             return (frozenset(obs[oid]["source_keys"]),
                     _content_key(obs[oid]["content"]))
 
+        def state_candidacy(claim, number):
+            """The candidacy record state carries for this
+            claim and number: the packet and the moot record
+            ride state (the packet precedent), and replay
+            reads them to enforce the live rules on the
+            events that claim them."""
+            for c in state["candidacies"].get(claim, []):
+                if c["number"] == number:
+                    return c
+            return None
+
+        def conflict_closed(claim, cand):
+            """The pairs the conflict line closes out of
+            this candidacy, replayed (live _conflict_reason):
+            the filer, the contributors, the claim's birth
+            roots, and every recorded duplicate's birth
+            roots."""
+            closed = [cand["filer"]] + list(cand["contributors"])
+            if claim in first_oid:
+                closed += [list(p) for p in
+                           obs[first_oid[claim]]["roots"]]
+            for dup in cand["duplicates"]:
+                if dup in first_oid:
+                    closed += [list(p) for p in
+                               obs[first_oid[dup]]["roots"]]
+            return closed
+
         def replay_closed(claim):
             """The live-path road closure, replayed: the
             claim's own live candidacy, a recorded duplicate's,
-            or a birth-twin's."""
+            or a birth-twin's -- the duplicate and twin
+            closures guarding the quarantined road only
+            (live _closed_by_live_candidacy)."""
             own = replay_candidacies.get(claim) or []
             if own and own[-1]["outcome"] is None:
                 return True
+            if replay[claim]["status"] != "quarantine":
+                return False
             for other, oc in replay_candidacies.items():
                 if other == claim or not oc \
                         or oc[-1]["outcome"] is not None:
@@ -3743,39 +3886,71 @@ class Nursery:
                                 break
                         else:
                             latest.append(r)
-                    gov_p = next((r for r in latest
-                                  if r["value"] == "promote"),
-                                 None)
-                    gov_r = next((r for r in latest
-                                  if r["value"] == "refuse"),
-                                 None)
+                    promote_recs = [r for r in latest
+                                    if r["value"] == "promote"]
+                    refuse_recs = [r for r in latest
+                                   if r["value"] == "refuse"]
+                    gov_p = promote_recs[0] if promote_recs \
+                        else None
+                    gov_r = refuse_recs[0] if refuse_recs \
+                        else None
                     if gov_p is None:
                         bad("promote event on a live candidate "
                             "with no governing verdict")
                     if gov_r is not None:
+                        # EVERY signer stands on the record,
+                        # not only the first per value (live
+                        # governing()): no signer of either
+                        # verdict executes a conflict
+                        # (slice C fix round 1, break 3).
                         if any(_pair_overlap(
-                                actor_pair, gov_p["grader"])
-                               or _pair_overlap(
-                                   actor_pair, gov_r["grader"])
-                               for _ in (0,)):
+                                actor_pair, r["grader"])
+                                for r in promote_recs
+                                + refuse_recs):
                             bad("conflicted execution by a "
                                 "verdict's own signer")
                         if actor_pair[1] != KEEPER:
-                            closed = [own[-1]["filer"]] + \
-                                own[-1]["contributors"] + list(
-                                    obs[first_oid[e[1]]][
-                                        "roots"]
-                                    if e[1] in first_oid
-                                    else [])
+                            closed = conflict_closed(
+                                e[1], own[-1])
                             if any(_pair_overlap(actor_pair, pr)
                                    for pr in closed):
                                 bad("conflicted execution by "
                                     "a hand the line closes "
                                     "out")
-                    elif _pair_overlap(actor_pair,
-                                       gov_p["grader"]):
-                        bad("promote event executed by its "
-                            "own grader")
+                    else:
+                        if any(_pair_overlap(
+                                actor_pair, r["grader"])
+                                for r in promote_recs):
+                            bad("promote event executed by a "
+                                "grader of the governing "
+                                "verdict")
+                        # Standing (live promote()): the
+                        # keeper, or a birth root of the
+                        # claim; a keeper-born claim is the
+                        # keeper's alone (break 4).
+                        exec_pair = [e[3], e[2]]
+                        if exec_pair[1] != KEEPER:
+                            birth = obs[first_oid[e[1]]][
+                                "roots"] if e[1] in first_oid \
+                                else set()
+                            keeper_born = (
+                                bool(birth) and all(
+                                    tuple(p) == KEEPER_KEYS
+                                    for p in birth)) or (
+                                not birth and e[1] in first_oid
+                                and tuple(obs[first_oid[e[1]]][
+                                    "source_keys"])
+                                == KEEPER_KEYS)
+                            if keeper_born:
+                                bad("promotion of a keeper-born "
+                                    "claim executed by another "
+                                    "hand")
+                            if not any(
+                                    exec_pair[0] == p[0]
+                                    or exec_pair[1] == p[1]
+                                    for p in birth):
+                                bad("promote event executed by "
+                                    "a hand with no standing")
                     own[-1]["outcome"] = "promoted"
                 if any(other != e[1] and cands
                        and cands[-1]["outcome"] is None
@@ -3785,6 +3960,23 @@ class Nursery:
                        for other, cands in
                        replay_candidacies.items()):
                     bad("promote event on a live candidate's "
+                        "duplicate")
+                # The duplicate's fate, replayed (live
+                # _duplicate_fate): a claim another candidacy
+                # already closed -- as its recorded duplicate
+                # or its birth-twin -- does not promote
+                # (slice C fix round 1, Grok's break 4).
+                if any(other != e[1] and any(
+                        c["outcome"] is not None
+                        and (e[1] in c["duplicates"]
+                             or _birth_match(
+                                 birth_pair(other),
+                                 birth_pair(e[1])))
+                        for c in cands)
+                       for other, cands in
+                       replay_candidacies.items()):
+                    bad("promote event on a claim another "
+                        "candidacy already closed as its "
                         "duplicate")
                 if e[1] not in promo_pairs:
                     promo_pairs[e[1]] = roots_seen(e[1])
@@ -4105,19 +4297,192 @@ class Nursery:
                 own = replay_candidacies.get(claim) or []
                 if not own or own[-1]["outcome"] is not None:
                     bad("verdict event with no live candidacy")
+                cand = own[-1]
+                grader = [e[4], e[3]]
+                # The live rules, replayed (verdict()): the
+                # reserved name signs nothing, the re-filing
+                # value stands only on a re-filing, an empty
+                # reason digests to nothing, and the conflict
+                # line closes the filer, the roots, the
+                # contributors and the duplicates' roots out
+                # of the grader's chair (slice C fix round 1,
+                # Grok's break 1).
+                if e[3] == "dot" or e[4] == "dot":
+                    bad("verdict event signed by the reserved "
+                        "name")
+                if e[2] == "reopened":
+                    bad("verdict event carries the re-filing "
+                        "value before any re-filing stands")
+                if e[5] == _EMPTY_REASON_DIGEST:
+                    bad("verdict event carries the digest of "
+                        "an empty reason")
+                if any(_pair_overlap(grader, pr)
+                       for pr in conflict_closed(claim, cand)):
+                    bad("verdict event signed by a hand the "
+                        "conflict line closes out")
+                if e[3] == KEEPER:
+                    # The keeper's sole-root recusal, as
+                    # verdict() computes it: one root group,
+                    # and the filer inside it.
+                    groups = []
+                    if claim in first_oid:
+                        for pair in obs[first_oid[claim]][
+                                "roots"]:
+                            pair = list(pair)
+                            if not any(_pair_overlap(
+                                    pair, g) for g in groups):
+                                groups.append(pair)
+                    if len(groups) == 1 and _pair_overlap(
+                            cand["filer"], groups[0]):
+                        bad("verdict event signed by the "
+                            "keeper on a claim filed by its "
+                            "sole root")
+                # The record the event supports carries the
+                # relied-upon refs: each must name material
+                # the packet carries (verdict() validates
+                # them live; the packet only grows, so a ref
+                # honest at signing is present at replay).
+                seen = verdict_event_counts.get(claim, 0)
+                verdict_event_counts[claim] = seen + 1
+                recs = state["verdicts"].get(claim, [])
+                if seen < len(recs):
+                    sc = state_candidacy(claim, cand["number"])
+                    if sc is not None:
+                        srcs = {s[0] for s in
+                                sc["packet"]["sources"]}
+                        assocs_p = set(
+                            sc["packet"]["associations"])
+                        for rk, rkey in recs[seen][
+                                "relied_upon"]:
+                            if (rk == "src"
+                                    and rkey not in srcs) or (
+                                    rk == "assoc"
+                                    and rkey not in assocs_p):
+                                bad("verdict record relies "
+                                    "on material the packet "
+                                    "does not carry")
                 replay_verdicts.setdefault(claim, []).append({
-                    "candidacy": own[-1]["number"],
-                    "value": e[2], "grader": [e[4], e[3]],
+                    "candidacy": cand["number"],
+                    "value": e[2], "grader": grader,
                     "reason_digest": e[5]})
             elif kind == "moot":
                 claim = e[1]
                 own = replay_candidacies.get(claim) or []
                 if not own or own[-1]["outcome"] is not None:
                     bad("moot event with no live candidacy")
+                cand = own[-1]
+                settler, relation = e[2], e[3]
+                actor = [e[5], e[4]]
+                if relation not in ("for", "against"):
+                    bad("moot event with an unknown relation")
+                # The live rules, replayed (moot()): the
+                # reserved name signs nothing, an empty reason
+                # digests to nothing, the settler must be a
+                # standing working claim the packet carries,
+                # and the signer stands clear of the filer
+                # (slice C fix round 1, Grok's break 1).
+                if e[4] == "dot" or e[5] == "dot":
+                    bad("moot event signed by the reserved "
+                        "name")
+                if e[6] == _EMPTY_REASON_DIGEST:
+                    bad("moot event carries the digest of an "
+                        "empty reason")
+                if replay[settler]["status"] != "working":
+                    bad("moot event settles on a claim that "
+                        "does not stand working")
+                sc = state_candidacy(claim, cand["number"])
+                if sc is not None and settler not in \
+                        sc["packet"]["associations"]:
+                    bad("moot event settles on a claim the "
+                        "packet does not carry")
+                if _pair_overlap(actor, cand["filer"]):
+                    bad("moot event signed by the filer")
+                state_moot = (sc or {}).get("moot")
+                claim_roots = [list(p) for p in
+                               obs[first_oid[claim]]["roots"]] \
+                    if claim in first_oid else []
+                if relation == "for":
+                    # A root of the claim, a grader on the
+                    # candidacy, or the keeper -- and the
+                    # executor on the record is the signer.
+                    allowed = actor[1] == KEEPER or any(
+                        _pair_overlap(actor, pr)
+                        for pr in claim_roots) or any(
+                        _pair_overlap(actor, rec["grader"])
+                        for rec in replay_verdicts.get(
+                            claim, [])
+                        if rec["candidacy"] == cand["number"]
+                        and rec["value"] in ("promote",
+                                             "refuse"))
+                    if not allowed:
+                        bad("moot-for event signed by a hand "
+                            "with no standing to moot it")
+                    executor = actor
+                    if state_moot is not None and not \
+                            _pair_overlap(
+                                state_moot["executor"], actor):
+                        bad("moot-for record names an executor "
+                            "other than its signer")
+                    citations, one_claim = [settler], False
+                else:
+                    # Against: the signer stands clear of the
+                    # whole conflict line, and the executor
+                    # and citations are recomputed as moot()
+                    # computes them -- the keeper or a root
+                    # of the claim executes, never the signer,
+                    # and the cited claims are the packet's
+                    # working claims less the settler.
+                    if any(_pair_overlap(actor, pr)
+                           for pr in conflict_closed(
+                               claim, cand)):
+                        bad("moot-against event signed by a "
+                            "hand the conflict line closes "
+                            "out")
+                    executor = None
+                    if state_moot is not None:
+                        executor = state_moot["executor"]
+                    closed = conflict_closed(claim, cand)
+                    if executor is None or "dot" in executor \
+                            or _pair_overlap(executor, actor) \
+                            or any(_pair_overlap(executor, pr)
+                                   for pr in closed):
+                        bad("moot-against record names no "
+                            "lawful executor")
+                    # moot()'s own selection: the keeper,
+                    # unless the keeper stands inside the
+                    # conflict line, else the first root the
+                    # line leaves clear.
+                    keeper_pair = [KEEPER, KEEPER]
+                    if not any(_pair_overlap(keeper_pair, pr)
+                               for pr in closed):
+                        expected = keeper_pair
+                    else:
+                        expected = next(
+                            (pr for pr in claim_roots
+                             if not any(_pair_overlap(pr, q)
+                                        for q in closed)),
+                            None)
+                    if expected is None or not _pair_overlap(
+                            executor, expected):
+                        bad("moot-against executor is not "
+                            "the hand moot() would name")
+                    pool = []
+                    if sc is not None:
+                        pool = [k for k in
+                                sc["packet"]["associations"]
+                                if k != settler
+                                and replay[k]["status"]
+                                == "working"]
+                    pool.sort(key=lambda k: (
+                        -replay[k]["promotions"], k))
+                    citations = pool[:3]
+                    one_claim = len(pool) == 1
                 own[-1]["outcome"] = "mooted"
                 own[-1]["moot"] = {
-                    "settler": e[2], "relation": e[3],
-                    "actor": [e[5], e[4]],
+                    "settler": settler, "relation": relation,
+                    "actor": actor, "executor": executor,
+                    "citations": citations,
+                    "one_claim": one_claim,
                     "reason_digest": e[6]}
             elif kind == "decay_edges":
                 try:
@@ -4280,6 +4645,9 @@ class Nursery:
                         "settler": mo["settler"],
                         "relation": mo["relation"],
                         "actor": mo["actor"],
+                        "executor": mo["executor"],
+                        "citations": mo["citations"],
+                        "one_claim": mo["one_claim"],
                         "reason_digest": mo["reason_digest"]}}
         if {k: [_candidacy_shape(c) for c in v]
                 for k, v in replay_candidacies.items() if v} != \
@@ -4672,6 +5040,33 @@ class Nursery:
                         required |= anc_consumed
                         allowed |= anc_consumed
                     stack += assocs[anc]["supersedes"]
+            # Retirement inheritance is the second channel
+            # (live _inherit_retired, driven by retire() and
+            # by observe()): a claim sharing a content key
+            # with a retired claim carries the retired claim's
+            # spent roots in its own consumed set. The
+            # supersession recursion does not reach them, so
+            # without this credit every honest retirement
+            # beside a content-sharing claim failed this
+            # check -- a gap standing since joint 2, exposed
+            # when slice C fix round 1 (Grok's break 9) first
+            # let such a retirement happen live.
+            own_content = {_content_key(obs[i]["content"])
+                           for i in ids if i in obs}
+            for other_key, other_a in assocs.items():
+                if other_key == key or not isinstance(
+                        other_a, dict) or other_a.get(
+                        "status") != "retired" or not isinstance(
+                        other_a.get("consumed_roots"), list):
+                    continue
+                other_ids = other_a.get("observation_ids") or []
+                if own_content & {_content_key(
+                        obs[i]["content"]) for i in other_ids
+                        if i in obs}:
+                    allowed |= {tuple(p) for p in
+                                other_a["consumed_roots"]
+                                if isinstance(p, list)
+                                and len(p) == 2}
             consumed = a["consumed_roots"]
             if not isinstance(consumed, list) or \
                     [list(p) for p in sorted(consumed_pairs)] != consumed or \
