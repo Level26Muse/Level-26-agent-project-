@@ -409,8 +409,8 @@ def pin_b8_forged_candidacy_refused():
         Nursery().rollback(_rehash(forged))
     except ValueError:
         refused = True
-    check("pinB8: a candidacy history does not replay to is "
-          "refused", refused)
+    check("pinB8: a candidacy the history does not replay "
+          "to is refused", refused)
     forged2 = copy.deepcopy(snap)
     forged2["state"]["associations"]["alpha"]["stage"] = 1
     refused = False
@@ -461,8 +461,9 @@ def pin_b10_round_trip():
 
 
 if __name__ == "__main__":
-    # Slice A pins hold (Dec 26, 2026). The baseline pins below
-    # still fail, as designed, until slices B and C land.
+    # Slice A and B pins hold (Dec 26, 2026), and baseline pin 1
+    # with them. Baseline pins 2-3 still fail, as designed,
+    # until slices D and F land.
     pin_a1_snapshot_v10_mark_zero()
     pin_a2_observe_carries_pair()
     pin_a3_decay_carries_pair()
@@ -475,6 +476,16 @@ if __name__ == "__main__":
     pin_a10_malformed_events_refuse_cleanly()
     pin_a11_packet_hash_fences()
     pin_a12_legacy_mark_not_laundered()
+    pin_b1_stage_discipline()
+    pin_b2_candidacy_and_merge()
+    pin_b3_live_definition()
+    pin_b4_direct_road_closed()
+    pin_b5_duplicate_merges()
+    pin_b6_presentations_metered()
+    pin_b7_migration_wakes_stage_1()
+    pin_b8_forged_candidacy_refused()
+    pin_b9_present_validation()
+    pin_b10_round_trip()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

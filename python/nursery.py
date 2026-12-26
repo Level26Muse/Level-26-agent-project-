@@ -391,6 +391,9 @@ def _snapshot_type_fault(state):
                 return f"association {key!r} {field} must be an int"
         if not isinstance(a.get("margin_demoted"), bool):
             return f"association {key!r} margin_demoted must be a bool"
+        if not isinstance(a.get("stage"), int) or isinstance(
+                a.get("stage"), bool) or a.get("stage") not in (1, 2):
+            return f"association {key!r} stage must be 1 or 2"
         if "retired_reason" in a and not isinstance(
                 a.get("retired_reason"), str):
             return (f"association {key!r} retired_reason must be "
@@ -407,6 +410,36 @@ def _snapshot_type_fault(state):
                 return (f"association {key!r} contradiction {cid!r} "
                         "must carry a reason string, a source_id "
                         "string and a [bare, full] source_keys pair")
+    cands = state.get("candidacies")
+    if not isinstance(cands, dict):
+        return "candidacies must be an object"
+    for key, lst in cands.items():
+        if not isinstance(lst, list):
+            return f"candidacies of {key!r} must be a list"
+        for c in lst:
+            if not isinstance(c, dict) \
+                    or not isinstance(c.get("number"), int) \
+                    or isinstance(c.get("number"), bool) \
+                    or not _pair_of_str(c.get("filer")) \
+                    or not isinstance(c.get("packet"), dict) \
+                    or not isinstance(
+                        c["packet"].get("sources"), list) \
+                    or not isinstance(
+                        c["packet"].get("associations"), list) \
+                    or not isinstance(c.get("contributors"), list) \
+                    or not all(_pair_of_str(x)
+                               for x in c["contributors"]) \
+                    or not isinstance(c.get("duplicates"), list) \
+                    or not all(isinstance(d, str)
+                               for d in c["duplicates"]) \
+                    or not (c.get("outcome") is None
+                            or isinstance(c.get("outcome"), str)):
+                return f"candidacy of {key!r} is malformed"
+    pres = state.get("presentations")
+    if not isinstance(pres, dict) or not all(
+            isinstance(k, str) and isinstance(v, int)
+            and not isinstance(v, bool) for k, v in pres.items()):
+        return "presentations must be an object of counts"
     if not isinstance(state.get("rests"), list) or not all(
             isinstance(r, list) and len(r) == 2
             and isinstance(r[0], str) and isinstance(r[1], str)
@@ -515,7 +548,7 @@ def _content_key(text):
 
 _EVENT_ACTOR_INDEX = {
     "observe": 3, "contradict": 3, "resolve": 3, "supersede": 3,
-    "supersede_request": 3,
+    "supersede_request": 3, "present": 2,
     "consolidate": 3, "consolidate_echo": 3, "decay_edges": 2,
     "retire": 2, "retire_request": 2, "resolve_request": 3,
     "rest_on": 3,
@@ -834,6 +867,12 @@ class Association:
     consumed_roots: frozenset = frozenset()
     disputed_from: str = ""
     margin_demoted: bool = False
+    # Joint 3: the quarantine stage -- 1 arrived (observed,
+    # unexamined), 2 presented (a packet is filed and the claim
+    # is under examination). Stage never moves backward; an
+    # ended candidacy leaves the claim at stage 2 with the
+    # outcome on the candidacy record, not on the claim.
+    stage: int = 1
     # Joint 2: the retirement reason, worn only by a retired
     # claim. The retire EVENT is canonical; this is its cache on
     # the claim, and snapshot validation compares the two.
@@ -893,6 +932,8 @@ class Nursery:
         # An unsigned transition records actor=None: the log shows
         # the absence; it never invents a signer.
         self.rests = {}              # claim_key -> {base claim_keys}
+        self._candidacies = {}       # claim_key -> [candidacy dicts]
+        self._presentations = {}     # actor full key -> present count
         # (joint 2, Dec 24, 2026): declared dependencies (rest_on).
         # A claim that rests on a retired claim cannot (re)promote:
         # its standing was premised on the base. Rests ride the
@@ -1928,6 +1969,25 @@ class Nursery:
             # the state that actually stands before anything is
             # written (joint 2 race pin).
             check = self.promotion_check(claim_key)
+        # Joint 3, section 1: a live candidacy closes the direct
+        # road -- for every key, roots and keeper alike, and for
+        # the gate (Dot.promote gets no exemption, section 3).
+        # The claim exits quarantine only through the door, on a
+        # verdict. A claim recorded as the exact duplicate of a
+        # live candidate stands under the same closure: an open
+        # road on the duplicate would be the way around the
+        # arrest. The refusal rides the check, like the standing
+        # gate below: eligible False, the reason named, no event.
+        if check["eligible"] and assoc.status != "working" and (
+                self._live_candidacy(claim_key) is not None
+                or self._live_duplicate_of(claim_key) is not None):
+            check = dict(check)
+            check["eligible"] = False
+            check["reasons"] = check["reasons"] + [
+                "a live candidacy closes the direct road: while "
+                "an examination is open, the claim exits "
+                "quarantine only through the door, on a verdict "
+                "(joint 3, section 1)"]
         # Promotion requires standing (fix round 3, the house
         # call on Grok's break #4, generalized in fix round 4
         # under the same call extended one hop): promotion
@@ -1996,6 +2056,161 @@ class Nursery:
             self.events.append(("promote", claim_key, actor_keys[1],
                                 actor_keys[0], packet_hash))
         return check
+
+    # -- joint 3: candidate state (Dec 26, 2026) ----------------
+
+    def stage(self, claim_key):
+        """The claim's quarantine stage: 1 arrived, 2 presented.
+        Stage never moves backward (design section 1)."""
+        return self.associations[claim_key].stage
+
+    def live(self, claim_key):
+        """One definition, used by the direct road, the
+        duplicate rule and every pin: the claim's latest
+        candidacy has no outcome (design section 1)."""
+        return self._live_candidacy(claim_key) is not None
+
+    def candidacies(self, claim_key):
+        """The claim's candidacy records, oldest first (a deep
+        copy; the record itself is state)."""
+        import copy as _copy
+        return _copy.deepcopy(self._candidacies.get(claim_key, []))
+
+    def presentations(self):
+        """Presentations per key, counted and visible -- the
+        separate meter of design section 9: present() stays open
+        to any key, and spam cannot run out a delay it does not
+        touch."""
+        return dict(self._presentations)
+
+    def _birth_record(self, claim_key):
+        """(birth source full key, canonical claim text) from
+        the claim's first observation, or None."""
+        for e in self.events:
+            if e[0] == "observe" and e[2] == claim_key:
+                o = self.observations[e[1]]
+                return (o.source_id, _content_key(o.content))
+        return None
+
+    def _live_candidacy(self, claim_key):
+        cands = self._candidacies.get(claim_key)
+        if cands and cands[-1]["outcome"] is None:
+            return cands[-1]
+        return None
+
+    def _live_duplicate_of(self, claim_key):
+        """The claim whose live candidacy this claim is
+        recorded an exact duplicate of, or None."""
+        for other, cands in self._candidacies.items():
+            if other == claim_key or not cands:
+                continue
+            live = cands[-1]
+            if live["outcome"] is None \
+                    and claim_key in live["duplicates"]:
+                return other
+        return None
+
+    def present(self, claim_key, *, actor, sources,
+                associations=()):
+        """Present a quarantined claim: file its packet and
+        open a candidacy (design sections 1-2).
+
+        Any key may present any quarantined claim -- filing is
+        observation, and observation is open. The act between
+        the stages is this one: the claim moves to stage 2 and a
+        candidacy, numbered on the claim's record, opens with
+        the filer and the packet on it.
+
+        A presentation that finds a live candidacy never opens
+        a parallel one: on the same claim it merges as
+        evidence-since, the presenter recorded as a contributor
+        -- never as a filer; on an exact duplicate of the live
+        candidate (same birth source, same canonical claim
+        text) it merges the same way, the duplicate recorded on
+        the live candidacy and standing under its road closure.
+        Returns {"candidacy": n, "merged": bool,
+        "candidate": the claim whose candidacy it is}.
+        """
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate signs under that "
+                "name, and no caller may (slice F)")
+        assoc = self.associations.get(claim_key)
+        if assoc is None:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        if assoc.status != "quarantine":
+            raise ValueError(
+                "only a quarantined claim can be presented")
+        packet_sources = []
+        for entry in sources or ():
+            if not isinstance(entry, (list, tuple)) \
+                    or len(entry) != 2:
+                raise ValueError(
+                    "packet sources are (source_id, quote) pairs")
+            sid, quote = entry
+            skeys = _label_keys(sid, "source_id")
+            if not isinstance(quote, str) or not quote.strip() \
+                    or len(quote) > 10000:
+                raise ValueError(
+                    "packet quotes must be non-empty strings "
+                    "<= 10000 chars")
+            pair = [skeys[1], quote]
+            if pair not in packet_sources:
+                packet_sources.append(pair)
+        if not packet_sources:
+            raise ValueError(
+                "a packet carries at least one source with "
+                "its quote")
+        packet_assocs = sorted(
+            {_label(a, "association") for a in associations})
+        self._presentations[actor_keys[1]] = \
+            self._presentations.get(actor_keys[1], 0) + 1
+        self.events.append(("present", claim_key, actor_keys[1],
+                            actor_keys[0]))
+        target_claim = claim_key
+        target = self._live_candidacy(claim_key)
+        if target is None:
+            birth = self._birth_record(claim_key)
+            if birth is not None:
+                for other in self._candidacies:
+                    if other == claim_key:
+                        continue
+                    live = self._live_candidacy(other)
+                    if live is not None and \
+                            birth == self._birth_record(other):
+                        target_claim, target = other, live
+                        if claim_key not in target["duplicates"]:
+                            target["duplicates"].append(claim_key)
+                        break
+        if target is None:
+            target = {
+                "number": len(self._candidacies.get(
+                    claim_key, [])) + 1,
+                "filer": [actor_keys[0], actor_keys[1]],
+                "packet": {"sources": packet_sources,
+                           "associations": packet_assocs},
+                "contributors": [], "duplicates": [],
+                "outcome": None}
+            self._candidacies.setdefault(claim_key, []).append(
+                target)
+            assoc.stage = 2
+            return {"candidacy": target["number"],
+                    "merged": False, "candidate": claim_key}
+        for pair in packet_sources:
+            if pair not in target["packet"]["sources"]:
+                target["packet"]["sources"].append(pair)
+        for a in packet_assocs:
+            if a not in target["packet"]["associations"]:
+                target["packet"]["associations"].append(a)
+        target["packet"]["associations"].sort()
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        if actor_pair != target["filer"] and \
+                actor_pair not in target["contributors"]:
+            target["contributors"].append(actor_pair)
+        return {"candidacy": target["number"], "merged": True,
+                "candidate": target_claim}
 
     def contradict(self, claim_key, contradiction_id, reason, *,
                    source_id):
@@ -2671,6 +2886,7 @@ class Nursery:
                           a.consumed_roots)],
                       "disputed_from": a.disputed_from,
                       "margin_demoted": a.margin_demoted,
+                      "stage": a.stage,
                       # Joint 2: the reason key exists ONLY on a
                       # retired claim, so a pre-joint association
                       # shape is untouched for every other status
@@ -2687,6 +2903,22 @@ class Nursery:
                              sorted(self.edge_sources.items()) if srcs],
             "events": [list(e) for e in self.events],
             "retrievals": self.retrievals,
+            "candidacies": {
+                key: [{"number": c["number"],
+                       "filer": list(c["filer"]),
+                       "packet": {
+                           "sources": [list(s) for s in
+                                       c["packet"]["sources"]],
+                           "associations": list(
+                               c["packet"]["associations"])},
+                       "contributors": [list(p) for p in
+                                        c["contributors"]],
+                       "duplicates": list(c["duplicates"]),
+                       "outcome": c["outcome"]}
+                      for c in cands]
+                for key, cands in sorted(self._candidacies.items())
+                if cands},
+            "presentations": dict(sorted(self._presentations.items())),
         }
 
     def canonical_hash(self):
@@ -2847,6 +3079,18 @@ class Nursery:
             return self_score - rival < self.margin_threshold
 
         pending_bridges = {}
+        first_oid = {}
+        replay_candidacies = {}
+        replay_presentations = {}
+        replay_stage = {}
+
+        def birth_pair(key):
+            oid = first_oid.get(key)
+            if oid is None:
+                return None
+            return (obs[oid]["source_id"],
+                    _content_key(obs[oid]["content"]))
+
         for index, e in enumerate(state["events"]):
             kind = e[0]
             if kind != "bridge_merge" \
@@ -2855,6 +3099,7 @@ class Nursery:
                     "merged without a bridge_merge event")
             if kind == "observe":
                 _, oid, claim = e[:3]
+                first_oid.setdefault(claim, oid)
                 if oid in seen_obs:
                     bad("observe event replayed twice")
                 if any(p not in seen_obs for p in obs[oid]["parents"] or []):
@@ -3159,6 +3404,38 @@ class Nursery:
                     pushed.add((source_bare, source, sign))
                 if not pushed:
                     edge_sources.pop(key, None)
+            elif kind == "present":
+                claim = e[1]
+                pair = [e[3], e[2]]
+                replay_presentations[e[2]] = \
+                    replay_presentations.get(e[2], 0) + 1
+                target = None
+                own = replay_candidacies.get(claim) or []
+                if own and own[-1]["outcome"] is None:
+                    target = own[-1]
+                else:
+                    for other, cands in \
+                            replay_candidacies.items():
+                        if other == claim or not cands or \
+                                cands[-1]["outcome"] is not None:
+                            continue
+                        if birth_pair(claim) is not None and \
+                                birth_pair(claim) == \
+                                birth_pair(other):
+                            target = cands[-1]
+                            if claim not in target["duplicates"]:
+                                target["duplicates"].append(claim)
+                            break
+                if target is None:
+                    replay_candidacies.setdefault(claim, []).append(
+                        {"number": len(replay_candidacies.get(
+                            claim, [])) + 1,
+                         "filer": pair, "contributors": [],
+                         "duplicates": [], "outcome": None})
+                    replay_stage[claim] = 2
+                elif pair != target["filer"] and \
+                        pair not in target["contributors"]:
+                    target["contributors"].append(pair)
             elif kind == "decay_edges":
                 try:
                     rate = float(e[1])
@@ -3303,6 +3580,22 @@ class Nursery:
                     or r["retired_reason"] \
                     != a.get("retired_reason", ""):
                 bad(f"history does not replay to association {key!r}")
+        for key, a in assocs.items():
+            if replay_stage.get(key, 1) != a.get("stage", 1):
+                bad(f"history does not replay to the stage of "
+                    f"{key!r}")
+        def _candidacy_shape(c):
+            return {"number": c["number"], "filer": c["filer"],
+                    "contributors": c["contributors"],
+                    "duplicates": c["duplicates"],
+                    "outcome": c["outcome"]}
+        if {k: [_candidacy_shape(c) for c in v]
+                for k, v in replay_candidacies.items() if v} != \
+                {k: [_candidacy_shape(c) for c in v]
+                 for k, v in state["candidacies"].items() if v}:
+            bad("history does not replay to candidacies")
+        if replay_presentations != state["presentations"]:
+            bad("presentations do not match present events")
         if [[dep, base] for dep in sorted(rests)
                 for base in sorted(rests[dep])] != state["rests"]:
             bad("history does not replay to rests")
@@ -3359,7 +3652,8 @@ class Nursery:
             bad("state nested too deeply")
         if set(state) != {"version", "config", "observations",
                           "associations", "edges", "edge_sources",
-                          "events", "retrievals", "rests", "mark"}:
+                          "events", "retrievals", "rests", "mark",
+                          "candidacies", "presentations"}:
             bad("state keys")
         if type(state["version"]) is not int or \
                 state["version"] != SNAPSHOT_VERSION:
@@ -3549,11 +3843,11 @@ class Nursery:
                     {"status", "observation_ids", "contradictions",
                      "promotions", "demotions", "superseded_by",
                      "supersedes", "consumed_roots", "disputed_from",
-                     "margin_demoted"},
+                     "margin_demoted", "stage"},
                     {"status", "observation_ids", "contradictions",
                      "promotions", "demotions", "superseded_by",
                      "supersedes", "consumed_roots", "disputed_from",
-                     "margin_demoted", "retired_reason"}):
+                     "margin_demoted", "retired_reason", "stage"}):
                 bad(f"association {key!r} shape")
             if a["status"] not in STATUSES:
                 bad(f"unknown status {a['status']!r}")
@@ -3937,6 +4231,10 @@ class Nursery:
                     bad("consolidate event strength")
             elif kind == "retrieve" and len(e) == 1:
                 pass
+            elif kind == "present" and len(e) == 4 \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])):
+                pass
             elif kind == "decay_edges" \
                     and len(e) == (3 if legacy else 4) \
                     and ((legacy and _label(e[2], "source") == e[2])
@@ -4009,6 +4307,7 @@ class Nursery:
                         tuple(p) for p in a["consumed_roots"]),
                     disputed_from=a["disputed_from"],
                     margin_demoted=a["margin_demoted"],
+                    stage=a["stage"],
                     retired_reason=a.get("retired_reason", ""))
                 for key, a in assocs.items()}
             edges = {(a, b): float(w)
@@ -4026,6 +4325,9 @@ class Nursery:
             target.edges = edges
             target.edge_sources = edge_sources
             target.events = events
+            target._candidacies = copy.deepcopy(
+                state["candidacies"])
+            target._presentations = dict(state["presentations"])
             target._mark = state["mark"]
             target.retrievals = retrievals
             target.rests = rests
@@ -4332,6 +4634,11 @@ def _migrate_legacy_snapshot(snapshot):
         if not isinstance(state.get("events"), list):
             refuse("events must be a list")
         state["mark"] = len(state["events"])
+        state.setdefault("candidacies", {})
+        state.setdefault("presentations", {})
+        for _a in assocs.values():
+            if isinstance(_a, dict):
+                _a.setdefault("stage", 1)
         pre_actions = [
             ("migrate_version", old_version, SNAPSHOT_VERSION)] + [
             ("untraceable_label", label) for label in sorted(flagged)] + [
@@ -4510,6 +4817,7 @@ def _migrate_legacy_snapshot(snapshot):
     # dispositions -- are not labels and are never rewritten.
     _EVENT_LABEL_FIELDS = {
         "observe": (1, 2, 3, 4), "promote": (1, 2, 3),
+        "present": (1, 2, 3),
         "bridge_merge": (1, 2), "bridge_demote": (1,),
         "demote_margin": (1, 2), "restore_margin": (1,),
         "contradict": (1, 2, 3, 4), "resolve": (1, 2, 3, 4),
