@@ -386,7 +386,14 @@ def attaching_as_a_root_buys_nothing():
 @case
 def retire_after_supersede_is_refused():
     n = seeded()
-    n.supersede("alpha", "beta", source_id="root-a", reason="restated")
+    # Amended for the supersede fence (Dec 25, 2026): the
+    # supersession itself now travels the fence -- root-a's
+    # request, the keeper's execution. The pin's substance (a
+    # tombstone retires for no one) is unchanged.
+    n.request_supersession("alpha", "beta", source_id="root-a",
+                           reason="restated")
+    n.supersede("alpha", "beta", source_id="keeper",
+                reason="restated")
     for actor in ("root-a", "keeper"):
         check(f"retiring a tombstone refused to {actor}, no trace",
               refused_clean(n, lambda: n.retire(

@@ -72,7 +72,11 @@ check("resolve reason is the disposition",
       log[-1]["reason"] == "false_alarm")
 check("version 3", log[-1]["version"] == 3)
 
-# 4. Supersession signs the tombstone.
+# 4. Supersession signs the tombstone. (Amended for the
+# supersede fence, Dec 25, 2026: the keeper's execution travels
+# on root-a's standing request for the pair.)
+n.request_supersession("alpha", "beta", source_id="root-a",
+                       reason="alpha was a draft of beta")
 n.supersede("alpha", "beta", source_id="keeper",
             reason="alpha was a draft of beta")
 log = n.transitions("alpha")

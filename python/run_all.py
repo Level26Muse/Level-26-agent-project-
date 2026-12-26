@@ -57,7 +57,7 @@ ENTRIES = [
     ("nursery.py", ["nursery.py"], 0,
      "memory quarantine self-test; lineage gates promotion", {}),
     ("test_nursery.py", ["test_nursery.py"], 0,
-     "430 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused, supersede-laundering rollback bound, invariant4 threshold point-of-use, disjoint-root supersede justification, fold unification + refold migration, snapshot v9 (dual-key counting/bridging/direct-key authority from v8; joint 2 retirement shapes), rollback type guard (malformed + nested snapshots refuse with ValueError, refused rollback leaves state untouched)", {}),
+     "432 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused, supersede-laundering rollback bound, invariant4 threshold point-of-use, disjoint-root supersede justification, fold unification + refold migration, snapshot v9 (dual-key counting/bridging/direct-key authority from v8; joint 2 retirement shapes), rollback type guard (malformed + nested snapshots refuse with ValueError, refused rollback leaves state untouched)", {}),
     ("test_nursery_transition_log.py", ["test_nursery_transition_log.py"], 0,
      "nursery transition log: every transition signed (actor, reason, per-claim version); unsigned records None, never a default name; snapshot carriage; canonical-hash neutral (joint 1, Dec 24, 2026)", {}),
     ("test_joint2_service_breaks.py", ["test_joint2_service_breaks.py"], 0,
@@ -65,18 +65,26 @@ ENTRIES = [
      "a claim either record has ended is not served, a claim standing "
      "on a survivor is", {}),
     ("test_nursery_retire_breaks.py", ["test_nursery_retire_breaks.py"], 0,
-     "42 breaks-first cases, 222 checks; joint 2 nursery retirement "
+     "42 breaks-first cases, 224 checks; joint 2 nursery retirement "
      "under the section-2 (a)/(b)/(c) authority, amended on the "
      "record where the harness encoded the superseded keeper-alone "
      "rule (docs/joint2-build-notes-2026-12-24.md)", {}),
     ("test_joint2_build_pins.py", ["test_joint2_build_pins.py"], 0,
-     "22 build pins: keeper-alone refused, recusal, unanswered "
+     "24 build pins: keeper-alone refused, recusal, unanswered "
      "request visible, packed-roots attribution (the known limit), "
      "dependents declared after retirement and indirect dependents "
      "blocked, re-entry keeps its disputes, reason-vs-event "
      "mismatch refused, the 200-event public delay at its exact "
-     "boundary; pin 4 pins the supersede fence as it stands -- "
-     "design section 8 alignment is the named open door", {}),
+     "boundary; pin 4 amended Dec 25, 2026 to pin the aligned "
+     "supersede fence (the open door of design section 8, closed "
+     "by the fence build)", {}),
+    ("test_supersede_fence.py", ["test_supersede_fence.py"], 0,
+     "15 cases, 41 checks; the supersede fence (Dec 25, 2026): "
+     "Grok's nine breaks (S1-S5, R1-R4) as pins, the unified "
+     "(a)/(b)/(c) execution over fence roots, the delay "
+     "allowlist, frozen creation roots, stake on both keys and "
+     "through history, the narrow sole-author door, requests as "
+     "record", {}),
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,
