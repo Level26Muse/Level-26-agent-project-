@@ -185,6 +185,114 @@ def pin_a8_marked_snapshot_needs_fresh_nursery():
           "migrated snapshot", refused)
 
 
+# --- Slice A fix round 1 pins (Grok's four breaks, Dec 26):
+# each break becomes a pin before the slice is called clear.
+
+def _rehash(snap):
+    import hashlib, json
+    blob = json.dumps(snap["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    snap["sha256"] = hashlib.sha256(blob).hexdigest()
+    return snap
+
+
+def pin_a9_canonical_hash_ignores_mark():
+    from nursery import migrate_legacy_snapshot
+    fresh = born(Nursery())
+    migrated, _a = migrate_legacy_snapshot(_legacy_v9(fresh))
+    loaded = Nursery()
+    loaded.rollback(migrated)
+    check("pinA9: the mark is history for canonical_hash too",
+          loaded.canonical_hash() == fresh.canonical_hash())
+
+
+def pin_a10_malformed_events_refuse_cleanly():
+    import copy
+    snap = born(Nursery()).snapshot()
+    snap["state"]["events"] = None
+    refused = False
+    try:
+        Nursery().rollback(_rehash(snap))
+    except ValueError:
+        refused = True
+    check("pinA10: rollback refuses non-list events as ValueError",
+          refused)
+    from nursery import migrate_legacy_snapshot
+    legacy = _legacy_v9(born(Nursery()))
+    legacy["state"]["events"] = 42
+    refused = False
+    try:
+        migrate_legacy_snapshot(_rehash(legacy))
+    except ValueError:
+        refused = True
+    check("pinA10: migration refuses non-list events as ValueError",
+          refused)
+
+
+def pin_a11_packet_hash_fences():
+    import copy
+    n = born(Nursery())
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    live = 0
+    try:
+        n.promote("alpha", actor="dot")
+    except ValueError:
+        live += 1
+    try:
+        n.promote("alpha", actor=KEEPER, packet_hash="a" * 64)
+    except ValueError:
+        live += 1
+    check("pinA11: live promote refuses dot and refuses hashes",
+          live == 2)
+    n.promote("alpha", actor=KEEPER)
+    stuffed = n.snapshot()
+    for i, e in enumerate(stuffed["state"]["events"]):
+        if e[0] == "promote":
+            stuffed["state"]["events"][i] = [
+                "promote", "alpha", "keeper", "keeper", "b" * 64]
+    refused = False
+    try:
+        Nursery().rollback(_rehash(copy.deepcopy(stuffed)))
+    except ValueError:
+        refused = True
+    check("pinA11: replay refuses a stuffed hash on a keeper "
+          "promote", refused)
+    dotted = n.snapshot()
+    for i, e in enumerate(dotted["state"]["events"]):
+        if e[0] == "promote":
+            dotted["state"]["events"][i] = [
+                "promote", "alpha", "dot", "dot", "a" * 64]
+    check("pinA11: replay accepts a dot promote with a sha256 "
+          "hash", Nursery().rollback(_rehash(dotted))
+          == dotted["sha256"])
+    bare = n.snapshot()
+    for i, e in enumerate(bare["state"]["events"]):
+        if e[0] == "promote":
+            bare["state"]["events"][i] = [
+                "promote", "alpha", "dot", "dot", ""]
+    refused = False
+    try:
+        Nursery().rollback(_rehash(copy.deepcopy(bare)))
+    except ValueError:
+        refused = True
+    check("pinA11: replay refuses a dot promote with no hash",
+          refused)
+
+
+def pin_a12_legacy_mark_not_laundered():
+    from nursery import migrate_legacy_snapshot
+    legacy = _legacy_v9(born(Nursery()))
+    legacy["state"]["mark"] = 0  # v9 never wrote one
+    refused = False
+    try:
+        migrate_legacy_snapshot(_rehash(legacy))
+    except ValueError:
+        refused = True
+    check("pinA12: migration refuses a legacy snapshot carrying "
+          "a mark", refused)
+
+
 if __name__ == "__main__":
     # Slice A pins hold (Dec 26, 2026). The baseline pins below
     # still fail, as designed, until slices B and C land.
@@ -196,6 +304,10 @@ if __name__ == "__main__":
     pin_a6_migration_through_fresh_nursery()
     pin_a7_rollback_across_mark_refused()
     pin_a8_marked_snapshot_needs_fresh_nursery()
+    pin_a9_canonical_hash_ignores_mark()
+    pin_a10_malformed_events_refuse_cleanly()
+    pin_a11_packet_hash_fences()
+    pin_a12_legacy_mark_not_laundered()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

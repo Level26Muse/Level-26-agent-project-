@@ -294,6 +294,13 @@ def _key_pair_ok(pair):
         and _bare_of(pair[0], pair[1])
 
 
+def _is_packet_hash(value):
+    """A gate packet hash on a promote event: exactly a sha256
+    hex digest, lowercase -- the shape provenance_gate writes."""
+    return isinstance(value, str) and len(value) == 64 and all(
+        c in "0123456789abcdef" for c in value)
+
+
 def _pair_of_str(value):
     return isinstance(value, list) and len(value) == 2 \
         and all(isinstance(k, str) for k in value)
@@ -1902,6 +1909,14 @@ class Nursery:
             raise ValueError("reason must be a string <= 10000 chars")
         if not isinstance(packet_hash, str) or len(packet_hash) > 128:
             raise ValueError("packet_hash must be a string <= 128 chars")
+        if packet_hash:
+            raise ValueError(
+                "packet_hash is the gate's alone: no live promote "
+                "carries one until the gate signs (slice F)")
+        if actor_keys is not None and actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate signs under that "
+                "name, and no caller may (slice F)")
         status_before = self.associations[claim_key].status
         check = self.promotion_check(claim_key)
         assoc = self.associations[claim_key]
@@ -2685,6 +2700,7 @@ class Nursery:
         state = self._canonical_state()
         state.pop("events")
         state.pop("retrievals")
+        state.pop("mark")
         blob = json.dumps(state, sort_keys=True, allow_nan=False).encode()
         return hashlib.sha256(blob).hexdigest()
 
@@ -3357,6 +3373,8 @@ class Nursery:
         # least the marked history, and a nursery holding mark-0
         # events may not adopt a migrated snapshot at all:
         # migration enters through a fresh Nursery.
+        if not isinstance(state["events"], list):
+            bad("events must be a list")
         mark = state["mark"]
         if type(mark) is not int or not 0 <= mark <= len(state["events"]):
             bad("mark outside its log")
@@ -3841,7 +3859,10 @@ class Nursery:
             elif kind == "promote" and len(e) == (2 if legacy else 5) \
                     and e[1] in assocs \
                     and (legacy or (_key_pair_ok((e[3], e[2]))
-                                    and isinstance(e[4], str))):
+                                    and ((e[2] == "dot"
+                                          and _is_packet_hash(e[4]))
+                                         or (e[2] != "dot"
+                                             and e[4] == "")))):
                 promote_events[e[1]] = promote_events.get(e[1], 0) + 1
             elif kind == "bridge_merge" and len(e) == 3 \
                     and e[1] in assocs and _label(e[2], "root") == e[2]:
@@ -4168,7 +4189,8 @@ def _migrate_legacy_snapshot(snapshot):
     if state.get("version") not in (6, 7, 8, 9, SNAPSHOT_VERSION):
         refuse(f"snapshot version {state.get('version')!r}: repairs "
                f"are state repairs at version {SNAPSHOT_VERSION}, "
-               "with conversion paths from versions 6, 7 and 8 only")
+               "with conversion paths from versions 6, 7, 8 "
+               "and 9 only")
     config = state.get("config")
     if not isinstance(config, dict):
         refuse("config missing")
@@ -4199,6 +4221,10 @@ def _migrate_legacy_snapshot(snapshot):
     # key. Events gain their actor bare keys the same derived way.
     pre_actions = []
     old_version = state.get("version")
+    if old_version != SNAPSHOT_VERSION and "mark" in state:
+        refuse("a legacy snapshot carries a mark: versions "
+               "before 10 never wrote one, and migration does "
+               "not launder it into the v10 stamp")
     flagged, ambiguous = set(), set()
     # Version 9 skips the conversion block entirely: its shapes
     # ARE the legacy shapes v10 replay accepts before the mark,
@@ -4303,6 +4329,8 @@ def _migrate_legacy_snapshot(snapshot):
         state["version"] = SNAPSHOT_VERSION
         if old_version != 9:
             state["rests"] = []
+        if not isinstance(state.get("events"), list):
+            refuse("events must be a list")
         state["mark"] = len(state["events"])
         pre_actions = [
             ("migrate_version", old_version, SNAPSHOT_VERSION)] + [
