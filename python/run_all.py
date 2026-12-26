@@ -59,7 +59,7 @@ ENTRIES = [
     ("test_nursery.py", ["test_nursery.py"], 0,
      "432 falsifiable checks; parents None/()/named, Gemini decay nonnegative edges, snapshot negative refused, supersede-laundering rollback bound, invariant4 threshold point-of-use, disjoint-root supersede justification, fold unification + refold migration, snapshot v9 (dual-key counting/bridging/direct-key authority from v8; joint 2 retirement shapes), rollback type guard (malformed + nested snapshots refuse with ValueError, refused rollback leaves state untouched)", {}),
     ("test_nursery_transition_log.py", ["test_nursery_transition_log.py"], 0,
-     "nursery transition log: every transition signed (actor, reason, per-claim version); unsigned records None, never a default name; snapshot carriage; canonical-hash neutral (joint 1, Dec 24, 2026)", {}),
+     "nursery transition log: every transition signed (actor, reason, per-claim version); unsigned records None, never a default name; snapshot carriage; canonical-hash neutral (joint 1, Dec 24, 2026); section 1 amended Dec 25, 2026 (fence fix round 4): promotion is signed -- an unattributed promote is refused without a trace -- and unsignedness is pinned where the mechanism itself acts (the margin veto)", {}),
     ("test_joint2_service_breaks.py", ["test_joint2_service_breaks.py"], 0,
      "3 breaks-first cases, 7 checks; joint 2 where its halves meet: "
      "a claim either record has ended is not served, a claim standing "
@@ -79,7 +79,7 @@ ENTRIES = [
      "supersede fence (the open door of design section 8, closed "
      "by the fence build)", {}),
     ("test_supersede_fence.py", ["test_supersede_fence.py"], 0,
-     "22 cases, 73 checks; the supersede fence (Dec 25, 2026): "
+     "26 cases, 92 checks; the supersede fence (Dec 25, 2026): "
      "Grok's nine breaks (S1-S5, R1-R4) as pins, the unified "
      "(a)/(b)/(c) execution over fence roots, the delay "
      "allowlist, frozen creation roots, stake on both keys and "
@@ -90,7 +90,12 @@ ENTRIES = [
      "fix round 3 (same day): birth roots govern every fence "
      "read (attachment buys no standing, the narrow door's "
      "target included -- Probe A), and a keeper-born claim is "
-     "promoted by the keeper alone", {}),
+     "promoted by the keeper alone; fix round 4 (same day): "
+     "promotion requires standing on every claim -- the keeper "
+     "or a birth root may promote, an attacher / later root / "
+     "unattributed call may not, and a claim born without "
+     "roots (parents=None) is promoted by the keeper alone, "
+     "a keeper-sourced such birth counting as keeper-born", {}),
     ("dot_ranking.py", ["dot_ranking.py"], 0,
      "Dot choke self-test; bees propose, birds select, ranking promotes nothing", {}),
     ("test_dot_ranking.py", ["test_dot_ranking.py"], 0,

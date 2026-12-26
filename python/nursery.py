@@ -1889,8 +1889,10 @@ class Nursery:
 
     def promote(self, claim_key, *, actor=None, reason=""):
         claim_key = _label(claim_key, "claim_key")
+        actor_keys = None
         if actor is not None:
-            actor = _label(actor, "actor")
+            actor_keys = _label_keys(actor, "actor")
+            actor = actor_keys[1]
         if not isinstance(reason, str) or len(reason) > 10000:
             raise ValueError("reason must be a string <= 10000 chars")
         status_before = self.associations[claim_key].status
@@ -1904,12 +1906,25 @@ class Nursery:
             # the state that actually stands before anything is
             # written (joint 2 race pin).
             check = self.promotion_check(claim_key)
-        # A claim born to the keeper alone is promoted by the
-        # keeper alone (fix round 3, the house call on Grok's
-        # break #4): promotion re-roots the fence at the
-        # promotion-time roots, so a stranger's observe() +
-        # promote() on her claim handed the stranger an eligible
-        # root -- a permanent veto over its ending, path (c)
+        # Promotion requires standing (fix round 3, the house
+        # call on Grok's break #4, generalized in fix round 4
+        # under the same call extended one hop): promotion
+        # re-roots the fence at the promotion-time roots, so it
+        # is the act that converts attachment into standing --
+        # and an act that mints standing requires standing to
+        # perform. The promoting actor must be the keeper or a
+        # BIRTH root of the claim (the first observation's
+        # roots, _creation_roots): an attacher's promote() on
+        # another author's claim froze her attachment into the
+        # fence (Grok's round-3 breaks: the Mallory hijack and
+        # Probe A, both reopened through promotion), a later
+        # root holds no birth standing, and an unattributed
+        # call shows no standing at all. A claim whose birth
+        # minted no roots (a parents=None first observation)
+        # may be promoted by the keeper alone -- and a
+        # keeper-sourced parents=None birth counts as
+        # keeper-born, as the round-3 gate's claim does: its
+        # fence population is the keeper alone, path (c)
         # included. The gate lives in the verb, not in
         # _fence_roots: the promote event carries no actor, and
         # the transition log that does is audit beside the
@@ -1918,15 +1933,31 @@ class Nursery:
         # writes no event, and replay never sees it. The refusal
         # rides the check, as every promotion refusal here does:
         # eligible False, the reason named, no trace written.
-        if actor != KEEPER and check["eligible"] \
-                and assoc.status != "working" \
-                and self._creation_roots(claim_key) == {KEEPER_KEYS}:
-            check = dict(check)
-            check["eligible"] = False
-            check["reasons"] = check["reasons"] + [
-                "born to the keeper alone: promotion is the "
-                "keeper's act, and no other hand's promotion "
-                "re-roots its fence"]
+        if check["eligible"] and assoc.status != "working":
+            birth = self._creation_roots(claim_key)
+            keeper_born = birth == {KEEPER_KEYS} or (
+                not birth and self._birth_source_keys(claim_key)
+                == KEEPER_KEYS)
+            actor_is_birth_root = actor_keys is not None and any(
+                actor_keys[0] == pair[0]
+                or actor_keys[1] == pair[1] for pair in birth)
+            if actor != KEEPER and not actor_is_birth_root:
+                check = dict(check)
+                check["eligible"] = False
+                if keeper_born:
+                    gate_reason = (
+                        "born to the keeper alone: promotion is "
+                        "the keeper's act, and no other hand's "
+                        "promotion re-roots its fence")
+                else:
+                    gate_reason = (
+                        "promotion requires standing: only the "
+                        "keeper or a birth root of the claim may "
+                        "promote it -- promotion converts "
+                        "attachment into standing, so an "
+                        "attacher, a later root, or an "
+                        "unattributed call promotes nothing")
+                check["reasons"] = check["reasons"] + [gate_reason]
         if check["eligible"] and assoc.status != "working":
             assoc.status = "working"
             assoc.promotions += 1
@@ -2140,6 +2171,20 @@ class Nursery:
             if e[0] == "observe" and e[2] == claim_key:
                 return frozenset(self.observations[e[1]].roots)
         return frozenset()
+
+    def _birth_source_keys(self, claim_key):
+        """The source key pair of the claim's FIRST observation
+        -- who brought the claim into the nursery, whether or
+        not that birth minted a root for them (a parents=None
+        birth mints none). None where the claim has no
+        observation. The promote() gate reads it for one edge
+        (fix round 4): a keeper-sourced parents=None birth has
+        empty birth roots yet is keeper-born, and counts as
+        such -- its fence population is the keeper alone."""
+        for e in self.events:
+            if e[0] == "observe" and e[2] == claim_key:
+                return self.observations[e[1]].source_keys
+        return None
 
     def _fence_roots(self, claim_key):
         """(root pairs, promoted?) for fence purposes: the
@@ -4524,11 +4569,13 @@ def _self_test():
                     vector=(1.0, 0.0), cues=("sky",))
     nursery.observe("o3", "grass-green", "grass is green", "bird-c",
                     parents=(), observed_at=1.0, vector=(0.0, 1.0), cues=("grass",))
-    check = nursery.promote("sky-blue")
+    # Promotion requires standing (supersede fence, fix round
+    # 4): the setup promotes name sky-blue's birth root, bird-a.
+    check = nursery.promote("sky-blue", actor="bird-a")
     assert not check["eligible"], "one root must not graduate"
     nursery.observe("o4", "sky-blue", "sky is blue", "bird-d",
                     parents=(), observed_at=2.0, vector=(0.99, 0.01), cues=("sky",))
-    check = nursery.promote("sky-blue")
+    check = nursery.promote("sky-blue", actor="bird-a")
     assert check["eligible"] and nursery.status("sky-blue") == "working"
     snap = nursery.snapshot()
     nursery.contradict("sky-blue", "c1", "dusk report", source_id="bird-c")

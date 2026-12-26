@@ -137,7 +137,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from grade_ledger import (CORROBORATING, GradeLedgerWriter,
                           support_assessment)
-from nursery import Nursery
+from nursery import KEEPER, Nursery
 from swarm_math import quorum_sensing, many_wrongs, measured_fidelity, MAX_ESTIMATE
 
 BIRD_ROLES = ("gather", "sift", "check")  # three larger birds
@@ -1246,8 +1246,24 @@ class DotRanker:
         return row
 
     def promote(self, claim_key):
-        """Nursery provenance gate alone. Ranking never calls this."""
-        return self.nursery.promote(_label(claim_key, "claim_key"))
+        """Nursery provenance gate alone. Ranking never calls this.
+
+        Promotion requires standing (supersede fence, fix round
+        4): the gate executes the act on the claim's birth
+        root's standing -- the first observation's source, when
+        that birth minted a root -- and the nursery's log signs
+        that root, as a creator graduating their claim on the
+        gate's verdict. A claim born without roots (a
+        parents=None first observation) is the keeper's to
+        promote, and the gate names her."""
+        claim_key = _label(claim_key, "claim_key")
+        actor = KEEPER
+        for obs in self.nursery.observations.values():
+            if obs.claim_key == claim_key:
+                if obs.roots:
+                    actor = obs.source_keys[1]
+                break
+        return self.nursery.promote(claim_key, actor=actor)
 
     # -- Dot ranking: read-only salience, decomposition visible ----------
     def rank(self, cue_elements=(), *, now=0.0, seed_claims=(), limit=None):

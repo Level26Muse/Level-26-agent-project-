@@ -45,10 +45,15 @@ def refused(call):
 
 def promoted(claim="alpha", *roots):
     n = Nursery()
-    for i, root in enumerate(roots or ("root-a", "root-z")):
+    roots = roots or ("root-a", "root-z")
+    for i, root in enumerate(roots):
         n.observe(f"o{i}", claim, claim, root, parents=(),
                   observed_at=1.0)
-    n.promote(claim)
+    # Amended (fix round 4): the setup promote names the
+    # claim's birth root (the first root observed) -- promotion
+    # requires standing, and an unattributed setup call no
+    # longer promotes.
+    n.promote(claim, actor=roots[0])
     return n
 
 

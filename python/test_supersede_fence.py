@@ -60,7 +60,11 @@ def seeded():
 
 def working():
     n = seeded()
-    assert n.promote("alpha")["eligible"], "setup: alpha promotes"
+    # Amended (fix round 4): the setup promote names alpha's
+    # birth root -- promotion requires standing, and an
+    # unattributed setup call no longer promotes.
+    assert n.promote("alpha", actor="root-a")["eligible"], \
+        "setup: alpha promotes"
     return n
 
 
@@ -250,7 +254,10 @@ def r3_two_key_shape():
                   observed_at=1.0, vector=())
         n.observe("r2", "one", "one", "keeper", parents=(),
                   observed_at=1.0, vector=())
-        assert n.promote("one")["eligible"], "setup: one promotes"
+        # Amended (fix round 4): setup promote names a birth
+        # root of "one" (root-a) -- promotion requires standing.
+        assert n.promote("one", actor="root-a")["eligible"], \
+            "setup: one promotes"
         n.observe("r3", "one-v2", "one-v2", "root-a", parents=(),
                   observed_at=1.0, vector=())
         return n
@@ -353,7 +360,10 @@ def narrow_door_needs_sole_authorship():
               observed_at=1.0, vector=())
     n.observe("d2", "duo", "duo", "root-b", parents=(),
               observed_at=1.0, vector=())
-    assert n.promote("duo")["eligible"], "setup: duo promotes"
+    # Amended (fix round 4): setup promote names a birth root
+    # of "duo" (root-a) -- promotion requires standing.
+    assert n.promote("duo", actor="root-a")["eligible"], \
+        "setup: duo promotes"
     n.observe("d3", "duo2", "duo2", "root-a", parents=(),
               observed_at=1.0, vector=())
     out = n.supersede("duo", "duo2", source_id="root-a", reason=WHY)
@@ -373,7 +383,10 @@ def narrow_door_blocked_by_inherited_debts():
               observed_at=1.0, vector=(1.0, 0.0))
     n.observe("p2", "old", "old", "root-q", parents=(),
               observed_at=1.0, vector=(1.0, 0.0))
-    assert n.promote("old")["eligible"], "setup: old promotes"
+    # Amended (fix round 4): setup promote names a birth root
+    # of "old" (root-p) -- promotion requires standing.
+    assert n.promote("old", actor="root-p")["eligible"], \
+        "setup: old promotes"
     n.observe("h1", "heir", "heir", "root-a", parents=(),
               observed_at=1.0, vector=(0.0, 1.0))
     supersede_as_keeper(n, "old", "heir", "root-p")
@@ -521,7 +534,10 @@ def inherited_contradiction_keeps_recusal():
                   observed_at=1.0, vector=())
         n.observe("a2", "old", "old", "root-z", parents=(),
                   observed_at=1.0, vector=())
-        assert n.promote("old")["eligible"], "setup: old promotes"
+        # Amended (fix round 4): setup promote names a birth
+        # root of "old" (root-a) -- promotion requires standing.
+        assert n.promote("old", actor="root-a")["eligible"], \
+            "setup: old promotes"
         n.observe("n1", "new", "new", "root-a", parents=(),
                   observed_at=1.0, vector=())
         if with_contradiction:
@@ -729,6 +745,181 @@ def r4b_keeper_born_promotion_is_the_keepers_act():
           refused(lambda: n.retire("kc", source_id=KEEPER,
                                    reason=WHY))
           and n.status("kc") == "working")
+
+
+# -- Round 4: promotion requires standing (the house call, -------
+# -- extended one hop: promotion is the act that converts ---------
+# -- attachment into standing, so promotion requires standing) ----
+
+@case
+def promote_gate_attachment_converts_nothing():
+    # Grok's round-3 break 1, first half: mallory attaches to
+    # alice's draft and promotes it herself; the promotion
+    # freezes her attachment into the fence, and the hijack
+    # completes downstream. The gate must refuse the promote
+    # itself: mallory is neither the keeper nor a birth root.
+    n = Nursery()
+    n.observe("d1", "draft", "draft", "alice", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("m1", "draft", "draft", "mallory", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("j1", "junk", "junk", "mallory", parents=(),
+              observed_at=1.0, vector=())
+    out = n.promote("draft", actor="mallory")
+    check("R4-promote: the attacher's promote refuses -- "
+          "attachment is not standing", out["eligible"] is False
+          and n.status("draft") == "quarantine"
+          and ("promote", "draft") not in n.events)
+    out = n.promote("draft")
+    check("R4-promote: an unattributed promote refuses too -- "
+          "it shows no standing", out["eligible"] is False
+          and n.status("draft") == "quarantine"
+          and ("promote", "draft") not in n.events)
+    out = n.promote("draft", actor="carol")
+    check("R4-promote: a third party who is no birth root "
+          "refuses as well", out["eligible"] is False
+          and n.status("draft") == "quarantine")
+    check("R4-promote: the downstream hijack stays dead -- "
+          "the attacher cannot file on the unpromoted draft",
+          refused(lambda: n.request_supersession(
+              "draft", "junk", source_id="mallory", reason=WHY)))
+    out = n.promote("draft", actor="alice")
+    check("R4-promote: the birth root promotes her own claim",
+          out["eligible"] is True
+          and n.status("draft") == "working")
+    # The keeper's arm, on a fresh staging of the same shape.
+    n = Nursery()
+    n.observe("d1", "draft", "draft", "alice", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("m1", "draft", "draft", "mallory", parents=(),
+              observed_at=1.0, vector=())
+    out = n.promote("draft", actor="keeper")
+    check("R4-promote: the keeper may promote another author's "
+          "claim", out["eligible"] is True
+          and n.status("draft") == "working")
+
+
+@case
+def probe_a_promotion_road_closed():
+    # Grok's round-3 break 1, second half: Probe A reopened by
+    # promotion. Alice attaches to bob_draft and promotes it;
+    # the promotion freezes her attachment into bob's fence,
+    # and her narrow-door supersede onto it then passes the
+    # target-standing arm and poisons bob's claim. With the
+    # promote refused, the whole road stays closed.
+    n = Nursery()
+    n.observe("j1", "alice-junk", "alice-junk", "alice",
+              parents=(), observed_at=1.0, vector=())
+    n.observe("b1", "bob-draft", "bob-draft", "bob", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("b2", "bob-new", "bob-new", "bob", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("a9", "bob-draft", "bob-draft", "alice",
+              parents=(), observed_at=1.0, vector=())
+    out = n.promote("bob-draft", actor="alice")
+    check("Probe A/promote: the attacher cannot promote "
+          "another author's claim -- promotion would freeze "
+          "her attachment into standing",
+          out["eligible"] is False
+          and n.status("bob-draft") == "quarantine"
+          and ("promote", "bob-draft") not in n.events)
+    out = n.supersede("alice-junk", "bob-draft",
+                      source_id="alice", reason=WHY)
+    check("Probe A/promote: with the promotion refused, the "
+          "narrow door stays shut -- the call files a request "
+          "only", isinstance(out, tuple)
+          and out[0] == "supersede_request"
+          and n.status("alice-junk") == "quarantine")
+    check("Probe A/promote: bob's claim is unpoisoned",
+          n.associations["bob-draft"].supersedes == [])
+    check("Probe A/promote: bob's own narrow door survives",
+          n.supersede("bob-draft", "bob-new", source_id="bob",
+                      reason=WHY) == "bob-new")
+
+
+@case
+def promote_gate_keeper_born_parents_none():
+    # Grok's round-3 break 2: the keeper births a claim with
+    # parents=None -- lineage undeclared, birth roots EMPTY,
+    # so round 3's gate (which read birth roots == the
+    # keeper's pair) never fires, and a stranger's promote
+    # re-roots the fence and closes path (c). A keeper-sourced
+    # parents=None birth counts as keeper-born: the claim is
+    # the keeper's, and its fence population is the keeper
+    # alone.
+    n = Nursery()
+    n.observe("k1", "kc", "kc", "keeper", parents=None,
+              observed_at=1.0, vector=())
+    n.observe("k2", "kc", "kc", "keeper", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("s1", "kc", "kc", "stranger", parents=(),
+              observed_at=1.0, vector=())
+    out = n.promote("kc", actor="stranger")
+    check("R4-none: a stranger cannot promote a keeper-born "
+          "claim whose birth declared no roots",
+          out["eligible"] is False
+          and n.status("kc") == "quarantine"
+          and ("promote", "kc") not in n.events)
+    out = n.promote("kc")
+    check("R4-none: nor can an unattributed call",
+          out["eligible"] is False
+          and n.status("kc") == "quarantine"
+          and ("promote", "kc") not in n.events)
+    n.request_retirement("kc", source_id=KEEPER, reason=WHY)
+    fill_delay(n)
+    check("R4-none: the fence population stayed the keeper "
+          "alone -- path (c) opens after the honest delay",
+          n.retire("kc", source_id=KEEPER, reason=WHY)[0]
+          == "retire" and n.status("kc") == "retired")
+    snap = copy.deepcopy(n.snapshot())
+    check("R4-none: the history replays exact",
+          Nursery().rollback(snap) == snap["sha256"])
+    # The keeper's own promotion of the claim is hers to make.
+    n = Nursery()
+    n.observe("k1", "kc", "kc", "keeper", parents=None,
+              observed_at=1.0, vector=())
+    n.observe("k2", "kc", "kc", "keeper", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("s1", "kc", "kc", "stranger", parents=(),
+              observed_at=1.0, vector=())
+    out = n.promote("kc", actor="keeper")
+    check("R4-none: the keeper promotes her own claim",
+          out["eligible"] is True
+          and n.status("kc") == "working")
+
+
+@case
+def promote_gate_empty_birth_roots_keeper_alone():
+    # The empty-birth-roots arm of the call, for a claim NOT
+    # born to the keeper: a parents=None birth mints no root
+    # for anyone -- not for its own source, and not for roots
+    # that arrive later. Such a claim may be promoted by the
+    # keeper alone.
+    n = Nursery()
+    n.observe("a1", "orphan", "orphan", "alice", parents=None,
+              observed_at=1.0, vector=())
+    n.observe("a2", "orphan", "orphan", "alice", parents=(),
+              observed_at=1.0, vector=())
+    n.observe("b1", "orphan", "orphan", "bob", parents=(),
+              observed_at=1.0, vector=())
+    out = n.promote("orphan", actor="alice")
+    check("R4-empty: the birth's own source holds no root "
+          "from a parents=None birth -- her promote refuses",
+          out["eligible"] is False
+          and n.status("orphan") == "quarantine"
+          and ("promote", "orphan") not in n.events)
+    out = n.promote("orphan", actor="bob")
+    check("R4-empty: a later root is not a birth root -- "
+          "refused", out["eligible"] is False
+          and n.status("orphan") == "quarantine")
+    out = n.promote("orphan")
+    check("R4-empty: an unattributed promote refuses",
+          out["eligible"] is False
+          and n.status("orphan") == "quarantine")
+    out = n.promote("orphan", actor="keeper")
+    check("R4-empty: the keeper alone promotes a claim born "
+          "without roots", out["eligible"] is True
+          and n.status("orphan") == "working")
 
 
 def main():
