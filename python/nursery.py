@@ -535,6 +535,42 @@ def _snapshot_type_fault(state):
                         and _identity_has_substance(
                             line["location"]) \
                         and len(line["location"]) <= 512
+                # Two further shapes stand since fix
+                # round 7 completed the receipt: the
+                # line carrying its source identity and
+                # its quote (the packet's own pair and
+                # the packet's own quote, copied onto
+                # the line by the recording door), with
+                # or without the version and location.
+                # The identity rides only on a source
+                # check's line, as the receipt does. A
+                # line without the identity is
+                # well-formed data; it simply counts
+                # for nothing at the discharge judges
+                # (_pass_line_counts), so an old
+                # snapshot replays without crashing and
+                # its discharges are re-judged.
+                if keys in ({
+                        "check", "result", "checker", "code",
+                        "canon", "source_id", "quote"},
+                        {"check", "result", "checker",
+                         "code", "canon", "source_version",
+                         "location", "source_id", "quote"}):
+                    receipt = line["check"] in (
+                        "containment", "fidelity") \
+                        and _pair_of_str(line["source_id"]) \
+                        and "dot" not in line["source_id"] \
+                        and isinstance(line["quote"], str) \
+                        and bool(line["quote"].strip()) \
+                        and len(line["quote"]) <= 10000
+                    if receipt and "source_version" in keys:
+                        receipt = _identity_has_substance(
+                            line["source_version"]) \
+                            and len(
+                                line["source_version"]) <= 128 \
+                            and _identity_has_substance(
+                                line["location"]) \
+                            and len(line["location"]) <= 512
                 return receipt \
                     and line["check"] in (
                         "containment", "fidelity", "duplicate",
@@ -1518,24 +1554,34 @@ def _checker_independent(checker, root_pairs, filer_pairs):
 
 def _pass_line_counts(line):
     """Whether a mechanics line is a pass that can end
-    anything (Amendment 8, fix round 5): its result is
-    pass AND it carries its anchor receipt -- the
-    source's version and where the quote was found
-    (design section 2: the receipt is source identity
-    and version, where found, and the normalisation
-    applied; the line's canon field is the
-    normalisation, its packet names the source). A
-    pass line without the receipt -- every line
-    written before fix round 5, and any forged line
-    that omits the fields -- ends nothing: the
-    discharge judges fail closed on it, live and
-    replay alike, and replay re-judges an old
-    snapshot's discharges rather than honouring or
-    crashing on them. Vesper named the gap in her
-    design read of the discharge (her item 3); Claude
-    ruled it an unmet condition on the probe return."""
+    anything (Amendment 8, fix round 5; the receipt
+    completed in fix round 7): its result is pass AND
+    it carries its anchor receipt whole -- the source
+    it checked (its identity, as the packet carries
+    it), the quote it checked, the source's version
+    and where the quote was found (design section 2:
+    the receipt is source identity and version, where
+    found, and the normalisation applied; the line's
+    canon field is the normalisation). A pass line
+    without the whole receipt -- every line written
+    before fix round 5 (no version or location) and
+    every line written before fix round 7 (no
+    identity or quote), and any forged line that
+    omits the fields -- ends nothing: the discharge
+    judges fail closed on it, live and replay alike,
+    and replay re-judges an old snapshot's discharges
+    rather than honouring or crashing on them. Vesper
+    named the receipt gap in her design read of the
+    discharge (her item 3); Claude ruled it an unmet
+    condition on the probe return, and her round-7
+    whole rule -- the same quote, in the same version
+    of the same source, at the same place, and that
+    quote and source on the packet -- completed it."""
     return isinstance(line, dict) \
         and line.get("result") == "pass" \
+        and _pair_of_str(line.get("source_id")) \
+        and isinstance(line.get("quote"), str) \
+        and bool(line.get("quote", "").strip()) \
         and _identity_has_substance(
             line.get("source_version")) \
         and _identity_has_substance(line.get("location"))
@@ -1543,40 +1589,53 @@ def _pass_line_counts(line):
 
 def _pass_anchor(line):
     """The anchor a pass line stands on (Amendment 8,
-    fix round 6): its anchor receipt as one pair --
-    the source's version and where the quote was
-    found. The receipt is a single finding (design
-    section 2: source identity and version, where
-    found, the normalisation applied; the packet
-    names the identity and the line's canon is the
-    normalisation), so two pass lines attest the
-    same finding only under the same anchor: the
-    same version of the source, the quote found at
-    the same place in it. A containment pass on one
-    source's version and a fidelity pass on
-    another's are two findings about two texts,
-    however honestly each was recorded."""
-    return (line.get("source_version"),
+    fix round 6; completed in fix round 7): its anchor
+    receipt as one tuple -- the source it checked
+    (the identity pair the packet carries), the quote
+    it checked, the source's version and where the
+    quote was found. The receipt is a single finding
+    (design section 2: source identity and version,
+    where found, the normalisation applied; the
+    line's canon is the normalisation), so two pass
+    lines attest the same finding only under the same
+    anchor: the same quote, in the same version of
+    the same source, found at the same place in it.
+    A containment pass on one source and a fidelity
+    pass on another -- or on another quote of the
+    same source -- are two findings about two texts,
+    however honestly each was recorded, and however
+    identical the version label and the location
+    they were recorded under."""
+    pair = line.get("source_id") or (None, None)
+    return (pair[0], pair[1], line.get("quote"),
+            line.get("source_version"),
             line.get("location"))
 
 
-def _joint_pass_at(latest, root_pairs, filers):
+def _joint_pass_at(latest, root_pairs, filers, sources):
     """Whether the governing lines in `latest` (check
     -> line, assembled from ONE packet) form ONE
     joint pass -- the shared core every discharge
     judge reads (Amendment 8; the same-source anchor
-    completed in fix round 6, Grok's HOLD on
-    777dc53). Three conditions, all of them, on the
-    two source checks' governing lines:
+    of fix round 6, Grok's HOLD on 777dc53; the
+    receipt completed in fix round 7, Claude's whole
+    rule). Four conditions, all of them, on the two
+    source checks' governing lines:
 
     - each counts as a pass (_pass_line_counts:
-      result pass, anchor receipt on the line);
+      result pass, the whole anchor receipt on the
+      line -- identity, quote, version, location);
     - each was recorded by a hand independent of
       the claim (condition 2: neither a root of the
       claim nor a filer of its candidacies);
+    - each line's identity and quote name a source
+      the packet itself carries (`sources`, the
+      packet's own entries): a line attesting a
+      source or a quote that is not on the packet
+      attests nothing here;
     - both stand on the SAME anchor (_pass_anchor):
-      the same source_version and the same
-      location.
+      the same source, the same quote, the same
+      source_version and the same location.
 
     The packet_version half of Grok's named fix
     lives in how `latest` is assembled, and each
@@ -1593,12 +1652,19 @@ def _joint_pass_at(latest, root_pairs, filers):
     honest pairs included, recorded one after the
     other on the same filing. Within the one judged
     state, the anchor is the match: round 5 made
-    the pass packet-local, and this round makes it
-    source-local, so a packet can no longer
-    assemble a valid-sounding joint pass from two
-    different sources' evidence -- the intra-
-    candidacy split Grok's repros discharged on
-    777dc53, live and in replay."""
+    the pass packet-local, round 6 made it stand on
+    one receipt, and round 7 completes the receipt
+    -- the identity and the quote are on the line
+    and checked against the packet -- so a packet
+    can no longer assemble a valid-sounding joint
+    pass from two different sources' evidence, nor
+    from two quotes of one source, however the
+    version and location labels agree -- the
+    intra-candidacy split Grok's repros discharged
+    on 777dc53, and the same-label split Claude's
+    round-7 question named on 7d8cf3c, live and in
+    replay."""
+    entries = {(tuple(e[0]), e[1]) for e in sources}
     lines = []
     for k in ("containment", "fidelity"):
         line = latest.get(k)
@@ -1606,7 +1672,9 @@ def _joint_pass_at(latest, root_pairs, filers):
                 or not _pass_line_counts(line) \
                 or not _checker_independent(
                     line.get("checker"), root_pairs,
-                    filers):
+                    filers) \
+                or (tuple(line.get("source_id") or ()),
+                    line.get("quote")) not in entries:
             return False
         lines.append(line)
     return _pass_anchor(lines[0]) == _pass_anchor(lines[1])
@@ -4251,7 +4319,8 @@ class Nursery:
 
     def record_mechanics(self, claim_key, *, check, result,
                          actor, code, canon,
-                         source_version=None, location=None):
+                         source_version=None, location=None,
+                         source=None, quote=None):
         """Record a mechanics result on the live candidacy's
         packet (design sections 2 and 4): a signed checker
         line -- the check kind, its result, the checker's
@@ -4293,7 +4362,36 @@ class Nursery:
         recorded under a different receipt is
         evidence, honestly kept on the packet; it
         simply does not combine with a pass recorded
-        under another source's."""
+        under another source's.
+
+        The receipt completed (fix round 7, Claude's
+        whole rule: both passes checked the same quote,
+        in the same version of the same source, at the
+        same place, and that quote and source are on
+        the packet): a source check's line may also
+        name the source it ran on (source, and quote
+        where the source stands on the packet under
+        more than one), and on a passing source check
+        the source is REQUIRED -- the identity is part
+        of the receipt a pass must carry whole. The
+        name is CHECKED, not merely stored: it is
+        resolved against the packet's own source
+        entries under the key equivalence (the (full,
+        bare) fold canon), so two spellings of one
+        source name the same source, and a name that
+        matches no entry the packet carries is refused
+        at this door -- a freely typed identity would
+        be another label, not a binding. What the line
+        carries is the PACKET's identity pair and the
+        PACKET's quote (source_id, quote), copied from
+        the entry itself, never the caller's spelling:
+        the anchor (_pass_anchor) then binds source,
+        quote, version and location as one, and every
+        discharge judge reads it through the one
+        shared core (_joint_pass_at). A line written
+        before this round carries no identity and
+        counts toward no discharge, exactly as a
+        receipt-less line has counted since round 5."""
         claim_key = _label(claim_key, "claim_key")
         actor_keys = _label_keys(actor, "actor")
         if actor_keys[1] == "dot":
@@ -4344,6 +4442,18 @@ class Nursery:
                     "characters <= 512 chars -- control "
                     "and format characters alone name "
                     "nothing")
+        if source is not None or quote is not None:
+            if check not in self._SOURCE_CHECKS:
+                raise ValueError(
+                    "a source identity rides only on a "
+                    "source check's line: containment or "
+                    "fidelity (design section 2)")
+            if source is None:
+                raise ValueError(
+                    "a quote names nothing without the "
+                    "source it was checked in: name the "
+                    "source the check ran on (design "
+                    "section 2)")
         if claim_key not in self.associations:
             raise ValueError(f"unknown claim {claim_key!r}")
         cand = self._live_candidacy(claim_key)
@@ -4360,12 +4470,65 @@ class Nursery:
                 "section 2) -- a pass without the "
                 "receipt ends nothing, so it is not "
                 "recorded as one")
+        if check in self._SOURCE_CHECKS \
+                and result == "pass" \
+                and source is None:
+            raise ValueError(
+                "a passing source check carries its "
+                "source identity: the source the check "
+                "ran on, as the packet carries it "
+                "(design section 2) -- a pass without "
+                "the identity ends nothing, so it is "
+                "not recorded as one")
+        bound = None
+        if source is not None:
+            source_keys = _label_keys(source, "source_id")
+            entries = [e for e in cand["packet"]["sources"]
+                       if _pair_overlap(
+                           list(source_keys), list(e[0]))]
+            if not entries:
+                raise ValueError(
+                    "the source the check names is not "
+                    "on the packet: a mechanics line "
+                    "attests a source the filing itself "
+                    "carries, under the key equivalence "
+                    "-- two spellings of one source "
+                    "match, a source the packet does "
+                    "not carry is refused (design "
+                    "section 2)")
+            if quote is not None:
+                entries = [e for e in entries
+                           if e[1] == quote]
+                if not entries:
+                    raise ValueError(
+                        "the packet carries no such "
+                        "quote for the named source: the "
+                        "quote a line attests is one the "
+                        "filing itself carries (design "
+                        "section 2)")
+            if len({tuple(e[0]) for e in entries}) > 1:
+                raise ValueError(
+                    "the name the check gives matches "
+                    "more than one source on the packet "
+                    "under the key equivalence: name the "
+                    "source exactly as the packet "
+                    "carries it (design section 2)")
+            if quote is None and len(entries) > 1:
+                raise ValueError(
+                    "the source stands on the packet "
+                    "under more than one quote: name "
+                    "the quote the check ran on (design "
+                    "section 2)")
+            bound = entries[0]
         line = {"check": check, "result": result,
                 "checker": [actor_keys[0], actor_keys[1]],
                 "code": code, "canon": canon}
         if source_version is not None:
             line["source_version"] = source_version
             line["location"] = location
+        if bound is not None:
+            line["source_id"] = [bound[0][0], bound[0][1]]
+            line["quote"] = bound[1]
         cand["packet"]["mechanics"].append(line)
         if cand.get("materiality") == "pending" \
                 and (cand.get("refiling") or {}).get(
@@ -4923,7 +5086,11 @@ class Nursery:
         also stand on the same anchor -- the same
         source_version and location -- judged in the
         shared core (_joint_pass_at), here and at
-        every other discharge judge identically."""
+        every other discharge judge identically. The
+        anchor is completed in fix round 7: the same
+        source and the same quote stand in it, each
+        line's identity checked against the packet it
+        stands on (Claude's whole rule)."""
         root_pairs, filers = self._independence_sets(
             claim_key)
         for c in self._candidacies.get(claim_key, []):
@@ -4931,7 +5098,8 @@ class Nursery:
             for line in c["packet"]["mechanics"]:
                 latest[line["check"]] = line
             if _joint_pass_at(latest, root_pairs,
-                              filers):
+                              filers,
+                              c["packet"]["sources"]):
                 return True
         return False
 
@@ -4964,7 +5132,10 @@ class Nursery:
         governing line recorded by a hand independent
         of the claim (condition 2), and both standing
         on the same anchor -- the same source_version
-        and location (fix round 6, _joint_pass_at).
+        and location (fix round 6, _joint_pass_at) --
+        completed in fix round 7 with the same source
+        and the same quote, the identity checked
+        against this packet's own sources.
         The section-5
         discharge reads the pass here, on the
         re-filing's own packet; the exemption reads it
@@ -4977,7 +5148,8 @@ class Nursery:
         root_pairs, filers = self._independence_sets(
             claim_key)
         return _joint_pass_at(latest, root_pairs,
-                              filers)
+                              filers,
+                              cand["packet"]["sources"])
 
     def _refiling_refusal_ground(self, cand):
         """The ground of the refusal a re-filing
@@ -6731,7 +6903,17 @@ class Nursery:
             candidacy split across sources -- complete
             nothing at any prefix, so a discharge the
             split earned live before this round does
-            not verify here either.
+            not verify here either. The receipt is
+            completed in fix round 7: the completing
+            prefix must complete under the whole anchor
+            -- the same source and the same quote in
+            it, each line's identity a source this
+            packet carries -- so a discharge claimed on
+            identity-less lines, or on lines split
+            across sources or across quotes of one
+            source, or on a line naming a source the
+            packet does not carry, verifies nothing
+            here either.
 
             The independence half of the judgment is
             read against the roots of the CANDIDACY'S
@@ -6857,7 +7039,8 @@ class Nursery:
             for line in sc["packet"]["mechanics"]:
                 latest[line["check"]] = line
                 if _joint_pass_at(latest, root_pairs,
-                                  filers):
+                                  filers,
+                                  sc["packet"]["sources"]):
                     return True
             return False
 
@@ -6883,8 +7066,12 @@ class Nursery:
             the same anchor -- the same source_version
             and location -- so the intra-candidacy
             split across sources discharges nothing
-            here either. Judged only from records the
-            replay has
+            here either. The receipt is completed in
+            fix round 7, exactly as live judges it: the
+            same source and the same quote stand in
+            the anchor, each line's identity checked
+            against the packet it stands on. Judged
+            only from records the replay has
             already opened, never from a record the
             event under judgment could itself have
             written.
@@ -6919,7 +7106,8 @@ class Nursery:
                 for line in sc["packet"]["mechanics"]:
                     latest[line["check"]] = line
                 if _joint_pass_at(latest, root_pairs,
-                                  filers):
+                                  filers,
+                                  sc["packet"]["sources"]):
                     return True
             return False
 
