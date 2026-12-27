@@ -6330,6 +6330,357 @@ def pin_fg38_intra_candidacy_split_replay():
           and any("refused" in x for x in r["reasons"]))
 
 
+# --- Slice F fix round 7 pins (FG39-), Dec 27, 2026:
+# Claude's whole rule for the discharge predicate --
+# "both passes checked the same quote, in the same
+# version of the same source, at the same place, and
+# that quote and source are on the packet." Rounds 5
+# and 6 bound the version and the location and made
+# the judges read them as one anchor; the source
+# itself was still only NAMED by the packet, and a
+# pass recorded under a shared version label and a
+# shared location combined across two different
+# sources standing on one packet (and across two
+# quotes of one source). FG39-FG42 are her four pins:
+# the identity is checked against the packet, not
+# merely stored, and the honest pair still gets
+# through. -----------------------
+
+
+def _fg_same_label_split_copy(n, ref):
+    """Claude's round-7 case, built live: the honest
+    copy H, ONE candidacy, ONE packet carrying BOTH
+    sources -- and the two passes recorded under the
+    SAME version label and the SAME location.
+    Containment passes against real-src-1 (receipt:
+    version "v1", "page 3"); fidelity passes against
+    real-src-2 (the same receipt, word for word). On
+    7d8cf3c the anchor was (version, location) alone,
+    so the pair combined and the section-5 discharge
+    fired, though no single source passed both
+    checks. Round 7 binds the source identity (and
+    the quote) into the anchor, checked against the
+    packet: the split completes nothing."""
+    from nursery import _packet_version
+    n.observe("h1", "twin-h", "fire is hot",
+              "real-src-1", parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot",
+              "real-src-2", parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src-1", "fire is hot"),
+                       ("real-src-2", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="try 1")
+    n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1", source="real-src-1",
+        source_version="v1", location="page 3")
+    n.record_mechanics(
+        "twin-h", check="fidelity", result="pass",
+        actor="checker-2", code="mech-v1",
+        canon="fold-v1", source="real-src-2",
+        source_version="v1", location="page 3")
+    return n
+
+
+def pin_fg39_two_sources_same_label_no_discharge():
+    # Claude's named pin, fix round 7: two sources on
+    # one packet, the passes under one shared version
+    # label and one shared location, one pass each --
+    # no discharge, live or in replay. FAILS on
+    # 7d8cf3c at the first check: the (version,
+    # location) anchor combined the pair there and
+    # the section-5 discharge fired.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_same_label_split_copy(n, ref)
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG39: two sources, same version and "
+          "location, one pass each: the section-5 "
+          "discharge does not fire -- the materiality "
+          "stands pending",
+          cand["materiality"] == "pending")
+    check("pinFG39: and no joint pass stands on the "
+          "claim's own record",
+          not n._own_pass_on_record("twin-h"))
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    check("pinFG39: the bare presentation still "
+          "names the refusal -- no discharge",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src-1", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src-1")
+    check("pinFG39: and the direct road stays closed "
+          "to the same-label split",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+    # Replay arm: a discharge claimed on the split
+    # does not verify, and the rolled-back road stays
+    # closed.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_same_label_split_copy(n, ref)
+
+    def claim_discharge(state):
+        for c in state["candidacies"]["twin-h"]:
+            c["materiality"] = "discharged"
+    snap = _forge_snap(n, claim_discharge)
+    check("pinFG39: replay: a discharge claimed on "
+          "the same-label split does not verify: "
+          "rollback refuses it",
+          _raises(lambda: Nursery().rollback(snap),
+                  "does not recompute"))
+    m = Nursery()
+    m.rollback(n.snapshot())
+    m.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    r = m.promote("twin-h", actor="real-src-1")
+    check("pinFG39: replay agrees: the rolled-back "
+          "direct road stays closed to the split",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg40_two_quotes_one_source_no_discharge():
+    # Claude's second pin, fix round 7: the quote is
+    # bound too. A packet CAN hold two quotes from
+    # one source (present() deduplicates whole
+    # entries -- pair plus quote -- so one source
+    # stands on a packet under as many quotes as it
+    # was filed with). Containment passes on the
+    # first quote, fidelity on the second, both
+    # marked "v1, page 3" of the same source: the
+    # passes checked different quotes, so nothing
+    # discharges. FAILS on 7d8cf3c at the discharge
+    # check: no field on the line named the quote at
+    # all there, and the pair combined.
+    from nursery import _packet_version
+    n, ref = _fg_refused_twin("inadmissibility")
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot"),
+                       ("real-src", "fire is cold")],
+              prior_refusal=_packet_version(ref),
+              line="try 1")
+    check("pinFG40: a source standing on the packet "
+          "under two quotes must be checked quote by "
+          "quote: a pass naming the source alone is "
+          "refused at the door",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment", result="pass",
+              actor="checker-1", code="mech-v1",
+              canon="fold-v1", source="real-src",
+              source_version="v1", location="page 3"),
+              "more than one quote"))
+    n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1", source="real-src",
+        quote="fire is hot",
+        source_version="v1", location="page 3")
+    n.record_mechanics(
+        "twin-h", check="fidelity", result="pass",
+        actor="checker-2", code="mech-v1",
+        canon="fold-v1", source="real-src",
+        quote="fire is cold",
+        source_version="v1", location="page 3")
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG40: two quotes from one source, same "
+          "version and location, one pass each: the "
+          "section-5 discharge does not fire",
+          cand["materiality"] == "pending")
+    check("pinFG40: and no joint pass stands on the "
+          "claim's own record",
+          not n._own_pass_on_record("twin-h"))
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG40: and the direct road stays closed "
+          "to the two-quote split",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+    # Replay arm.
+    n, ref = _fg_refused_twin("inadmissibility")
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot"),
+                       ("real-src", "fire is cold")],
+              prior_refusal=_packet_version(ref),
+              line="try 1")
+    n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1", source="real-src",
+        quote="fire is hot",
+        source_version="v1", location="page 3")
+    n.record_mechanics(
+        "twin-h", check="fidelity", result="pass",
+        actor="checker-2", code="mech-v1",
+        canon="fold-v1", source="real-src",
+        quote="fire is cold",
+        source_version="v1", location="page 3")
+
+    def claim_discharge(state):
+        for c in state["candidacies"]["twin-h"]:
+            c["materiality"] = "discharged"
+    snap = _forge_snap(n, claim_discharge)
+    check("pinFG40: replay: a discharge claimed on "
+          "the two-quote split does not verify: "
+          "rollback refuses it",
+          _raises(lambda: Nursery().rollback(snap),
+                  "does not recompute"))
+    m = Nursery()
+    m.rollback(n.snapshot())
+    m.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    r = m.promote("twin-h", actor="real-src")
+    check("pinFG40: replay agrees: the rolled-back "
+          "direct road stays closed to the split",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg41_line_naming_a_source_not_on_the_packet():
+    # Claude's third pin, fix round 7: the identity
+    # is CHECKED, not just stored. A mechanics line
+    # naming a source the packet does not carry is
+    # refused at the door -- a freely typed identity
+    # would be another label. A passing source check
+    # naming no source at all is refused the same
+    # way: the identity is part of the receipt a pass
+    # must carry whole (round 5's door, completed).
+    # In replay, a line whose identity names no
+    # packet source counts for nothing, so a
+    # discharge claimed on it does not verify.
+    # FAILS on 7d8cf3c at the first check: the door
+    # there had no identity to refuse.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, ())
+    check("pinFG41: a line naming a source that is "
+          "not on the packet is refused at the door",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment", result="pass",
+              actor="checker-1", code="mech-v1",
+              canon="fold-v1", source="ghost-src",
+              source_version="v1", location="page 3"),
+              "not on the packet"))
+    check("pinFG41: a line naming a quote the named "
+          "source does not carry on the packet is "
+          "refused the same way",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment", result="pass",
+              actor="checker-1", code="mech-v1",
+              canon="fold-v1", source="real-src",
+              quote="fire is cold",
+              source_version="v1", location="page 3"),
+              "no such quote"))
+    check("pinFG41: and a passing source check "
+          "naming no source is refused: the identity "
+          "is part of the receipt",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment", result="pass",
+              actor="checker-1", code="mech-v1",
+              canon="fold-v1",
+              source_version="v1", location="page 3"),
+              "source identity"))
+    line = n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1", source="real-src",
+        source_version="v1", location="page 3")
+    check("pinFG41: control: a line naming the "
+          "packet's own source records, and carries "
+          "the packet's identity and quote on it",
+          line["source_id"] == ["real-src", "real-src"]
+          and line["quote"] == "fire is hot")
+    # Replay arm: the honest pair discharges; rewrite
+    # the fidelity line's identity to a source the
+    # packet does not carry, and the stored discharge
+    # no longer verifies.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+
+    def ghost_the_fidelity_line(state):
+        for c in state["candidacies"]["twin-h"]:
+            for line in c["packet"]["mechanics"]:
+                if line["check"] == "fidelity":
+                    line["source_id"] = ["ghost-src",
+                                         "ghost-src"]
+    snap = _forge_snap(n, ghost_the_fidelity_line)
+    check("pinFG41: replay: a discharge whose "
+          "fidelity line names a source not on the "
+          "packet does not verify: rollback refuses "
+          "it",
+          _raises(lambda: Nursery().rollback(snap),
+                  "does not recompute"))
+
+
+def pin_fg42_honest_pair_source_spelled_two_ways():
+    # Claude's fourth pin, fix round 7 -- the
+    # positive one, weighted as heavily as the three
+    # refusals: after three rounds of tightening, an
+    # honest copy must still get through. The packet
+    # stands on one source, filed under the spelling
+    # "src-alpha"; containment is recorded naming
+    # that spelling, fidelity naming the iota-
+    # subscript spelling of the same source. The two
+    # spellings share their bare key under the fold
+    # canon, so both lines bind the packet's own
+    # identity pair, the anchors are one, and the
+    # pair discharges. On 7d8cf3c this scenario also
+    # discharged -- the anchor there never
+    # distinguished sources at all; the pin's bite on
+    # the new head is that the equivalence is by the
+    # fold, not by the string.
+    from nursery import _packet_version
+    n, ref = _fg_refused_twin("inadmissibility")
+    n.observe("h1", "twin-h", "fire is hot", "src-α",
+              parents=(), observed_at=2.0)
+    n.present("twin-h", actor="filer-h",
+              sources=[("src-α", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="try 1")
+    n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1", source="src-α",
+        source_version="v1", location="page 3")
+    n.record_mechanics(
+        "twin-h", check="fidelity", result="pass",
+        actor="checker-2", code="mech-v1",
+        canon="fold-v1", source="src-ᾳ",
+        source_version="v1", location="page 3")
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG42: the honest pair, its source "
+          "spelled two ways under the fold: the "
+          "section-5 discharge fires",
+          cand["materiality"] == "discharged")
+    lines = [l for l in cand["packet"]["mechanics"]
+             if l["result"] == "pass"]
+    check("pinFG42: both lines carry the packet's "
+          "own identity pair, not the spellings they "
+          "were recorded under",
+          len(lines) == 2
+          and lines[0]["source_id"]
+          == lines[1]["source_id"]
+          == ["src-α", "src-α"])
+    check("pinFG42: and the joint pass stands on the "
+          "claim's own record",
+          n._own_pass_on_record("twin-h"))
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFG42: replay agrees: the rolled-back "
+          "re-filing stands discharged",
+          m.candidacies("twin-h")[-1]["materiality"]
+          == "discharged")
+    check("pinFG42: and the rolled-back joint pass "
+          "stands",
+          m._own_pass_on_record("twin-h"))
+
+
 def _fh_refused_c1():
     """Grok's repro base (fix round 3): a working
     shelf, and c1 -- 'sky is blue' filed from src1 --
@@ -7461,6 +7812,10 @@ if __name__ == "__main__":
     pin_fg36_receiptless_pass_ends_nothing()
     pin_fg37_intra_candidacy_split_across_sources()
     pin_fg38_intra_candidacy_split_replay()
+    pin_fg39_two_sources_same_label_no_discharge()
+    pin_fg40_two_quotes_one_source_no_discharge()
+    pin_fg41_line_naming_a_source_not_on_the_packet()
+    pin_fg42_honest_pair_source_spelled_two_ways()
     pin_fh1_third_twin_direct_road()
     pin_fh2_third_twin_replay_agrees()
     pin_fh3_forged_discharge_post_present_root()
