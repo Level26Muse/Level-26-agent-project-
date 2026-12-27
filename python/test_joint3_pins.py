@@ -6215,6 +6215,121 @@ def pin_fg36_receiptless_pass_ends_nothing():
           and any("refused" in x for x in r["reasons"]))
 
 
+def _fg_intra_split_copy(n, ref):
+    """Grok's fix-round-5 break, built live (his repros
+    A and B on 777dc53): the honest copy H, ONE
+    candidacy, ONE packet -- and the pass stands SPLIT
+    across two sources inside it. Containment passes
+    against real-src-1 (receipt: version real-src-1,
+    loc-1); the packet grows by a merge presentation;
+    fidelity passes against real-src-2 (receipt:
+    version real-src-2, loc-2). Both lines are true,
+    both checkers independent, both receipts complete
+    -- and no single source passed both checks, so
+    nothing may discharge. On 777dc53 the section-5
+    discharge fired on the fidelity line, the
+    exemption predicate read the pair whole, and
+    replay verified the stored discharge."""
+    from nursery import _packet_version
+    n.observe("h1", "twin-h", "fire is hot",
+              "real-src-1", parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot",
+              "real-src-2", parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src-1", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="try 1")
+    n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1", source_version="real-src-1",
+        location="loc-1")
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src-1", "fire is hot")])
+    n.record_mechanics(
+        "twin-h", check="fidelity", result="pass",
+        actor="checker-2", code="mech-v1",
+        canon="fold-v1", source_version="real-src-2",
+        location="loc-2")
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src-1", "fire is hot")])
+    return n
+
+
+def pin_fg37_intra_candidacy_split_across_sources():
+    # Grok's named pin, fix round 6 (his HOLD on
+    # 777dc53): the split pass WITHIN one candidacy --
+    # round 5 made the pass packet-local, and this
+    # packet carries both lines, yet they attest two
+    # different sources under two different receipts,
+    # so the pair is not one source's joint pass.
+    # FAILS on 777dc53 at the first check: the
+    # section-5 discharge fired on the fidelity line.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_intra_split_copy(n, ref)
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG37: one candidacy, one packet, the "
+          "pass split across two sources: the "
+          "section-5 discharge does not fire -- the "
+          "materiality stands pending",
+          cand["materiality"] == "pending")
+    check("pinFG37: and no joint pass stands on the "
+          "claim's own record",
+          not n._own_pass_on_record("twin-h"))
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    check("pinFG37: the bare presentation still "
+          "names the refusal -- no discharge",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src-1", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src-1")
+    check("pinFG37: and the direct road stays closed "
+          "to the intra-candidacy split",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg38_intra_candidacy_split_replay():
+    # Grok's named pin, fix round 6: the same split
+    # judged in replay. A snapshot claiming the
+    # discharge the split cannot earn must not
+    # verify, and with the claim of discharge absent
+    # the split lines themselves open no road in the
+    # rolled-back nursery. FAILS on 777dc53 at the
+    # first check: replay verified the split's
+    # discharge there.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_intra_split_copy(n, ref)
+
+    def claim_discharge(state):
+        for c in state["candidacies"]["twin-h"]:
+            c["materiality"] = "discharged"
+    snap = _forge_snap(n, claim_discharge)
+    check("pinFG38: a discharge claimed on the "
+          "intra-candidacy split does not verify: "
+          "rollback refuses it",
+          _raises(lambda: Nursery().rollback(snap),
+                  "does not recompute"))
+    m = Nursery()
+    m.rollback(n.snapshot())
+    m.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    check("pinFG38: replay agrees: the rolled-back "
+          "nursery's bare presentation still names "
+          "the refusal",
+          _raises(lambda: m.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src-1", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = m.promote("twin-h", actor="real-src-1")
+    check("pinFG38: and the rolled-back direct road "
+          "stays closed to the split",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
 def _fh_refused_c1():
     """Grok's repro base (fix round 3): a working
     shelf, and c1 -- 'sky is blue' filed from src1 --
@@ -7344,6 +7459,8 @@ if __name__ == "__main__":
     pin_fg34_ruling2_replay_agrees()
     pin_fg35_split_pass_two_sources_no_discharge()
     pin_fg36_receiptless_pass_ends_nothing()
+    pin_fg37_intra_candidacy_split_across_sources()
+    pin_fg38_intra_candidacy_split_replay()
     pin_fh1_third_twin_direct_road()
     pin_fh2_third_twin_replay_agrees()
     pin_fh3_forged_discharge_post_present_root()
