@@ -2075,7 +2075,9 @@ def pin_d6_inadmissibility_and_mechanics_grounds():
                         code="mech-1", canon="fold-1")
     n3.record_mechanics("alpha", check="containment",
                         result="pass", actor="checker-a",
-                        code="mech-1", canon="fold-1")
+                        code="mech-1", canon="fold-1",
+                        source_version="alpha-src-v1",
+                        location="the source, whole")
     check("pinD6: a later pass supersedes the fail at "
           "execution", _raises(
               lambda: n3.refuse("alpha", actor=KEEPER),
@@ -3813,7 +3815,9 @@ def _fz_sandwiched():
             "empty shelf")
     n.record_mechanics('c1', check='containment',
                        result='pass', actor='carol',
-                       code='chk-v1', canon='canon-2')
+                       code='chk-v1', canon='canon-2',
+                       source_version='src-v1',
+                       location='the source, whole')
     return n
 
 
@@ -3927,7 +3931,9 @@ def pin_fz4_merge_sandwiched_note_rolls_back():
             "empty shelf")
     n.record_mechanics('c1', check='containment',
                        result='pass', actor='carol',
-                       code='chk-v1', canon='canon-2')
+                       code='chk-v1', canon='canon-2',
+                       source_version='src-v1',
+                       location='the source, whole')
     cand = n.snapshot()["state"]["candidacies"]["c1"][0]
     note_pv = cand["notes"][0]["packet_version"]
     verdict_pv = n.verdicts("c1")[-1]["packet_version"]
@@ -4241,7 +4247,9 @@ def _ex_pre_conflict_note():
               reason="we believe otherwise")
     n.record_mechanics("alpha", check="containment",
                        result="pass", actor="checker-a",
-                       code="mech-1", canon="fold-1")
+                       code="mech-1", canon="fold-1",
+                       source_version="alpha-src-v1",
+                       location="the source, whole")
     n.verdict("alpha", value="promote", actor="grader-α",
               reason="carries")
     _raises(lambda: n.refuse("alpha", actor="dave"),
@@ -4289,7 +4297,9 @@ def pin_ex9_note_version_must_not_predate_the_conflict():
                reason="carries")
     n2.record_mechanics("alpha", check="containment",
                         result="pass", actor="checker-a",
-                        code="mech-1", canon="fold-1")
+                        code="mech-1", canon="fold-1",
+                        source_version="alpha-src-v1",
+                        location="the source, whole")
     _raises(lambda: n2.refuse("alpha", actor="dave"),
             "empty shelf")
     n2.verdict("alpha", value="hold", actor="grader-α",
@@ -5476,10 +5486,20 @@ def _fg_honest_copy(n, ref, mechanics, actor="checker-1"):
               line="the same words, from the source "
                    "that holds them")
     for check_name, result in mechanics:
+        receipt = {}
+        if result == "pass":
+            # A passing source check carries its anchor
+            # receipt (design section 2; fix round 5):
+            # the version of the source this packet
+            # stands on, and where the quote was found.
+            receipt = {
+                "source_version": "real-src-v1",
+                "location": "real-src, the quoted "
+                            "passage"}
         n.record_mechanics(
             "twin-h", check=check_name, result=result,
             actor=actor, code="mech-v1",
-            canon="fold-v1")
+            canon="fold-v1", **receipt)
     cand = n.candidacies("twin-h")[-1]
     if cand.get("materiality") == "discharged":
         n.withdraw("twin-h", actor="real-src",
@@ -5507,17 +5527,24 @@ def pin_fg8_amendment8_direct_road():
 
 def _fg_split_pass_copy(n, ref):
     """The honest copy whose pass stands SPLIT across
-    two re-filings: containment passed on the first,
-    fidelity on the second, each ruled not-reopened.
-    The exemption reads the pass across the claim's
-    candidacies (reading 1), so the record carries
-    the pass whole; but no single packet carries it,
-    so the section-5 discharge -- which reads the
-    re-filing's OWN packet -- never fires, and both
+    two re-filings: containment passed on the first
+    packet (against real-src), fidelity on the second
+    (against real-src-2), each ruled not-reopened.
+    Before fix round 5 the exemption read the pass
+    across the claim's candidacies (reading 1), so
+    the record carried the pass whole and the road
+    opened, though no single packet carried it and
+    the section-5 discharge -- which reads the
+    re-filing's OWN packet -- never fired. Fix round
+    5 settled the exemption packet-local too
+    (Patrick's sentence: the quote must pass
+    containment and fidelity "in its own source";
+    Claude's defect call on the probe return): the
+    split now discharges nothing, and both
     candidacies end by the materiality seat as
-    re-filings did before the ruling. This is the
-    posture the exemption's presentation arm is
-    reached in, after the ruling (fix round 2b)."""
+    re-filings did before the ruling. FG9, FG10 and
+    FG18 pin the corrected behaviour; FG35 pins this
+    exact scenario under its own name."""
     from nursery import _packet_version
     n.observe("h1", "twin-h", "fire is hot", "real-src",
               parents=(), observed_at=2.0)
@@ -5531,7 +5558,8 @@ def _fg_split_pass_copy(n, ref):
     n.record_mechanics(
         "twin-h", check="containment", result="pass",
         actor="checker-1", code="mech-v1",
-        canon="fold-v1")
+        canon="fold-v1", source_version="real-src-v1",
+        location="real-src, the quoted passage")
     n.not_reopened("twin-h", actor="grader-b",
                    reason="not material as filed")
     n.present("twin-h", actor="filer-h",
@@ -5541,47 +5569,66 @@ def _fg_split_pass_copy(n, ref):
     n.record_mechanics(
         "twin-h", check="fidelity", result="pass",
         actor="checker-1", code="mech-v1",
-        canon="fold-v1")
+        canon="fold-v1",
+        source_version="real-src-2-v1",
+        location="real-src-2, the quoted passage")
     n.not_reopened("twin-h", actor="grader-b",
                    reason="not material as filed")
     return n
 
 
 def pin_fg9_amendment8_bare_presentation():
+    # Re-pinned in fix round 5: this pin used to assert
+    # that the split pass opened the bare presentation.
+    # That was the defect -- the exemption read the
+    # pass across two packets, two sources, and no
+    # single source had passed both checks (Claude's
+    # defect call on the probe return, Dec 27, 2026).
+    # The split now discharges nothing, and the
+    # inheritance stands exactly as it does for a
+    # partial record (FG11).
     n, ref = _fg_refused_twin("inadmissibility")
     _fg_split_pass_copy(n, ref)
-    r = n.present("twin-h", actor="filer-h",
-                  sources=[("real-src", "fire is hot")])
-    cand = n.candidacies("twin-h")[-1]
-    check("pinFG9: Amendment 8 at the door: the "
-          "duplicate presents bare, no section-5 "
-          "declaration, and its candidacy answers "
-          "nothing",
-          r["merged"] is False and "refiling" not in cand
-          and "materiality" not in cand)
+    check("pinFG9: Amendment 8 packet-local (fix "
+          "round 5): a pass split across two packets "
+          "-- containment on the first source, fidelity "
+          "on the second -- discharges nothing: the "
+          "bare presentation still names the refusal",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG9: and the direct road stays closed "
+          "to the split pass",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
 
 
 def pin_fg10_amendment8_replay_agrees():
+    # Re-pinned in fix round 5, with FG9: replay now
+    # agrees that the split pass discharges nothing.
     n, ref = _fg_refused_twin("inadmissibility")
     _fg_split_pass_copy(n, ref)
     snap = n.snapshot()
     m = Nursery()
     m.rollback(snap)
-    r = m.present("twin-h", actor="filer-h",
-                  sources=[("real-src", "fire is hot")])
-    cand = m.candidacies("twin-h")[-1]
-    check("pinFG10: replay agrees: the exemption the "
-          "live road grants stands in rollback, and the "
+    check("pinFG10: replay agrees (fix round 5): the "
           "rolled-back nursery's bare presentation "
-          "opens an ordinary candidacy",
-          r["merged"] is False and "refiling" not in cand)
+          "still names the refusal -- the split pass "
+          "discharges nothing in replay either",
+          _raises(lambda: m.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
     m2 = Nursery()
     m2.rollback(snap)
     r2 = m2.promote("twin-h", actor="real-src")
     check("pinFG10: replay agrees on the direct road "
-          "too: the rolled-back duplicate promotes",
-          r2["eligible"]
-          and m2.status("twin-h") == "working")
+          "too: the rolled-back duplicate's road stays "
+          "closed to the split pass",
+          not r2["eligible"]
+          and any("refused" in x for x in r2["reasons"]))
 
 
 def pin_fg11_amendment8_partial_record_inherits():
@@ -5740,14 +5787,15 @@ def pin_fg18_condition2_independent_control():
           r["eligible"] and n.status("twin-h") == "working")
     n, ref = _fg_refused_twin("inadmissibility")
     _fg_split_pass_copy(n, ref)
-    r = n.present("twin-h", actor="filer-h",
-                  sources=[("real-src", "fire is hot")])
-    cand = n.candidacies("twin-h")[-1]
-    check("pinFG18: and the independent pass still "
-          "opens the bare presentation, no section-5 "
-          "declaration",
-          r["merged"] is False and "refiling" not in cand
-          and "materiality" not in cand)
+    check("pinFG18: but split across two packets the "
+          "same independent hands discharge nothing "
+          "(fix round 5): no single source passed both "
+          "checks, and the bare presentation still "
+          "names the refusal",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
 
 
 def pin_fg19_condition2_replay_root_recorded():
@@ -5828,10 +5876,16 @@ def _fg_refiling_live(n, ref, mechanics, actor="checker-1"):
               line="the same words, from the source "
                    "that holds them")
     for check_name, result in mechanics:
+        receipt = {}
+        if result == "pass":
+            receipt = {
+                "source_version": "real-src-v1",
+                "location": "real-src, the quoted "
+                            "passage"}
         n.record_mechanics(
             "twin-h", check=check_name, result=result,
             actor=actor, code="mech-v1",
-            canon="fold-v1")
+            canon="fold-v1", **receipt)
     return n
 
 
@@ -6015,6 +6069,152 @@ def pin_fg34_ruling2_replay_agrees():
               reason="too soon")))
 
 
+# --- Slice F fix round 5 pins (FG35-), Dec 27, 2026:
+# Claude's two probe defects on the Amendment 8
+# discharge. FG35 is her named pin for the first:
+# the split pass. FG36 pins the second: the anchor
+# receipt on the line itself. -----------------------
+
+
+def pin_fg35_split_pass_two_sources_no_discharge():
+    # Claude's pin, named in her probe reply (Dec 27,
+    # 2026): two packets, two different sources, one
+    # pass on each, and no discharge. Containment
+    # passes against real-src on the first packet;
+    # fidelity passes against real-src-2 on the
+    # second. Both lines are true, both checkers are
+    # independent hands, both receipts complete --
+    # and still no single source passed both checks,
+    # so the inheritance stands. On ba304d6 this pin
+    # FAILS: the cross-candidacy judge read the two
+    # passes whole and the bare presentation opened
+    # an ordinary candidacy.
+    from nursery import _packet_version
+    n, ref = _fg_refused_twin("inadmissibility")
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot",
+              "real-src-2", parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the same words, from the source "
+                   "that holds them")
+    n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1", source_version="real-src-v1",
+        location="real-src, the quoted passage")
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src-2", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the second source, unjudged")
+    n.record_mechanics(
+        "twin-h", check="fidelity", result="pass",
+        actor="checker-2", code="mech-v1",
+        canon="fold-v1",
+        source_version="real-src-2-v1",
+        location="real-src-2, the quoted passage")
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    check("pinFG35: two packets, two sources, one "
+          "pass on each: the bare presentation still "
+          "names the refusal -- no discharge",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG35: and the direct road stays closed "
+          "to the split pass",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+    m = Nursery()
+    m.rollback(n.snapshot())
+    r2 = m.promote("twin-h", actor="real-src")
+    check("pinFG35: replay agrees: the rolled-back "
+          "road stays closed to the split pass",
+          not r2["eligible"]
+          and any("refused" in x for x in r2["reasons"]))
+
+
+def pin_fg36_receiptless_pass_ends_nothing():
+    # The anchor receipt (design section 2; Claude's
+    # second probe defect): a pass line without the
+    # source's version and where the quote was found
+    # ends nothing. The live door refuses to record
+    # such a pass at all; a snapshot carrying one
+    # (the pre-round-5 line shape, well-formed as
+    # data) is re-judged in replay: a discharge
+    # claimed on receipt-less lines no longer
+    # verifies, and with the claim of discharge
+    # removed the same lines open no road either.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, ())
+    check("pinFG36: the live door refuses a passing "
+          "source check without its anchor receipt",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment",
+              result="pass", actor="checker-1",
+              code="mech-v1", canon="fold-v1"),
+              "anchor receipt"))
+    check("pinFG36: the receipt's two fields travel "
+          "together",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment",
+              result="pass", actor="checker-1",
+              code="mech-v1", canon="fold-v1",
+              source_version="real-src-v1"),
+              "travel together"))
+    check("pinFG36: and no receipt rides a "
+          "non-source check",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="witness", result="pass",
+              actor="checker-1", code="mech-v1",
+              canon="fold-v1",
+              source_version="real-src-v1",
+              location="real-src, the quoted passage"),
+              "only on a source check"))
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG36: control: the same pass WITH its "
+          "receipt discharges as ruled",
+          cand["materiality"] == "discharged")
+
+    def strip_receipts(state):
+        for c in state["candidacies"]["twin-h"]:
+            for line in c["packet"]["mechanics"]:
+                line.pop("source_version", None)
+                line.pop("location", None)
+    snap = _forge_snap(n, strip_receipts)
+    check("pinFG36: a discharge claimed on "
+          "receipt-less lines no longer verifies: "
+          "rollback refuses it",
+          _raises(lambda: Nursery().rollback(snap),
+                  "does not recompute"))
+
+    def strip_and_unclaim(state):
+        strip_receipts(state)
+        for c in state["candidacies"]["twin-h"]:
+            if c.get("materiality") == "discharged":
+                c["materiality"] = "pending"
+    snap2 = _forge_snap(n, strip_and_unclaim)
+    m = Nursery()
+    m.rollback(snap2)
+    m.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    r = m.promote("twin-h", actor="real-src")
+    check("pinFG36: and with the claim removed, the "
+          "receipt-less lines themselves open no "
+          "road: the rolled-back nursery's direct "
+          "road stays closed",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
 def _fh_refused_c1():
     """Grok's repro base (fix round 3): a working
     shelf, and c1 -- 'sky is blue' filed from src1 --
@@ -6063,10 +6263,14 @@ def _fh_refiling_c2(n, ref_hash, roots=("bob",)):
 def _fh_pass(n, claim, actor="x_checker"):
     n.record_mechanics(claim, check="containment",
                        result="pass", actor=actor,
-                       code="c1", canon="c")
+                       code="c1", canon="c",
+                       source_version="src-v1",
+                       location="the source, whole")
     n.record_mechanics(claim, check="fidelity",
                        result="pass", actor=actor,
-                       code="c2", canon="c")
+                       code="c2", canon="c",
+                       source_version="src-v1",
+                       location="the source, whole")
     return n
 
 
@@ -7138,6 +7342,8 @@ if __name__ == "__main__":
     pin_fg32_ruling2_withdrawal_after_discharge()
     pin_fg33_ruling2_merits_refiling_unchanged()
     pin_fg34_ruling2_replay_agrees()
+    pin_fg35_split_pass_two_sources_no_discharge()
+    pin_fg36_receiptless_pass_ends_nothing()
     pin_fh1_third_twin_direct_road()
     pin_fh2_third_twin_replay_agrees()
     pin_fh3_forged_discharge_post_present_root()

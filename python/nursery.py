@@ -500,9 +500,42 @@ def _snapshot_type_fault(state):
                         f"a mooted outcome without a moot record")
 
             def _mech_line_ok(line):
-                return isinstance(line, dict) and set(line) == {
+                if not isinstance(line, dict):
+                    return False
+                keys = set(line)
+                # Two shapes stand: the line as every
+                # door wrote it before Amendment 8 fix
+                # round 5, and the same line carrying
+                # its anchor receipt (design section 2:
+                # source identity and version, where
+                # found, normalisation applied) -- the
+                # source's version and where the quote
+                # was found, riding only on a source
+                # check's line, the only lines the live
+                # door writes them on. A legacy line is
+                # well-formed data; it simply counts for
+                # nothing at the discharge judges, which
+                # read the receipt for themselves
+                # (_pass_line_counts), so an old
+                # snapshot replays without crashing and
+                # its discharges are re-judged.
+                receipt = keys == {
                     "check", "result", "checker", "code",
-                    "canon"} \
+                    "canon"}
+                if keys == {
+                        "check", "result", "checker", "code",
+                        "canon", "source_version",
+                        "location"}:
+                    receipt = line["check"] in (
+                        "containment", "fidelity") \
+                        and _identity_has_substance(
+                            line["source_version"]) \
+                        and len(
+                            line["source_version"]) <= 128 \
+                        and _identity_has_substance(
+                            line["location"]) \
+                        and len(line["location"]) <= 512
+                return receipt \
                     and line["check"] in (
                         "containment", "fidelity", "duplicate",
                         "witness") \
@@ -1481,6 +1514,31 @@ def _checker_independent(checker, root_pairs, filer_pairs):
                    for rp in root_pairs) \
         and not any(_pair_overlap(checker, f)
                     for f in filer_pairs)
+
+
+def _pass_line_counts(line):
+    """Whether a mechanics line is a pass that can end
+    anything (Amendment 8, fix round 5): its result is
+    pass AND it carries its anchor receipt -- the
+    source's version and where the quote was found
+    (design section 2: the receipt is source identity
+    and version, where found, and the normalisation
+    applied; the line's canon field is the
+    normalisation, its packet names the source). A
+    pass line without the receipt -- every line
+    written before fix round 5, and any forged line
+    that omits the fields -- ends nothing: the
+    discharge judges fail closed on it, live and
+    replay alike, and replay re-judges an old
+    snapshot's discharges rather than honouring or
+    crashing on them. Vesper named the gap in her
+    design read of the discharge (her item 3); Claude
+    ruled it an unmet condition on the probe return."""
+    return isinstance(line, dict) \
+        and line.get("result") == "pass" \
+        and _identity_has_substance(
+            line.get("source_version")) \
+        and _identity_has_substance(line.get("location"))
 
 
 def _pair_producible(pair):
@@ -4121,7 +4179,8 @@ class Nursery:
                           "duplicate", "witness")
 
     def record_mechanics(self, claim_key, *, check, result,
-                         actor, code, canon):
+                         actor, code, canon,
+                         source_version=None, location=None):
         """Record a mechanics result on the live candidacy's
         packet (design sections 2 and 4): a signed checker
         line -- the check kind, its result, the checker's
@@ -4134,7 +4193,27 @@ class Nursery:
         refusal's grounds are read from the latest line per
         check when the refusal executes. A line is
         evidence-since like any packet material: it stales
-        holds."""
+        holds.
+
+        The anchor receipt (design section 2; Amendment 8
+        fix round 5): a source check's line may carry the
+        source's version and where the quote was found
+        (source_version, location -- the receipt's other
+        two parts are the packet's source identity and
+        the line's canon). The recording rule, decided
+        with the round: the two fields travel together,
+        ride only on a source check's line (containment
+        or fidelity), and are REQUIRED on a passing
+        source check -- a pass is the only line that can
+        end an inheritance, and it must carry the whole
+        receipt at the moment it is recorded. A fail or
+        a could-not-run may carry them or not: a fail is
+        a finding read off the packet it rests on, and a
+        could-not-run may have no location because the
+        source could not be reached. The discharge
+        judges enforce the same rule from the other
+        side: a pass line lacking the receipt ends
+        nothing (_pass_line_counts)."""
         claim_key = _label(claim_key, "claim_key")
         actor_keys = _label_keys(actor, "actor")
         if actor_keys[1] == "dot":
@@ -4158,15 +4237,55 @@ class Nursery:
                     "identity: a string of real characters "
                     "<= 128 chars -- control and format "
                     "characters alone name nothing")
+        if (source_version is None) != (location is None):
+            raise ValueError(
+                "the anchor receipt's two fields travel "
+                "together: a source's version and where "
+                "the quote was found, both or neither "
+                "(design section 2)")
+        if source_version is not None:
+            if check not in self._SOURCE_CHECKS:
+                raise ValueError(
+                    "an anchor receipt rides only on a "
+                    "source check's line: containment or "
+                    "fidelity (design section 2)")
+            if not _identity_has_substance(source_version) \
+                    or len(source_version) > 128:
+                raise ValueError(
+                    "a mechanics line carries its source "
+                    "version: a string of real characters "
+                    "<= 128 chars -- control and format "
+                    "characters alone name nothing")
+            if not _identity_has_substance(location) \
+                    or len(location) > 512:
+                raise ValueError(
+                    "a mechanics line carries where the "
+                    "quote was found: a string of real "
+                    "characters <= 512 chars -- control "
+                    "and format characters alone name "
+                    "nothing")
         if claim_key not in self.associations:
             raise ValueError(f"unknown claim {claim_key!r}")
         cand = self._live_candidacy(claim_key)
         if cand is None:
             raise ValueError(
                 "no live candidacy stands on this claim")
+        if check in self._SOURCE_CHECKS \
+                and result == "pass" \
+                and source_version is None:
+            raise ValueError(
+                "a passing source check carries its "
+                "anchor receipt: the source's version "
+                "and where the quote was found (design "
+                "section 2) -- a pass without the "
+                "receipt ends nothing, so it is not "
+                "recorded as one")
         line = {"check": check, "result": result,
                 "checker": [actor_keys[0], actor_keys[1]],
                 "code": code, "canon": canon}
+        if source_version is not None:
+            line["source_version"] = source_version
+            line["location"] = location
         cand["packet"]["mechanics"].append(line)
         if cand.get("materiality") == "pending" \
                 and (cand.get("refiling") or {}).get(
@@ -4657,17 +4776,34 @@ class Nursery:
 
     def _own_pass_on_record(self, claim_key):
         """Amendment 8: the claim's own recorded mechanics
-        pass -- the latest line per check across the
-        packets of the claim's OWN candidacies, in
-        candidacy order, reading pass for BOTH containment
-        and fidelity. A mechanics line is packet material:
-        a line on the claim's own packet is a check on the
-        claim's own filing, its own source and its own
-        quote, as a refusal's grounds are read from the
-        latest lines on the packet it rests on (refuse()).
-        Absent, partial, failing and could-not-run lines
-        all leave the question open: the pass stands only
-        when both checks' latest word is pass.
+        pass -- SOME ONE packet of the claim's OWN
+        candidacies whose latest line per check reads
+        pass for BOTH containment and fidelity. A
+        mechanics line is packet material: a line on the
+        claim's own packet is a check on the claim's own
+        filing, its own source and its own quote, as a
+        refusal's grounds are read from the latest lines
+        on the packet it rests on (refuse()). Absent,
+        partial, failing and could-not-run lines all
+        leave the question open: within a packet, the
+        latest line per check governs, exactly as at a
+        refusal's execution.
+
+        Packet-local (fix round 5, Claude's defect call
+        on the probe return, Dec 27, 2026): the two
+        governing lines must stand on the SAME packet.
+        Patrick's sentence decides it -- the quote must
+        pass "containment and fidelity in its own
+        source", singular -- and reading 7 said the
+        same. The cross-candidacy reading this replaces
+        let a containment pass on one packet (one quote,
+        one source) combine with a fidelity pass on
+        another, though no single source had passed
+        both; two honest lines, and the direct road
+        opened on neither's evidence. Each packet now
+        stands or falls on its own lines: a fail on a
+        second packet speaks about that packet's quote
+        and source, not about the first packet's pass.
 
         Condition 2 (Claude's reading on fix round 2,
         built in fix round 2b): the governing line for
@@ -4687,27 +4823,34 @@ class Nursery:
         roots of its own counts the keeper as its root,
         as the keeper-born exception counts it. The
         line carries the checker's identity (its
-        checker pair); the anchor receipt is the packet
-        the line stands on (reading 7). A self-recorded
-        latest pass leaves the pass unproven, failing
-        closed under the latest-line discipline: an
-        earlier independent pass does not rescue it,
-        exactly as a later fail overrides an earlier
-        pass."""
-        latest = {}
-        for c in self._candidacies.get(claim_key, []):
-            for line in c["packet"]["mechanics"]:
-                latest[line["check"]] = line
+        checker pair) and, since fix round 5, its
+        anchor receipt on the line itself: a governing
+        pass line without the receipt counts for
+        nothing (_pass_line_counts). A self-recorded
+        latest pass leaves the packet's pass unproven,
+        failing closed under the latest-line discipline:
+        an earlier independent pass on the same packet
+        does not rescue it, exactly as a later fail
+        overrides an earlier pass."""
         root_pairs, filers = self._independence_sets(
             claim_key)
-        for k in ("containment", "fidelity"):
-            line = latest.get(k)
-            if line is None or line.get("result") != "pass" \
-                    or not _checker_independent(
-                        line.get("checker"), root_pairs,
-                        filers):
-                return False
-        return True
+        for c in self._candidacies.get(claim_key, []):
+            latest = {}
+            for line in c["packet"]["mechanics"]:
+                latest[line["check"]] = line
+            packet_pass = True
+            for k in ("containment", "fidelity"):
+                line = latest.get(k)
+                if line is None \
+                        or not _pass_line_counts(line) \
+                        or not _checker_independent(
+                            line.get("checker"), root_pairs,
+                            filers):
+                    packet_pass = False
+                    break
+            if packet_pass:
+                return True
+        return False
 
     def _independence_sets(self, claim_key):
         """The pairs a mechanics checker must be
@@ -4732,12 +4875,16 @@ class Nursery:
     def _packet_pass_independent(self, claim_key, cand):
         """The independent pass on ONE candidacy's own
         packet: the latest line per check on this
-        packet, both reading pass, each governing line
-        recorded by a hand independent of the claim
-        (condition 2). The section-5 discharge reads
-        the pass here, on the re-filing's own packet,
-        where the exemption reads it across the claim's
-        candidacies (_own_pass_on_record)."""
+        packet, both counting as passes
+        (_pass_line_counts: pass, with the anchor
+        receipt on the line -- fix round 5), each
+        governing line recorded by a hand independent
+        of the claim (condition 2). The section-5
+        discharge reads the pass here, on the
+        re-filing's own packet; the exemption reads it
+        packet by packet across the claim's candidacies
+        (_own_pass_on_record) -- the same packet-local
+        rule since fix round 5."""
         latest = {}
         for line in cand["packet"]["mechanics"]:
             latest[line["check"]] = line
@@ -4745,7 +4892,8 @@ class Nursery:
             claim_key)
         for k in ("containment", "fidelity"):
             line = latest.get(k)
-            if line is None or line.get("result") != "pass" \
+            if line is None \
+                    or not _pass_line_counts(line) \
                     or not _checker_independent(
                         line.get("checker"), root_pairs,
                         filers):
@@ -6488,6 +6636,15 @@ class Nursery:
             complete, so the judge is a prefix judge: a
             later line does not unwrite it, as a later
             line does not unwrite a reopened verdict.
+            A governing line counts only as a pass with
+            its anchor receipt on it (_pass_line_counts,
+            fix round 5), exactly as the live trigger
+            reads it: a discharge recorded on
+            receipt-less lines -- every discharge written
+            before the round -- does not verify here,
+            and the candidacy's stored "discharged"
+            materiality is refused the same way a
+            suppressed or forged one is.
 
             The independence half of the judgment is
             read against the roots of the CANDIDACY'S
@@ -6612,8 +6769,8 @@ class Nursery:
             latest = {}
             for line in sc["packet"]["mechanics"]:
                 latest[line["check"]] = line
-                if all(latest.get(k, {}).get(
-                        "result") == "pass"
+                if all(k in latest
+                       and _pass_line_counts(latest[k])
                        and _checker_independent(
                            latest[k].get("checker"),
                            root_pairs, filers)
@@ -6625,13 +6782,23 @@ class Nursery:
         def own_pass_state(claim, upto):
             """Amendment 8, replayed (live
             _own_pass_on_record): the claim's own recorded
-            pass -- the latest mechanics line per check
-            across the packets of the claim's own state
-            candidacies opened before event index `upto`,
-            pass for both containment and fidelity. Judged
-            only from records the replay has already
-            opened, never from a record the event under
-            judgment could itself have written.
+            pass -- SOME ONE packet of the claim's own
+            state candidacies opened before event index
+            `upto` whose latest mechanics line per check
+            counts as a pass for both containment and
+            fidelity. Packet-local since fix round 5,
+            exactly as live judges it: the two governing
+            lines must stand on the same packet, and a
+            governing line counts only with its anchor
+            receipt on it (_pass_line_counts) -- a
+            legacy line without the receipt ends
+            nothing here either, so an old snapshot's
+            split or receipt-less discharges are
+            re-judged, never honoured and never crashed
+            on. Judged only from records the replay has
+            already opened, never from a record the
+            event under judgment could itself have
+            written.
             Condition 2, replayed (fix round 2b): the
             governing line's checker must be independent
             of the claim -- overlapping neither a root
@@ -6644,30 +6811,38 @@ class Nursery:
             filers are the filers of the candidacies
             whose packets supply the lines, and the
             roots are the ones replay has seen."""
-            latest = {}
             filers = []
+            packets = []
             for sc in state["candidacies"].get(claim, []):
                 opened = replay_open_index.get(
                     (claim, sc["number"]))
                 if opened is None or opened >= upto:
                     continue
                 filers.append(sc["filer"])
-                for line in sc["packet"]["mechanics"]:
-                    latest[line["check"]] = line
+                packets.append(sc)
             root_pairs = {tuple(p) for p in
                           roots_seen(claim)}
             if not root_pairs and \
                     replay_keeper_only_roots(claim):
                 root_pairs.add(KEEPER_KEYS)
-            for k in ("containment", "fidelity"):
-                line = latest.get(k)
-                if line is None \
-                        or line.get("result") != "pass" \
-                        or not _checker_independent(
-                            line.get("checker"), root_pairs,
-                            filers):
-                    return False
-            return True
+            for sc in packets:
+                latest = {}
+                for line in sc["packet"]["mechanics"]:
+                    latest[line["check"]] = line
+                packet_pass = True
+                for k in ("containment", "fidelity"):
+                    line = latest.get(k)
+                    if line is None \
+                            or not _pass_line_counts(
+                                line) \
+                            or not _checker_independent(
+                                line.get("checker"),
+                                root_pairs, filers):
+                        packet_pass = False
+                        break
+                if packet_pass:
+                    return True
+            return False
 
         def replay_addressee(claim, before=None):
             """_addressee_of over the STATE candidacies:
