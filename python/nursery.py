@@ -441,10 +441,12 @@ def _snapshot_type_fault(state):
                           "outcome"}
             if not _base_keys <= set(c) <= _base_keys | {
                     "moot", "notes", "refusal", "not_reopened",
-                    "refiling", "materiality"} \
+                    "refiling", "materiality",
+                    "withdrawals"} \
                     or set(packet) != {"sources",
                                        "associations",
-                                       "mechanics"} \
+                                       "mechanics",
+                                       "source_flags"} \
                     or not packet["sources"] \
                     or not all(
                         isinstance(s, list) and len(s) == 2
@@ -514,6 +516,66 @@ def _snapshot_type_fault(state):
                                for x in packet["mechanics"]):
                 return (f"candidacy of {key!r} is malformed: "
                         f"its mechanics lines are")
+            # Source-gone flags (design section 6): an
+            # attributed evidence record in its own
+            # structure -- the packet's own source, the
+            # flagging peer, a source-reading check, its
+            # result, and the mechanics identity that ran
+            # it. A flag on a source the packet does not
+            # carry is an orphan and refuses with the
+            # rest.
+            def _flag_line_ok(line):
+                return isinstance(line, dict) \
+                    and set(line) == {
+                        "source", "actor", "check", "result",
+                        "code", "canon"} \
+                    and _pair_of_str(line["source"]) \
+                    and _pair_of_str(line["actor"]) \
+                    and "dot" not in line["actor"] \
+                    and line["check"] in (
+                        "containment", "fidelity") \
+                    and line["result"] in (
+                        "could-not-run", "pass") \
+                    and _identity_has_substance(
+                        line["code"]) \
+                    and len(line["code"]) <= 128 \
+                    and _identity_has_substance(
+                        line["canon"]) \
+                    and len(line["canon"]) <= 128 \
+                    and any(_pair_overlap(
+                                line["source"], list(s[0]))
+                            for s in packet["sources"])
+            if not isinstance(packet["source_flags"], list) \
+                    or not all(_flag_line_ok(x)
+                               for x in
+                               packet["source_flags"]):
+                return (f"candidacy of {key!r} is malformed: "
+                        f"its source-gone flags are")
+            # Withdrawals (design section 6): the act's
+            # record on the candidacy -- the root's pair,
+            # the canonical reason text in hashed state,
+            # and its digest, which must be the text's own
+            # digest and never the empty reason's.
+            if "withdrawals" in c:
+                wds = c["withdrawals"]
+                if not isinstance(wds, list) or not wds \
+                        or not all(
+                            isinstance(w, dict) and set(w)
+                            == {"actor", "reason",
+                                "reason_digest"}
+                            and _pair_of_str(w["actor"])
+                            and "dot" not in w["actor"]
+                            and _reason_canonical(w["reason"])
+                            and w["reason_digest"]
+                            == hashlib.sha256(
+                                _clean_reason(w["reason"])
+                                .encode("utf-8")).hexdigest()
+                            and w["reason_digest"]
+                            != _EMPTY_REASON_DIGEST
+                            for w in wds):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its withdrawal "
+                            f"records are")
             if "notes" in c:
                 notes = c["notes"]
                 if not isinstance(notes, list) or not notes \
@@ -3183,6 +3245,130 @@ class Nursery:
         import copy as _copy
         return {"moot": _copy.deepcopy(record)}
 
+    # -- joint 3: lapse by events (Dec 26, 2026) --------------
+
+    def _root_groups(self, claim_key):
+        """The claim's birth-root groups (design section
+        6): the creation roots -- the first observation's
+        roots, the set every act in this joint reads as
+        the birth roots -- grouped by key equivalence, so
+        one identity's pairs and bridge spellings count
+        as one root. A keeper-born claim whose birth
+        minted no roots of its own (a parents=None birth
+        the keeper sourced) counts the keeper as its
+        single root, as the keeper-born exception counts
+        it everywhere else in the joint."""
+        pairs = self._creation_roots(claim_key)
+        if pairs:
+            _names, groups = _group_pairs(pairs)
+            return groups
+        if self._keeper_only_roots(claim_key):
+            return {KEEPER: frozenset({KEEPER_KEYS})}
+        return {}
+
+    def withdraw(self, claim_key, *, actor, reason):
+        """Withdraw the claim's live candidacy (design
+        sections 1 and 6): by a birth root, actor and
+        reason on the event, the reason's text on the
+        candidacy's record and its digest on the event.
+        One root of many withdrawing records that root's
+        withdrawal and the candidacy stands on the
+        remaining roots; when the last root withdraws the
+        candidacy ends -- outcome "withdrawn" -- and does
+        not fall through to the empty-roots keeper gate.
+        Withdrawal is never recorded as a refusal. A
+        root's withdrawal is from the candidacy, not from
+        the claim: its standing on the claim is unchanged.
+        While a re-filing's materiality stands open the
+        materiality verdict is the candidacy's first act,
+        and withdrawal waits with every other act."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: dot withdraws nothing, "
+                "and no caller may sign under that name")
+        if not isinstance(reason, str) or not reason.strip() \
+                or len(reason) > 10000:
+            raise ValueError(
+                "reason must be a non-empty string "
+                "<= 10000 chars")
+        cleaned = _clean_reason(reason)
+        digest = hashlib.sha256(
+            cleaned.encode("utf-8")).hexdigest()
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        if cand.get("materiality") == "pending":
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any withdrawal: the materiality verdict "
+                "is this candidacy's first act (design "
+                "section 5)")
+        groups = self._root_groups(claim_key)
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        mine = None
+        for members in groups.values():
+            if any(_pair_overlap(actor_pair, list(p))
+                   for p in members):
+                mine = members
+                break
+        if mine is None:
+            raise ValueError(
+                "only a birth root of the claim may "
+                "withdraw its candidacy (design section 6)")
+        done = cand.get("withdrawals") or []
+        if any(any(_pair_overlap(w["actor"], list(p))
+                   for p in mine) for w in done):
+            raise ValueError(
+                "this root has already withdrawn from "
+                "the candidacy")
+        record = {"actor": actor_pair, "reason": cleaned,
+                  "reason_digest": digest}
+        cand.setdefault("withdrawals", []).append(record)
+        self.events.append(("withdraw", claim_key,
+                            actor_keys[1], actor_keys[0],
+                            digest))
+        ended = all(
+            any(any(_pair_overlap(w["actor"], list(p))
+                    for p in members)
+                for w in cand["withdrawals"])
+            for members in groups.values())
+        if ended:
+            cand["outcome"] = "withdrawn"
+        return {"withdrawal": _copy.deepcopy(record),
+                "ended": ended,
+                "candidacy": cand["number"]}
+
+    def _withdrawal_closed(self, claim_key, cand):
+        """Whether this withdrawn candidacy leaves the
+        direct road closed (design sections 1, 5 and 6):
+        a promote or refuse verdict was signed on it --
+        a hold alone does not lock the exit -- or the
+        candidacy answered an outcome that had closed
+        the road itself, a refusal or a mooting, or a
+        withdrawal that left it closed. A road closed by
+        an earlier candidacy is not reopened by
+        withdrawing a later one."""
+        for rec in self._verdicts.get(claim_key, []):
+            if rec["candidacy"] == cand["number"] \
+                    and rec["value"] in ("promote", "refuse"):
+                return True
+        ref = cand.get("refiling")
+        if ref is not None:
+            prior = self._candidacies[ref["prior_claim"]][
+                ref["prior_candidacy"] - 1]
+            if prior["outcome"] in ("refused", "mooted"):
+                return True
+            if prior["outcome"] == "withdrawn":
+                return self._withdrawal_closed(
+                    ref["prior_claim"], prior)
+        return False
+
     # -- joint 3: refusal and re-filing (Dec 26, 2026) --------
 
     _MECHANICS_CHECKS = ("containment", "fidelity",
@@ -3238,6 +3424,129 @@ class Nursery:
         cand["packet"]["mechanics"].append(line)
         import copy as _copy
         return _copy.deepcopy(line)
+
+    # The checks that read a source: a source-gone flag's
+    # evidence is one of these, run by mechanics on the
+    # named source (design section 6).
+    _SOURCE_CHECKS = ("containment", "fidelity")
+
+    def flag_source(self, claim_key, *, source, actor,
+                    check, result, code, canon):
+        """Set a source-gone flag -- or its counter-flag --
+        on a source of the live candidacy's packet (design
+        section 6). A flag is not a status and not a lapse:
+        any peer who finds a candidate's source dead may
+        set it, with the failed check as its evidence --
+        a mechanics check, containment or fidelity, that
+        could not run on that source. A counter-flag
+        stands on the same terms: a successful re-check,
+        result "pass", and the latest flag per source
+        governs which stands. A "fail" result is refused
+        as flag evidence: a fail is a finding about the
+        quote, never evidence the source is gone -- a
+        dead source fails nothing, it flags. The flag is
+        packet material, like a mechanics line: it stales
+        a hold, as any new evidence does, and it never
+        stales a promote or refuse verdict by arriving;
+        its teeth are the execution wait of section 6,
+        computed by _source_wait."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate flags nothing, "
+                "and no caller may sign under that name")
+        if check not in self._SOURCE_CHECKS:
+            raise ValueError(
+                "a source-gone flag carries a check that "
+                "reads the source: containment or fidelity "
+                "(design section 6)")
+        if result not in ("could-not-run", "pass"):
+            raise ValueError(
+                "a source-gone flag's evidence is a check "
+                "that could not run on the source; a "
+                "counter-flag's is a successful re-check "
+                "-- a fail is a finding about the quote, "
+                "never evidence the source is gone "
+                "(design section 6)")
+        for name, value in (("code", code),
+                            ("canon", canon)):
+            if not _identity_has_substance(value) \
+                    or len(value) > 128:
+                raise ValueError(
+                    f"a source-gone flag carries its "
+                    f"{name} identity: a string of real "
+                    "characters <= 128 chars -- control "
+                    "and format characters alone name "
+                    "nothing")
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        source_keys = _label_keys(source, "source")
+        entry = None
+        for s in cand["packet"]["sources"]:
+            if _pair_overlap(list(source_keys), list(s[0])):
+                entry = s
+                break
+        if entry is None:
+            raise ValueError(
+                "the flag names a source the packet does "
+                f"not carry: {source!r}")
+        record = {"source": list(entry[0]),
+                  "actor": [actor_keys[0], actor_keys[1]],
+                  "check": check, "result": result,
+                  "code": code, "canon": canon}
+        cand["packet"]["source_flags"].append(record)
+        return {"flag": _copy.deepcopy(record)}
+
+    def _gone_sources(self, cand):
+        """The packet's sources standing flagged gone
+        (design section 6), as full keys: the latest flag
+        per source governs, and a counter-flag -- a
+        successful re-check -- clears the source."""
+        gone = set()
+        flags = cand["packet"].get("source_flags") or []
+        for entry in cand["packet"]["sources"]:
+            latest = None
+            for f in flags:
+                if _pair_overlap(f["source"], list(entry[0])):
+                    latest = f
+            if latest is not None \
+                    and latest["result"] == "could-not-run":
+                gone.add(entry[0][1])
+        return gone
+
+    def _source_wait(self, claim_key, cand, verdict_rec):
+        """The source-gone execution wait (design section
+        6), as a refusal reason, or None: where a source
+        a signed verdict relied upon stands flagged gone
+        on a mechanics failed check, execution waits for
+        re-signing against the current packet. A verdict
+        signed against the packet as it now stands --
+        flag aboard -- is under no wait: its grader saw
+        the flag and signed anyway. A successful
+        re-check clears the wait at any time."""
+        if verdict_rec is None:
+            return None
+        gone = self._gone_sources(cand)
+        if not gone:
+            return None
+        if verdict_rec["packet_version"] == _packet_version(
+                cand["packet"]):
+            return None
+        for kind, key in verdict_rec["relied_upon"]:
+            if kind == "src" and key in gone:
+                return ("a source this verdict relied "
+                        "upon stands flagged gone on a "
+                        "mechanics failed check: execution "
+                        "waits for re-signing against the "
+                        "current packet, or a successful "
+                        "re-check (joint 3, section 6)")
+        return None
 
     def refuse(self, claim_key, *, actor):
         """Execute a governing refuse verdict (design
@@ -3356,6 +3665,16 @@ class Nursery:
                     "cites may not execute it: the refusal "
                     "would rest on the executor's own claim "
                     "(design section 4)")
+        # The source-gone wait (design section 6):
+        # authority stands, and still the execution waits
+        # if a source the verdict relied upon has died
+        # since it was signed -- before any ground is
+        # computed into the record and before the empty
+        # shelf can write its note.
+        wait = self._source_wait(claim_key, cand,
+                                 verdict_rec)
+        if wait is not None:
+            raise ValueError(wait)
         # Authority stands; only now do the grounds
         # speak -- and the empty shelf writes its note.
         if ground == "merits" and not citations:
@@ -3520,26 +3839,30 @@ class Nursery:
         actor_pair = [actor_keys[0], actor_keys[1]]
         gov = self.governing(claim_key)
         if gov["conflict"]:
-            if self._is_decider(claim_key, cand, actor_pair,
-                                gov):
-                return None
-            return ("promote and refuse verdicts both stand "
-                    "on this candidacy: execution belongs to "
-                    "the decider, and no one else walks either "
-                    "verdict through the door (joint 3, "
-                    "section 2)")
-        if gov["promote"] is None:
+            if not self._is_decider(claim_key, cand,
+                                    actor_pair, gov):
+                return ("promote and refuse verdicts both "
+                        "stand on this candidacy: execution "
+                        "belongs to the decider, and no one "
+                        "else walks either verdict through "
+                        "the door (joint 3, section 2)")
+        elif gov["promote"] is None:
             return ("a live candidacy closes the direct road: "
                     "while an examination is open, the claim "
                     "exits quarantine only through the door, on "
                     "a verdict (joint 3, section 1)")
-        if any(_pair_overlap(actor_pair, rec["grader"])
-               for rec in gov["promote_all"]):
+        elif any(_pair_overlap(actor_pair, rec["grader"])
+                 for rec in gov["promote_all"]):
             return ("a grader may not execute a verdict they "
                     "signed: the verdict proposes, a distinct "
                     "standing holder disposes (joint 3, "
                     "section 3)")
-        return None
+        # The source-gone wait (design section 6): the
+        # verdict that would execute may not execute over
+        # a relied-upon source that died after it was
+        # signed, until it is re-signed or re-checked.
+        return self._source_wait(claim_key, cand,
+                                 gov["promote"])
 
     def _is_decider(self, claim_key, cand, actor_pair, gov):
         """The conflict decider (design section 2): the
@@ -3562,8 +3885,9 @@ class Nursery:
         table), as a promote() refusal reason, or None:
         promoted -- the duplicate is mooted-for by the claim
         that now stands; mooted-for -- mooted-for by the same
-        settler; mooted-against -- the road stays closed.
-        Refused and withdrawn fates land with their slices."""
+        settler; mooted-against -- the road stays closed;
+        withdrawn -- the road stands as the withdrawal left
+        the original's."""
         fate = None
         own_birth = self._birth_record(claim_key)
         for other, cands in self._candidacies.items():
@@ -3608,6 +3932,18 @@ class Nursery:
                             "refusal is permanent; the road "
                             "back is a re-filing that answers "
                             "it (joint 3, sections 4 and 5)")
+                elif c["outcome"] == "withdrawn" and \
+                        self._withdrawal_closed(other, c):
+                    # The fate table's withdrawal row
+                    # (design section 2): the duplicate's
+                    # road stands as the withdrawal left
+                    # the original's -- and this withdrawal
+                    # left it closed.
+                    fate = ("withdrawn: the candidacy it "
+                            "duplicated was withdrawn, and "
+                            "the withdrawal left the direct "
+                            "road closed (joint 3, sections "
+                            "1, 2 and 6)")
         return fate
 
     def _live_duplicate_of(self, claim_key):
@@ -3869,6 +4205,16 @@ class Nursery:
                     "closed; the road back is a "
                     "re-presentation (joint 3, sections 5 "
                     "and 6)")
+        if kind == "withdrawal" and self._withdrawal_closed(
+                claim_key, addr[0]):
+            return ("withdrawn: the candidacy was "
+                    "withdrawn, and the withdrawal left "
+                    "the direct road closed -- a decision "
+                    "verdict stood signed on it, or an "
+                    "outcome it answered had closed the "
+                    "road itself; the road back is a "
+                    "re-presentation (joint 3, sections 1, "
+                    "5 and 6)")
         return None
 
     def present(self, claim_key, *, actor, sources,
@@ -4113,7 +4459,8 @@ class Nursery:
                 "filer": [actor_keys[0], actor_keys[1]],
                 "packet": {"sources": packet_sources,
                            "associations": packet_assocs,
-                           "mechanics": []},
+                           "mechanics": [],
+                           "source_flags": []},
                 "contributors": [], "duplicates": [],
                 "outcome": None}
             if refiling_record is not None:
@@ -4846,13 +5193,18 @@ class Nursery:
                            "associations": list(
                                c["packet"]["associations"]),
                            "mechanics": copy.deepcopy(
-                               c["packet"]["mechanics"])},
+                               c["packet"]["mechanics"]),
+                           "source_flags": copy.deepcopy(
+                               c["packet"]["source_flags"])},
                        "contributors": [list(p) for p in
                                         c["contributors"]],
                        "duplicates": list(c["duplicates"]),
                        "outcome": c["outcome"],
                        **({"moot": copy.deepcopy(c["moot"])}
                           if "moot" in c else {}),
+                       **({"withdrawals": copy.deepcopy(
+                           c["withdrawals"])}
+                          if "withdrawals" in c else {}),
                        **({"notes": copy.deepcopy(c["notes"])}
                           if "notes" in c else {}),
                        **({"refusal": copy.deepcopy(
@@ -5140,6 +5492,83 @@ class Nursery:
             return tuple(obs[first_oid[claim]][
                 "source_keys"]) == KEEPER_KEYS
 
+        def replay_root_groups(claim):
+            """_root_groups, replayed: the first
+            observation's roots grouped by key
+            equivalence, or the keeper alone for a
+            keeper-born claim that minted no roots."""
+            if claim not in first_oid:
+                return []
+            roots = {tuple(p) for p in
+                     obs[first_oid[claim]]["roots"]}
+            if roots:
+                _names, groups = _group_pairs(roots)
+                return [set(members)
+                        for members in groups.values()]
+            if replay_keeper_only_roots(claim):
+                return [{KEEPER_KEYS}]
+            return []
+
+        def replay_withdrawal_closed(claim, cand):
+            """_withdrawal_closed over the state records,
+            replayed: a decision verdict signed on the
+            withdrawn candidacy, or an outcome beneath it
+            -- read off its re-filing record -- that had
+            closed the road itself."""
+            for rec in state["verdicts"].get(claim, []):
+                if rec["candidacy"] == cand["number"] \
+                        and rec["value"] in ("promote",
+                                             "refuse"):
+                    return True
+            ref = cand.get("refiling")
+            if ref is not None:
+                prior = state_candidacy(
+                    ref["prior_claim"],
+                    ref["prior_candidacy"])
+                if prior is not None:
+                    if prior["outcome"] in ("refused",
+                                            "mooted"):
+                        return True
+                    if prior["outcome"] == "withdrawn":
+                        return replay_withdrawal_closed(
+                            ref["prior_claim"], prior)
+            return False
+
+        def replay_source_wait(claim, cand, full_rec):
+            """_source_wait, replayed: the full verdict
+            record rides state, and the packet state
+            carries for the candidacy is the packet the
+            execution faced -- a packet changes only
+            while its candidacy is live, and execution
+            ends it."""
+            if full_rec is None:
+                return False
+            sc = state_candidacy(claim, cand["number"])
+            if sc is None:
+                return False
+            packet = sc["packet"]
+            flags = packet.get("source_flags") or []
+            if not flags:
+                return False
+            gone = set()
+            for entry in packet["sources"]:
+                latest = None
+                for f in flags:
+                    if _pair_overlap(
+                            f["source"], list(entry[0])):
+                        latest = f
+                if latest is not None and latest["result"] \
+                        == "could-not-run":
+                    gone.add(entry[0][1])
+            if not gone:
+                return False
+            if full_rec["packet_version"] == _packet_version(
+                    packet):
+                return False
+            return any(k == "src" and key in gone
+                       for k, key in
+                       full_rec["relied_upon"])
+
         def conflict_closed(claim, cand):
             """The pairs the conflict line closes out of
             this candidacy, replayed (live _conflict_reason):
@@ -5320,6 +5749,20 @@ class Nursery:
                             "closes: the re-filing beneath "
                             "the not-reopened candidacy "
                             "was never reopened")
+                    # A withdrawal closes the road where
+                    # it left it closed (live
+                    # _withdrawal_closed): a decision
+                    # verdict stood signed on the withdrawn
+                    # candidacy, or an outcome it answered
+                    # had closed the road itself (slice E).
+                    taddr = replay_time_addressee(e[1])
+                    if taddr is not None and taddr[1] \
+                            == "withdrawal" \
+                            and replay_withdrawal_closed(
+                                e[1], taddr[0]):
+                        bad("promote event on a claim "
+                            "whose withdrawal left the "
+                            "direct road closed")
                 if own and own[-1]["outcome"] is None:
                     # Execution on a verdict (design sections
                     # 2-3), replayed: a governing promote
@@ -5345,6 +5788,24 @@ class Nursery:
                     if gov_p is None:
                         bad("promote event on a live candidate "
                             "with no governing verdict")
+                    # The source-gone wait, replayed (live
+                    # _source_wait): the executed verdict's
+                    # full record rides state, bound by its
+                    # occurrence, as the staleness check
+                    # binds it (slice E).
+                    full_p = None
+                    at_p = gov_p.get("at")
+                    recs_p = state["verdicts"].get(e[1], [])
+                    if isinstance(at_p, int) \
+                            and 0 <= at_p < len(recs_p):
+                        full_p = recs_p[at_p]
+                    if replay_source_wait(
+                            e[1], own[-1], full_p):
+                        bad("promote event executed over "
+                            "a source-gone wait: a source "
+                            "the verdict relied upon stood "
+                            "flagged gone, unre-signed and "
+                            "unre-checked")
                     if gov_r is not None:
                         # EVERY signer stands on the record,
                         # not only the first per value (live
@@ -5413,14 +5874,27 @@ class Nursery:
                 # _duplicate_fate): a claim another candidacy
                 # already closed -- as its recorded duplicate
                 # or its birth-twin -- does not promote
-                # (slice C fix round 1, Grok's break 4).
+                # (slice C fix round 1, Grok's break 4). A
+                # withdrawn candidacy closes its duplicate's
+                # road only where the withdrawal left it
+                # closed (slice E): the fate table's
+                # withdrawal row stands as the withdrawal
+                # left it.
+                def _dup_closed(other, c):
+                    if c["outcome"] is None:
+                        return False
+                    if e[1] not in c["duplicates"] and not \
+                            _birth_match(birth_pair(other),
+                                         birth_pair(e[1])):
+                        return False
+                    if c["outcome"] == "withdrawn":
+                        sc = state_candidacy(
+                            other, c["number"])
+                        return sc is not None and \
+                            replay_withdrawal_closed(other, sc)
+                    return True
                 if any(other != e[1] and any(
-                        c["outcome"] is not None
-                        and (e[1] in c["duplicates"]
-                             or _birth_match(
-                                 birth_pair(other),
-                                 birth_pair(e[1])))
-                        for c in cands)
+                        _dup_closed(other, c) for c in cands)
                        for other, cands in
                        replay_candidacies.items()):
                     bad("promote event on a claim another "
@@ -6216,6 +6690,55 @@ class Nursery:
                     "citations": citations,
                     "one_claim": one_claim,
                     "reason_digest": e[6]}
+            elif kind == "withdraw":
+                claim = e[1]
+                actor = [e[3], e[2]]
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    bad("withdraw event with no live "
+                        "candidacy")
+                cand = own[-1]
+                # The live rules, replayed (withdraw()):
+                # the reserved name signs nothing, an empty
+                # reason digests to nothing, the signer is
+                # a birth root of the claim, no root
+                # withdraws twice, and the candidacy ends
+                # only when every root group has withdrawn
+                # (slice E).
+                if e[2] == "dot" or e[3] == "dot":
+                    bad("withdraw event signed by the "
+                        "reserved name")
+                if e[4] == _EMPTY_REASON_DIGEST:
+                    bad("withdraw event carries the digest "
+                        "of an empty reason")
+                if cand.get("materiality") == "pending":
+                    bad("withdraw event on a candidacy "
+                        "whose materiality stands open")
+                groups = replay_root_groups(claim)
+                mine = None
+                for members in groups:
+                    if any(_pair_overlap(actor, list(p))
+                           for p in members):
+                        mine = members
+                        break
+                if mine is None:
+                    bad("withdraw event by a hand that is "
+                        "not a birth root of the claim")
+                done = cand.setdefault("withdrawals", [])
+                if any(any(_pair_overlap(
+                        w["actor"], list(p)) for p in mine)
+                        for w in done):
+                    bad("withdraw event repeats a root's "
+                        "withdrawal")
+                done.append({"actor": actor,
+                             "reason_digest": e[4]})
+                if groups and all(
+                        any(any(_pair_overlap(
+                            w["actor"], list(p))
+                            for p in members)
+                            for w in done)
+                        for members in groups):
+                    cand["outcome"] = "withdrawn"
             elif kind == "refuse":
                 claim = e[1]
                 ground = e[2]
@@ -6359,6 +6882,16 @@ class Nursery:
                         sc["packet"]):
                     bad("refusal record's packet version "
                         "does not recompute")
+                # The source-gone wait, replayed (live
+                # _source_wait): the refusal may not
+                # execute over a relied-upon source that
+                # died after its verdict was signed (slice
+                # E).
+                if replay_source_wait(claim, cand, full_rec):
+                    bad("refuse event executed over a "
+                        "source-gone wait: a source the "
+                        "verdict relied upon stood flagged "
+                        "gone, unre-signed and unre-checked")
                 own[-1]["outcome"] = "refused"
                 own[-1]["refusal"] = srec
             elif kind == "not_reopened":
@@ -6593,9 +7126,18 @@ class Nursery:
                     # verdict, ground, actor and packet
                     # version, and proven against the
                     # replayed shelf window above (slice D
-                    # fix round 2).
+                    # fix round 2). Withdrawals are derived
+                    # by their replay branch from the
+                    # withdraw events and compared on actor
+                    # and digest; the reason text rides
+                    # state, bound by the fault layer to its
+                    # digest (slice E).
                     "refusal": c.get("refusal"),
-                    "not_reopened": c.get("not_reopened")}
+                    "not_reopened": c.get("not_reopened"),
+                    "withdrawals": [
+                        {"actor": w["actor"],
+                         "reason_digest": w["reason_digest"]}
+                        for w in c.get("withdrawals") or []]}
         if {k: [_candidacy_shape(c) for c in v]
                 for k, v in replay_candidacies.items() if v} != \
                 {k: [_candidacy_shape(c) for c in v]
@@ -7433,6 +7975,12 @@ class Nursery:
                     and _key_pair_ok((e[3], e[2])) \
                     and _is_packet_hash(e[4]):
                 pass
+            elif kind == "withdraw" and len(e) == 5 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])) \
+                    and _is_packet_hash(e[4]):
+                pass
             elif kind == "decay_edges" \
                     and len(e) == (3 if legacy else 4) \
                     and ((legacy and _label(e[2], "source") == e[2])
@@ -7648,6 +8196,14 @@ def migrate_legacy_snapshot(snapshot):
           whose converted hash cannot be recomputed from
           what the snapshot carries, and the migration
           refuses rather than change its meaning.
+    (viii) packet source-flag lists (version 10 only;
+          slice E): slice E gave every packet a
+          "source_flags" list from birth, so a v10
+          snapshot written before the slice carries
+          packets without one. The repair gives the
+          packet its empty list and recomputes the
+          packet versions under (vii)'s discipline
+          exactly.
 
     A version-6, version-7 or version-8 snapshot is converted
     first, logged as migrate_version. Version 8 differs from the
@@ -8052,6 +8608,10 @@ def _migrate_legacy_snapshot(snapshot):
         "present": (1, 2, 3), "verdict": (1, 3, 4),
         "moot": (1, 2, 4, 5), "refuse": (1, 3, 4),
         "not_reopened": (1, 2, 3),
+        # Slice E's withdraw kind: claim and the actor's
+        # two keys are labels; the reason digest (index
+        # 4) is not, like the digests above.
+        "withdraw": (1, 2, 3),
         "bridge_merge": (1, 2), "bridge_demote": (1,),
         "demote_margin": (1, 2), "restore_margin": (1,),
         "contradict": (1, 2, 3, 4), "resolve": (1, 2, 3, 4),
@@ -8240,6 +8800,70 @@ def _migrate_legacy_snapshot(snapshot):
                             and isinstance(note.get(
                                 "packet_version"), str):
                         note["packet_version"] = _repv(
+                            note["packet_version"],
+                            "a note's packet version")
+    # (viii): packet source-flag lists, v10 inputs only.
+    # Slice E gave every packet a "source_flags" list
+    # from birth; a v10 snapshot written before the slice
+    # carries packets without one. The repair gives the
+    # packet its (empty) flag list and recomputes the
+    # packet versions that named the packet without it,
+    # under (vii)'s discipline exactly: a version naming
+    # the converted packet whole is recomputed, and any
+    # other names an earlier packet state the conversion
+    # cannot recompute -- migration refuses rather than
+    # change its meaning.
+    if old_version == SNAPSHOT_VERSION:
+        for claim, lst in (state.get("candidacies")
+                           or {}).items():
+            if not isinstance(lst, list):
+                continue
+            for c in lst:
+                if not isinstance(c, dict):
+                    continue
+                pkt = c.get("packet")
+                if not isinstance(pkt, dict) \
+                        or "source_flags" in pkt \
+                        or not isinstance(
+                            pkt.get("sources"), list):
+                    continue
+                old_pv = _packet_version(pkt)
+                pkt["source_flags"] = []
+                new_pv = _packet_version(pkt)
+                actions.append(("packet_source_flags",
+                                claim, c.get("number")))
+
+                def _repv8(have, what):
+                    if have == old_pv:
+                        return new_pv
+                    refuse(
+                        f"packet_source_flags: {what} "
+                        f"of {claim!r} names an earlier "
+                        f"packet state the conversion "
+                        f"cannot recompute")
+                for r in state.get("verdicts", {}).get(
+                        claim, []):
+                    if isinstance(r, dict) \
+                            and r.get("candidacy") \
+                            == c.get("number") \
+                            and isinstance(
+                                r.get("packet_version"),
+                                str):
+                        r["packet_version"] = _repv8(
+                            r["packet_version"],
+                            "a verdict's packet version")
+                rec = c.get("refusal")
+                if isinstance(rec, dict) \
+                        and isinstance(
+                            rec.get("packet_version"), str):
+                    rec["packet_version"] = _repv8(
+                        rec["packet_version"],
+                        "the refusal's packet version")
+                for note in c.get("notes") or []:
+                    if isinstance(note, dict) \
+                            and isinstance(note.get(
+                                "packet_version"), str):
+                        note["packet_version"] = _repv8(
                             note["packet_version"],
                             "a note's packet version")
     blob = json.dumps(state, sort_keys=True,

@@ -3157,6 +3157,623 @@ def pin_d39_note_on_the_verdicts_packet_relaxed():
               n, packet_version=verdict_pv)))
 
 
+# --- Slice E pins: lapse by events (withdraw; source-gone
+# flags). Written before the code, Dec 26, 2026. Design
+# section 6 and pins 11, 12, 17, 27, 31, 38 of section 11:
+# nothing expires by time and nothing lapses by a count of
+# events -- a candidacy ends only on the named events.
+
+def pin_e1_withdraw_guards():
+    n = _judged()
+    check("pinE1: withdraw() exists", hasattr(n, "withdraw"))
+    refused = 0
+    for kw in (dict(actor="filer-a", reason="not a root"),
+               dict(actor="grader-a",
+                    reason="not a root either"),
+               dict(actor="dot", reason="the reserved name"),
+               dict(actor="src-a", reason=""),
+               dict(actor="src-a", reason="   ")):
+        try:
+            n.withdraw("alpha", **kw)
+        except ValueError:
+            refused += 1
+    check("pinE1: non-roots, dot and empty reasons refuse",
+          refused == 5 and n.live("alpha"))
+    check("pinE1: an unknown claim refuses",
+          _raises(lambda: n.withdraw(
+              "ghost", actor="src-a", reason="no claim")))
+    n2 = born(Nursery())
+    check("pinE1: a claim with no live candidacy refuses",
+          _raises(lambda: n2.withdraw(
+              "alpha", actor="src-a",
+              reason="no candidacy stands")))
+
+
+def pin_e2_last_root_withdrawal_ends():
+    n = _judged()
+    r = n.withdraw("alpha", actor="src-a",
+                   reason="we take it back")
+    cand = n.candidacies("alpha")[-1]
+    check("pinE2: the last root's withdrawal ends the "
+          "candidacy, recorded as withdrawn -- never a "
+          "refusal", r["ended"]
+          and cand["outcome"] == "withdrawn"
+          and "refusal" not in cand
+          and cand["withdrawals"][0]["actor"]
+          == ["src-a", "src-a"]
+          and cand["withdrawals"][0]["reason"]
+          == "we take it back")
+    ev = [e for e in n.snapshot()["state"]["events"]
+          if e[0] == "withdraw"]
+    check("pinE2: the withdraw event is the five-field "
+          "shape, pair and digest aboard", len(ev) == 1
+          and len(ev[0]) == 5 and ev[0][1] == "alpha"
+          and ev[0][2] == "src-a" and ev[0][3] == "src-a"
+          and ev[0][4] == cand["withdrawals"][0]
+          ["reason_digest"])
+    check("pinE2: stage stays 2 and the claim is no "
+          "longer live", n.stage("alpha") == 2
+          and not n.live("alpha"))
+    check("pinE2: no second withdrawal stands on an ended "
+          "candidacy", _raises(lambda: n.withdraw(
+              "alpha", actor="src-a", reason="again")))
+
+
+def pin_e3_birth_roots_are_the_creation_roots():
+    # alpha's second origin observation (src-b, parents=())
+    # buys no standing anywhere in the joint -- the
+    # conflict line, mooting and refusal all read the
+    # creation roots, the first observation's -- and
+    # withdrawal reads the same set (design section 2's
+    # table: the birth root who is barred from grading is
+    # the root who can withdraw).
+    n = _judged()
+    check("pinE3: a later origin source is not a birth "
+          "root and cannot withdraw",
+          _raises(lambda: n.withdraw(
+              "alpha", actor="src-b",
+              reason="I also brought this claim"))
+          and n.live("alpha"))
+
+
+def pin_e4_keeper_born_and_rootless():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "keeper",
+              parents=(), observed_at=1.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    r = n.withdraw("alpha", actor=KEEPER,
+                   reason="the keeper takes back its own")
+    check("pinE4: the keeper withdraws a keeper-born "
+          "claim as its root", r["ended"]
+          and n.candidacies("alpha")[-1]["outcome"]
+          == "withdrawn")
+    n2 = Nursery()
+    n2.observe("o1", "alpha", "the sky is blue", "src-a",
+               parents=None, observed_at=1.0)
+    n2.present("alpha", actor="filer-a", sources=PKT)
+    check("pinE4: a rootless claim the keeper did not "
+          "source has no withdrawal -- no signer is "
+          "invented to fill the seat",
+          _raises(lambda: n2.withdraw(
+              "alpha", actor=KEEPER,
+              reason="no root stands here"))
+          and n2.live("alpha"))
+
+
+def pin_e5_exit_reopens_without_a_verdict():
+    n = _judged()
+    n.withdraw("alpha", actor="src-a", reason="released")
+    check("pinE5: with no decision verdict signed, the "
+          "withdrawal reopens the direct road",
+          n.promote("alpha", actor="src-a")["eligible"]
+          and n.status("alpha") == "working")
+
+
+def pin_e6_exit_locked_by_a_signed_verdict():
+    n = _judged()
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              ground="merits",
+              reason="we believe otherwise")
+    n.withdraw("alpha", actor="src-a", reason="released")
+    check("pinE6: a signed refuse verdict keeps the road "
+          "closed after withdrawal",
+          not n.promote("alpha", actor="src-a")["eligible"]
+          and n.status("alpha") == "quarantine")
+    n2 = _judged()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="it carries")
+    n2.withdraw("alpha", actor="src-a", reason="released")
+    check("pinE6: a signed promote verdict keeps the "
+          "road closed after withdrawal",
+          not n2.promote("alpha", actor="src-a")
+          ["eligible"])
+    n3 = _judged()
+    n3.verdict("alpha", value="hold", actor="grader-a",
+               reason="not yet decided")
+    n3.withdraw("alpha", actor="src-a", reason="released")
+    check("pinE6: a hold alone does not lock the exit "
+          "(Patrick's amendment)",
+          n3.promote("alpha", actor="src-a")["eligible"])
+
+
+def pin_e7_earlier_closures_survive_withdrawal():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h,
+              line="a new source bears on the point")
+    n.verdict("alpha", value="reopened", actor="grader-b",
+              reason="the new source bears on it")
+    n.withdraw("alpha", actor="src-a",
+               reason="the root takes the re-filing back")
+    check("pinE7: a re-filing withdrawn after reopening "
+          "leaves the refusal beneath it standing -- the "
+          "road stays closed",
+          n.candidacies("alpha")[-1]["outcome"]
+          == "withdrawn"
+          and not n.promote("alpha", actor="src-a")
+          ["eligible"])
+    n2 = _judged()
+    n2.withdraw("alpha", actor="src-a", reason="released")
+    n2.present("alpha", actor="filer-a",
+               sources=[("src-c", "the sky is blue")],
+               line="a new source since the withdrawal")
+    n2.withdraw("alpha", actor="src-a",
+                reason="released again")
+    check("pinE7: a chain of verdict-free withdrawals "
+          "leaves the road as the first withdrawal left "
+          "it -- open",
+          n2.promote("alpha", actor="src-a")["eligible"])
+
+
+def pin_e8_withdrawal_replays():
+    n = _judged()
+    n.verdict("alpha", value="hold", actor="grader-a",
+              reason="not yet decided")
+    n.withdraw("alpha", actor="src-a", reason="released")
+    snap = n.snapshot()
+    n2 = Nursery()
+    n2.rollback(snap)
+    check("pinE8: an honest withdrawal snapshot rolls "
+          "back to the same candidacy record",
+          n2.candidacies("alpha") == n.candidacies("alpha")
+          and n2.candidacies("alpha")[-1]["outcome"]
+          == "withdrawn")
+
+
+def pin_e9_forged_withdrawals_refuse():
+    def base():
+        n = _judged()
+        n.withdraw("alpha", actor="src-a",
+                   reason="we take it back")
+        return n.snapshot()
+
+    def refused(mutate):
+        snap = base()
+        mutate(snap["state"])
+        try:
+            Nursery().rollback(_rehash(snap))
+            return False
+        except ValueError:
+            return True
+
+    def swap_actor(st):
+        for e in st["events"]:
+            if e[0] == "withdraw":
+                e[2] = e[3] = "grader-a"
+        st["candidacies"]["alpha"][0]["withdrawals"][0] \
+            ["actor"] = ["grader-a", "grader-a"]
+    check("pinE9: a withdrawal by a non-root refuses in "
+          "replay", refused(swap_actor))
+
+    def tamper_reason(st):
+        st["candidacies"]["alpha"][0]["withdrawals"][0] \
+            ["reason"] = "a different reason entirely"
+    check("pinE9: a withdrawal record whose reason text "
+          "does not digest to its digest refuses",
+          refused(tamper_reason))
+
+    def second_withdrawal(st):
+        ev = next(e for e in st["events"]
+                  if e[0] == "withdraw")
+        st["events"].append(list(ev))
+    check("pinE9: a second withdraw event on an ended "
+          "candidacy refuses", refused(second_withdrawal))
+
+    def empty_digest(st):
+        import hashlib
+        empty = hashlib.sha256(b"").hexdigest()
+        for e in st["events"]:
+            if e[0] == "withdraw":
+                e[4] = empty
+        st["candidacies"]["alpha"][0]["withdrawals"][0] \
+            ["reason_digest"] = empty
+    check("pinE9: the empty reason's digest refuses on a "
+          "withdraw event", refused(empty_digest))
+
+
+def pin_e10_source_gone_flag_basics():
+    n = _judged()
+    check("pinE10: flag_source() exists",
+          hasattr(n, "flag_source"))
+    r = n.flag_source("alpha", source="src-a",
+                      actor="peer-a", check="containment",
+                      result="could-not-run",
+                      code="mech-1", canon="canon-1")
+    cand = n.candidacies("alpha")[-1]
+    check("pinE10: the flag rides the packet, with its "
+          "actor and its mechanics identity",
+          cand["packet"]["source_flags"] == [r["flag"]]
+          and r["flag"]["source"] == ["src-a", "src-a"]
+          and r["flag"]["actor"] == ["peer-a", "peer-a"])
+    check("pinE10: a flag is not a status and not a "
+          "lapse: the claim stands as it stood",
+          n.status("alpha") == "quarantine"
+          and n.live("alpha") and cand["outcome"] is None)
+    refused = 0
+    for kw in (dict(source="src-z", actor="peer-a",
+                    check="containment",
+                    result="could-not-run", code="mech-1",
+                    canon="canon-1"),
+               dict(source="src-a", actor="dot",
+                    check="containment",
+                    result="could-not-run", code="mech-1",
+                    canon="canon-1"),
+               dict(source="src-a", actor="peer-a",
+                    check="duplicate",
+                    result="could-not-run", code="mech-1",
+                    canon="canon-1"),
+               dict(source="src-a", actor="peer-a",
+                    check="containment", result="fail",
+                    code="mech-1", canon="canon-1"),
+               dict(source="src-a", actor="peer-a",
+                    check="containment",
+                    result="could-not-run", code=" ",
+                    canon="canon-1")):
+        try:
+            n.flag_source("alpha", **kw)
+        except ValueError:
+            refused += 1
+    check("pinE10: an unknown source, dot, a non-source "
+          "check, a fail result and an empty mechanics "
+          "identity all refuse", refused == 5)
+    n2 = born(Nursery())
+    check("pinE10: a claim with no live candidacy takes "
+          "no flag", _raises(lambda: n2.flag_source(
+              "alpha", source="src-a", actor="peer-a",
+              check="containment", result="could-not-run",
+              code="mech-1", canon="canon-1")))
+
+
+def pin_e11_flag_stales_a_hold_never_a_decision():
+    n = _judged()
+    n.verdict("alpha", value="hold", actor="grader-a",
+              reason="wait for light")
+    n.flag_source("alpha", source="src-a", actor="peer-a",
+                  check="containment",
+                  result="could-not-run", code="mech-1",
+                  canon="canon-1")
+    check("pinE11: a source-gone flag stales a hold, as "
+          "any new evidence does",
+          n.governing("alpha")["holds"][0]["stale"])
+    n2 = _judged()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="it carries",
+               relied_upon=[("src", "src-a")])
+    n2.flag_source("alpha", source="src-a", actor="peer-a",
+                   check="containment",
+                   result="could-not-run", code="mech-1",
+                   canon="canon-1")
+    check("pinE11: a source-gone flag never stales a "
+          "promote verdict by arriving -- it still "
+          "governs, and waits instead",
+          n2.governing("alpha")["promote"] is not None)
+
+
+def pin_e12_execution_waits_and_resigning_clears():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="it carries",
+              relied_upon=[("src", "src-a")])
+    n.flag_source("alpha", source="src-a", actor="peer-a",
+                  check="containment",
+                  result="could-not-run", code="mech-1",
+                  canon="canon-1")
+    check("pinE12: execution waits over a relied-upon "
+          "source flagged gone",
+          not n.promote("alpha", actor="src-a")
+          ["eligible"]
+          and n.status("alpha") == "quarantine")
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="re-signed against the current "
+                     "packet",
+              relied_upon=[("src", "src-a")])
+    check("pinE12: re-signing against the current packet "
+          "clears the wait",
+          n.promote("alpha", actor="src-a")["eligible"]
+          and n.status("alpha") == "working")
+    n2 = _judged()
+    n2.flag_source("alpha", source="src-a", actor="peer-a",
+                   check="containment",
+                   result="could-not-run", code="mech-1",
+                   canon="canon-1")
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="signed with the flag standing",
+               relied_upon=[("src", "src-a")])
+    check("pinE12: a verdict signed with the flag "
+          "standing is under no wait",
+          n2.promote("alpha", actor="src-a")["eligible"])
+
+
+def pin_e13_counter_flag_clears_the_wait():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="it carries",
+              relied_upon=[("src", "src-a")])
+    n.flag_source("alpha", source="src-a", actor="peer-a",
+                  check="containment",
+                  result="could-not-run", code="mech-1",
+                  canon="canon-1")
+    waited = not n.promote("alpha", actor="src-a") \
+        ["eligible"]
+    n.flag_source("alpha", source="src-a", actor="peer-b",
+                  check="containment", result="pass",
+                  code="mech-1", canon="canon-1")
+    check("pinE13: a successful re-check -- the "
+          "counter-flag -- clears the wait with no "
+          "re-signing", waited
+          and n.promote("alpha", actor="src-a")
+          ["eligible"])
+
+
+def pin_e14_the_wait_binds_refusal_too():
+    n = _judged()
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              ground="merits",
+              reason="we believe otherwise",
+              relied_upon=[("src", "src-a")])
+    n.flag_source("alpha", source="src-a", actor="peer-a",
+                  check="containment",
+                  result="could-not-run", code="mech-1",
+                  canon="canon-1")
+    check("pinE14: a refusal's execution waits over its "
+          "relied-upon dead source",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER),
+                  "execution waits")
+          and n.live("alpha"))
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              ground="merits",
+              reason="re-signed against the current "
+                     "packet",
+              relied_upon=[("src", "src-a")])
+    r = n.refuse("alpha", actor=KEEPER)
+    check("pinE14: re-signed, the refusal executes",
+          r["refusal"]["ground"] == "merits"
+          and n.candidacies("alpha")[-1]["outcome"]
+          == "refused")
+
+
+def pin_e15_no_wait_without_a_gone_relied_source():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-a", "the sky is blue"),
+                       ("src-b", "the sky is blue")],
+              associations=["gamma"])
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="it carries",
+              relied_upon=[("src", "src-a")])
+    n.flag_source("alpha", source="src-b", actor="peer-a",
+                  check="containment",
+                  result="could-not-run", code="mech-1",
+                  canon="canon-1")
+    check("pinE15: a flag on a source the verdict did "
+          "not rely on holds no execution",
+          n.promote("alpha", actor="src-a")["eligible"])
+    n2 = _judged()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="it carries",
+               relied_upon=[("src", "src-a")])
+    n2.flag_source("alpha", source="src-a", actor="peer-a",
+                   check="containment", result="pass",
+                   code="mech-1", canon="canon-1")
+    check("pinE15: a counter-flag alone -- no gone flag "
+          "ever stood -- holds no execution either",
+          n2.promote("alpha", actor="src-a")["eligible"])
+
+
+def pin_e16_flag_replay_and_forgery():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="it carries",
+              relied_upon=[("src", "src-a")])
+    n.flag_source("alpha", source="src-a", actor="peer-a",
+                  check="containment",
+                  result="could-not-run", code="mech-1",
+                  canon="canon-1")
+    snap = n.snapshot()
+    n2 = Nursery()
+    n2.rollback(snap)
+    check("pinE16: an honest flagged snapshot rolls "
+          "back, flags aboard",
+          n2.candidacies("alpha")
+          == n.candidacies("alpha"))
+
+    def forged_execution(st):
+        st["events"].append(
+            ["promote", "alpha", "src-a", "src-a", ""])
+        a = st["associations"]["alpha"]
+        a["status"] = "working"
+        a["promotions"] = 1
+        a["consumed_roots"] = [["src-a", "src-a"],
+                               ["src-b", "src-b"]]
+        st["candidacies"]["alpha"][0]["outcome"] \
+            = "promoted"
+    snap2 = n.snapshot()
+    forged_execution(snap2["state"])
+    check("pinE16: an execution spliced over a standing "
+          "wait refuses in replay",
+          _raises(lambda: Nursery().rollback(
+              _rehash(snap2))))
+
+    def dot_flag(st):
+        st["candidacies"]["alpha"][0]["packet"] \
+            ["source_flags"][0]["actor"] = ["dot", "dot"]
+    snap3 = n.snapshot()
+    dot_flag(snap3["state"])
+    check("pinE16: a flag signed by the reserved name "
+          "refuses", _raises(lambda: Nursery().rollback(
+              _rehash(snap3))))
+
+    def orphan_flag(st):
+        st["candidacies"]["alpha"][0]["packet"] \
+            ["source_flags"][0]["source"] \
+            = ["src-z", "src-z"]
+    snap4 = n.snapshot()
+    orphan_flag(snap4["state"])
+    check("pinE16: a flag on a source the packet does "
+          "not carry refuses",
+          _raises(lambda: Nursery().rollback(
+              _rehash(snap4))))
+
+
+def pin_e17_no_lapse_by_count_or_clock():
+    n = _judged()
+    for i in range(12):
+        n.present("alpha", actor=f"helper-{i}",
+                  sources=[(f"src-x{i}",
+                            "the sky is blue")])
+    n.verdict("alpha", value="hold", actor="grader-a",
+              reason="still looking")
+    cand = n.candidacies("alpha")[-1]
+    check("pinE17: a candidacy buried in events is still "
+          "live -- nothing lapses by count, and no clock "
+          "runs in the record at all",
+          n.live("alpha") and cand["outcome"] is None
+          and len(n.snapshot()["state"]["events"]) > 15)
+
+
+def pin_e18_materiality_is_judged_before_withdrawal():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h,
+              line="a new source bears on the point")
+    check("pinE18: while a re-filing's materiality "
+          "stands open, withdrawal waits with every "
+          "other act -- the materiality verdict is the "
+          "candidacy's first act",
+          _raises(lambda: n.withdraw(
+              "alpha", actor="src-a",
+              reason="the root takes it back"))
+          and n.live("alpha"))
+    n.verdict("alpha", value="reopened", actor="grader-b",
+              reason="the new source bears on it")
+    r = n.withdraw("alpha", actor="src-a",
+                   reason="the root takes the re-filing "
+                          "back")
+    check("pinE18: once reopened, the root may withdraw "
+          "-- and the refusal beneath still closes the "
+          "road", r["ended"]
+          and n.candidacies("alpha")[-1]["outcome"]
+          == "withdrawn"
+          and not n.promote("alpha", actor="src-a")
+          ["eligible"])
+
+
+def _twin_pair():
+    """alpha and beta, exact birth twins (same first
+    source, same text); beta carries a second origin so
+    its own gate can pass."""
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is blue", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "beta", "the sky is blue", "src-b",
+              parents=(), observed_at=3.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.present("beta", actor="filer-b", sources=PKT)
+    return n
+
+
+def pin_e19_duplicate_fate_after_withdrawal():
+    n = _twin_pair()
+    check("pinE19: the twin presentation merged as a "
+          "recorded duplicate",
+          n.candidacies("alpha")[-1]["duplicates"]
+          == ["beta"])
+    n.withdraw("alpha", actor="src-a", reason="released")
+    check("pinE19: withdrawn with no decision verdict, "
+          "the duplicate's road stands as the withdrawal "
+          "left it -- open",
+          n.promote("beta", actor="src-a")["eligible"]
+          and n.status("beta") == "working")
+    n2 = _twin_pair()
+    n2.verdict("alpha", value="refuse", actor="grader-a",
+               ground="merits",
+               reason="we believe otherwise")
+    n2.withdraw("alpha", actor="src-a", reason="released")
+    check("pinE19: withdrawn over a signed verdict, the "
+          "duplicate's road stays closed",
+          not n2.promote("beta", actor="src-a")
+          ["eligible"]
+          and n2.status("beta") == "quarantine")
+
+
+def pin_e20_duplicate_promotion_replays():
+    n = _twin_pair()
+    n.withdraw("alpha", actor="src-a", reason="released")
+    n.promote("beta", actor="src-a")
+    snap = n.snapshot()
+    n2 = Nursery()
+    n2.rollback(snap)
+    check("pinE20: a duplicate's honest promotion after "
+          "a verdict-free withdrawal rolls back",
+          n2.status("beta") == "working"
+          and n2.candidacies("alpha")
+          == n.candidacies("alpha"))
+
+
+def pin_e21_pre_slice_e_packets_migrate():
+    from nursery import migrate_legacy_snapshot, \
+        _packet_version
+    n = _judged()
+    n.verdict("alpha", value="hold", actor="grader-a",
+              reason="not yet decided")
+    snap = n.snapshot()
+    for c in snap["state"]["candidacies"]["alpha"]:
+        pkt = c["packet"]
+        pkt.pop("source_flags")
+        for rec in snap["state"]["verdicts"]["alpha"]:
+            rec["packet_version"] = _packet_version(pkt)
+    snap = _rehash(snap)
+    check("pinE21: a pre-slice-E packet refuses direct "
+          "rollback", _raises(lambda: Nursery().rollback(
+              snap)))
+    migrated, actions = migrate_legacy_snapshot(snap)
+    check("pinE21: the repair road gives the packet its "
+          "flag list and recomputes the versions that "
+          "named it",
+          any(a[0] == "packet_source_flags"
+              for a in actions))
+    n2 = Nursery()
+    n2.rollback(migrated)
+    check("pinE21: the migrated snapshot rolls back to "
+          "the same nursery",
+          n2.candidacies("alpha") == n.candidacies("alpha"))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -3258,6 +3875,27 @@ if __name__ == "__main__":
     pin_d37_note_stands_when_the_shelf_emptied()
     pin_d38_honest_note_predating_the_shelf_merge()
     pin_d39_note_on_the_verdicts_packet_relaxed()
+    pin_e1_withdraw_guards()
+    pin_e2_last_root_withdrawal_ends()
+    pin_e3_birth_roots_are_the_creation_roots()
+    pin_e4_keeper_born_and_rootless()
+    pin_e5_exit_reopens_without_a_verdict()
+    pin_e6_exit_locked_by_a_signed_verdict()
+    pin_e7_earlier_closures_survive_withdrawal()
+    pin_e8_withdrawal_replays()
+    pin_e9_forged_withdrawals_refuse()
+    pin_e10_source_gone_flag_basics()
+    pin_e11_flag_stales_a_hold_never_a_decision()
+    pin_e12_execution_waits_and_resigning_clears()
+    pin_e13_counter_flag_clears_the_wait()
+    pin_e14_the_wait_binds_refusal_too()
+    pin_e15_no_wait_without_a_gone_relied_source()
+    pin_e16_flag_replay_and_forgery()
+    pin_e17_no_lapse_by_count_or_clock()
+    pin_e18_materiality_is_judged_before_withdrawal()
+    pin_e19_duplicate_fate_after_withdrawal()
+    pin_e20_duplicate_promotion_replays()
+    pin_e21_pre_slice_e_packets_migrate()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
