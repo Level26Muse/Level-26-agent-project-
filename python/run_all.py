@@ -192,6 +192,37 @@ def compile_libraries():
     return ok
 
 
+def check_test_coverage():
+    """The run_all tripwire (Claude's construction fix,
+    Joint 3 fix round 5, Dec 27, 2026): every test_*.py
+    under python/ must be an entry run_all runs. A test
+    file no entry names is a green run_all that never
+    ran it -- the seam Glimmer's battery run caught in
+    this file's own history, when test_joint3_pins.py
+    stood unlisted through two merges while every report
+    said run_all was green. The check is mechanical and
+    runs on every run_all invocation, so the next
+    unlisted test file fails the run that should have
+    caught it."""
+    covered = {argv[0] for _label, argv, _expected, _note,
+               _env in ENTRIES}
+    missing = []
+    for path in sorted(PY.rglob("test_*.py")):
+        rel = path.relative_to(PY).as_posix()
+        if rel not in covered:
+            missing.append(rel)
+    for rel in missing:
+        print(f"  FAIL     {rel:<38} test file not run by "
+              f"run_all (tripwire)")
+    if missing:
+        print("run_all: TRIPWIRE -- test files missing "
+              "from ENTRIES: " + ", ".join(missing))
+    else:
+        print("  tripwire  every test_*.py under python/ "
+              "is an entry run_all runs")
+    return not missing
+
+
 def main():
     if "--list" in sys.argv:
         for label, _argv, expected, note, _env in ENTRIES:
@@ -203,6 +234,7 @@ def main():
     verbose = "--verbose" in sys.argv
     print(f"run_all: repo {REPO}")
     all_ok = compile_libraries()
+    all_ok = check_test_coverage() and all_ok
     with tempfile.TemporaryDirectory(prefix="level26-run-all-") as td:
         for i, (label, argv, expected, note, extra_env) in enumerate(ENTRIES):
             work = Path(td) / f"{i:02d}"
