@@ -3086,6 +3086,77 @@ def pin_d35_migration_converts_v10_packet_pairs():
           "recompute", refused)
 
 
+def pin_d36_note_proof_runs_on_the_final_packet():
+    n = _refusable()  # gamma working and linked throughout
+    # a post-verdict merge adds a source only: the
+    # packet's association set -- the shelf -- is
+    # unchanged, and the forged note is bound to the
+    # packet as it finally stands.
+    n.present("alpha", actor="helper-b",
+              sources=[("src-new", "the sky is blue")])
+    check("pinD36: a forged note bound to the final "
+          "packet refuses rollback even though a present "
+          "merged after the verdict: the note names the "
+          "final packet, so every association the proof "
+          "reads was already in the packet the note was "
+          "written against, and the empty-shelf proof "
+          "runs (Grok's slice D fix round 3 break)",
+          _rollback_refused(_forge_note(n)))
+
+
+def pin_d37_note_stands_when_the_shelf_emptied():
+    n = _refusable()
+    # gamma falls inside the window: the shelf DID stand
+    # empty under the verdict, whatever the note's
+    # packet version says.
+    n.contradict("gamma", "c9", "a doubt",
+                 source_id="src-x")
+    n.resolve("gamma", "c9", source_id=KEEPER,
+              disposition="sustained",
+              reason="the doubt stands")
+    n.present("alpha", actor="helper-b",
+              sources=[("src-new", "the sky is blue")])
+    check("pinD37: a note bound to the final packet "
+          "still stands when the shelf stood empty "
+          "inside the window: the proof runs and finds "
+          "the gap (the fix refuses on proof, not on "
+          "the merge's mere existence)",
+          not _rollback_refused(_forge_note(n)))
+
+
+def pin_d38_honest_note_predating_the_shelf_merge():
+    n = _refusable(associations=())
+    _raises(lambda: n.refuse("alpha", actor=KEEPER),
+            "empty shelf")
+    # the merge that fills the shelf changes the packet;
+    # the honest note names the packet as it stood
+    # before it.
+    n.present("alpha", actor="helper-b", sources=PKT,
+              associations=["gamma"])
+    check("pinD38: an honest note whose packet_version "
+          "predates the merge that filled the shelf "
+          "stands: the proof is relaxed exactly there, "
+          "where the note's packet is not the final one",
+          not _rollback_refused(n.snapshot()))
+
+
+def pin_d39_note_on_the_verdicts_packet_relaxed():
+    n = _refusable()  # gamma working and linked throughout
+    n.present("alpha", actor="helper-b",
+              sources=[("src-new", "the sky is blue")])
+    from nursery import _packet_version
+    verdict_pv = n.verdicts("alpha")[-1]["packet_version"]
+    check("pinD39: a note naming the verdict's own "
+          "packet, across a later packet-changing merge, "
+          "stands: what the merge changed is not in the "
+          "record, so the shelf of the note's packet is "
+          "not provable from the final one (the "
+          "relaxation's boundary, at the record's "
+          "granularity)",
+          not _rollback_refused(_forge_note(
+              n, packet_version=verdict_pv)))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -3183,6 +3254,10 @@ if __name__ == "__main__":
     pin_d33_honest_note_windows_roll_back()
     pin_d34_unproducible_source_pair_refused()
     pin_d35_migration_converts_v10_packet_pairs()
+    pin_d36_note_proof_runs_on_the_final_packet()
+    pin_d37_note_stands_when_the_shelf_emptied()
+    pin_d38_honest_note_predating_the_shelf_merge()
+    pin_d39_note_on_the_verdicts_packet_relaxed()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

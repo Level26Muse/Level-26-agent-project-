@@ -6633,9 +6633,13 @@ class Nursery:
         # is then the window's packet), and the packet's
         # associations between them covering the whole
         # window with working intervals. Where a present
-        # inside the window may have grown the packet,
-        # the shelf of the attempt's moment is not
-        # provable from the record, and the note stands.
+        # inside the window may have grown the packet
+        # past the note's own version, the shelf of the
+        # attempt's moment is not provable from the
+        # record, and the note stands; a note bound to
+        # the final packet is excused by no present,
+        # because the packet it names is the packet the
+        # proof reads (slice D fix round 3).
         _n_events = len(state["events"])
         for key, lst in state["candidacies"].items():
             for c in lst:
@@ -6682,7 +6686,20 @@ class Nursery:
                                 .get(g, []):
                             if p > last_present:
                                 last_present = p
-                    if last_present > start:
+                    # The skip is the proof's relaxation,
+                    # and it reaches only a note whose own
+                    # packet a later present may have grown
+                    # past: a note bound to the final
+                    # packet names the packet as it finally
+                    # stands, so every association the
+                    # proof reads was already in the packet
+                    # the note was written against, and a
+                    # post-verdict merge -- one that added
+                    # a source only, say -- excuses nothing
+                    # (slice D fix round 3, Grok's break).
+                    if last_present > start and \
+                            note["packet_version"] != \
+                            _packet_version(c["packet"]):
                         continue
                     ivs = []
                     for a in c["packet"]["associations"]:
