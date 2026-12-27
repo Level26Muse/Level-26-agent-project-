@@ -1541,6 +1541,77 @@ def _pass_line_counts(line):
         and _identity_has_substance(line.get("location"))
 
 
+def _pass_anchor(line):
+    """The anchor a pass line stands on (Amendment 8,
+    fix round 6): its anchor receipt as one pair --
+    the source's version and where the quote was
+    found. The receipt is a single finding (design
+    section 2: source identity and version, where
+    found, the normalisation applied; the packet
+    names the identity and the line's canon is the
+    normalisation), so two pass lines attest the
+    same finding only under the same anchor: the
+    same version of the source, the quote found at
+    the same place in it. A containment pass on one
+    source's version and a fidelity pass on
+    another's are two findings about two texts,
+    however honestly each was recorded."""
+    return (line.get("source_version"),
+            line.get("location"))
+
+
+def _joint_pass_at(latest, root_pairs, filers):
+    """Whether the governing lines in `latest` (check
+    -> line, assembled from ONE packet) form ONE
+    joint pass -- the shared core every discharge
+    judge reads (Amendment 8; the same-source anchor
+    completed in fix round 6, Grok's HOLD on
+    777dc53). Three conditions, all of them, on the
+    two source checks' governing lines:
+
+    - each counts as a pass (_pass_line_counts:
+      result pass, anchor receipt on the line);
+    - each was recorded by a hand independent of
+      the claim (condition 2: neither a root of the
+      claim nor a filer of its candidacies);
+    - both stand on the SAME anchor (_pass_anchor):
+      the same source_version and the same
+      location.
+
+    The packet_version half of Grok's named fix
+    lives in how `latest` is assembled, and each
+    judge assembles it from one packet state: the
+    live judges read the packet as it stands (one
+    version, latest line per check), and replay's
+    section-5 judge reads one prefix of the
+    packet's lines at a time (the state as it stood
+    when the pass first completed). No finer
+    version key exists to match on: a mechanics
+    line's own recording is packet material and
+    advances the packet's hash, so two lines of one
+    packet never share a recording-time version --
+    honest pairs included, recorded one after the
+    other on the same filing. Within the one judged
+    state, the anchor is the match: round 5 made
+    the pass packet-local, and this round makes it
+    source-local, so a packet can no longer
+    assemble a valid-sounding joint pass from two
+    different sources' evidence -- the intra-
+    candidacy split Grok's repros discharged on
+    777dc53, live and in replay."""
+    lines = []
+    for k in ("containment", "fidelity"):
+        line = latest.get(k)
+        if line is None \
+                or not _pass_line_counts(line) \
+                or not _checker_independent(
+                    line.get("checker"), root_pairs,
+                    filers):
+            return False
+        lines.append(line)
+    return _pass_anchor(lines[0]) == _pass_anchor(lines[1])
+
+
 def _pair_producible(pair):
     """Whether some spelling folds to this (bare, full)
     pair. The two keys are one fold apart: each must be a
@@ -4213,7 +4284,16 @@ class Nursery:
         source could not be reached. The discharge
         judges enforce the same rule from the other
         side: a pass line lacking the receipt ends
-        nothing (_pass_line_counts)."""
+        nothing (_pass_line_counts). And a pair of
+        pass lines ends something together only as
+        ONE joint pass (fix round 6, _joint_pass_at):
+        both recorded by independent hands, and both
+        standing on the same anchor -- the same
+        source_version and the same location. A pass
+        recorded under a different receipt is
+        evidence, honestly kept on the packet; it
+        simply does not combine with a pass recorded
+        under another source's."""
         claim_key = _label(claim_key, "claim_key")
         actor_keys = _label_keys(actor, "actor")
         if actor_keys[1] == "dot":
@@ -4831,24 +4911,27 @@ class Nursery:
         failing closed under the latest-line discipline:
         an earlier independent pass on the same packet
         does not rescue it, exactly as a later fail
-        overrides an earlier pass."""
+        overrides an earlier pass.
+
+        Same-source anchor (fix round 6, Grok's HOLD
+        on 777dc53): packet-local was necessary, not
+        sufficient -- one packet could still assemble
+        the pair from two sources, a containment pass
+        under one receipt and a fidelity pass under
+        another, recorded at different steps of the
+        packet's growth. The governing lines must now
+        also stand on the same anchor -- the same
+        source_version and location -- judged in the
+        shared core (_joint_pass_at), here and at
+        every other discharge judge identically."""
         root_pairs, filers = self._independence_sets(
             claim_key)
         for c in self._candidacies.get(claim_key, []):
             latest = {}
             for line in c["packet"]["mechanics"]:
                 latest[line["check"]] = line
-            packet_pass = True
-            for k in ("containment", "fidelity"):
-                line = latest.get(k)
-                if line is None \
-                        or not _pass_line_counts(line) \
-                        or not _checker_independent(
-                            line.get("checker"), root_pairs,
-                            filers):
-                    packet_pass = False
-                    break
-            if packet_pass:
+            if _joint_pass_at(latest, root_pairs,
+                              filers):
                 return True
         return False
 
@@ -4879,7 +4962,10 @@ class Nursery:
         (_pass_line_counts: pass, with the anchor
         receipt on the line -- fix round 5), each
         governing line recorded by a hand independent
-        of the claim (condition 2). The section-5
+        of the claim (condition 2), and both standing
+        on the same anchor -- the same source_version
+        and location (fix round 6, _joint_pass_at).
+        The section-5
         discharge reads the pass here, on the
         re-filing's own packet; the exemption reads it
         packet by packet across the claim's candidacies
@@ -4890,15 +4976,8 @@ class Nursery:
             latest[line["check"]] = line
         root_pairs, filers = self._independence_sets(
             claim_key)
-        for k in ("containment", "fidelity"):
-            line = latest.get(k)
-            if line is None \
-                    or not _pass_line_counts(line) \
-                    or not _checker_independent(
-                        line.get("checker"), root_pairs,
-                        filers):
-                return False
-        return True
+        return _joint_pass_at(latest, root_pairs,
+                              filers)
 
     def _refiling_refusal_ground(self, cand):
         """The ground of the refusal a re-filing
@@ -6644,7 +6723,15 @@ class Nursery:
             before the round -- does not verify here,
             and the candidacy's stored "discharged"
             materiality is refused the same way a
-            suppressed or forged one is.
+            suppressed or forged one is. And the
+            completing prefix must complete under ONE
+            anchor (fix round 6, _joint_pass_at): a
+            containment pass under one receipt and a
+            fidelity pass under another -- the intra-
+            candidacy split across sources -- complete
+            nothing at any prefix, so a discharge the
+            split earned live before this round does
+            not verify here either.
 
             The independence half of the judgment is
             read against the roots of the CANDIDACY'S
@@ -6769,13 +6856,8 @@ class Nursery:
             latest = {}
             for line in sc["packet"]["mechanics"]:
                 latest[line["check"]] = line
-                if all(k in latest
-                       and _pass_line_counts(latest[k])
-                       and _checker_independent(
-                           latest[k].get("checker"),
-                           root_pairs, filers)
-                       for k in ("containment",
-                                 "fidelity")):
+                if _joint_pass_at(latest, root_pairs,
+                                  filers):
                     return True
             return False
 
@@ -6795,7 +6877,14 @@ class Nursery:
             nothing here either, so an old snapshot's
             split or receipt-less discharges are
             re-judged, never honoured and never crashed
-            on. Judged only from records the replay has
+            on. Same-source since fix round 6, again
+            exactly as live judges it (_joint_pass_at):
+            the two governing lines must also stand on
+            the same anchor -- the same source_version
+            and location -- so the intra-candidacy
+            split across sources discharges nothing
+            here either. Judged only from records the
+            replay has
             already opened, never from a record the
             event under judgment could itself have
             written.
@@ -6829,18 +6918,8 @@ class Nursery:
                 latest = {}
                 for line in sc["packet"]["mechanics"]:
                     latest[line["check"]] = line
-                packet_pass = True
-                for k in ("containment", "fidelity"):
-                    line = latest.get(k)
-                    if line is None \
-                            or not _pass_line_counts(
-                                line) \
-                            or not _checker_independent(
-                                line.get("checker"),
-                                root_pairs, filers):
-                        packet_pass = False
-                        break
-                if packet_pass:
+                if _joint_pass_at(latest, root_pairs,
+                                  filers):
                     return True
             return False
 
