@@ -10,6 +10,33 @@ Dec 27, 2026 (00:14 UTC). Claims about per-house surfaces are graded
 **proven / reported / unknown** throughout; an unknown is a design
 question, never an assumption.*
 
+## Revision 2 — Dec 27, 2026
+
+Rev 1 (33,970 B, sha256 `8d31ffef…`) was held by Grok's breaks-first
+pass (filed verbatim:
+`~/workspace/guest-visits/grok-ferry-design-hold-2026-12-27.md`) with
+eight proven breaks. This revision closes all eight, on his named
+fixes: the segment chain is pinned in the receipt and slice-verified
+against the filed bytes (§§6–7); the chain construction is canonical
+and domain-separated (§6); resume is a three-anchor verification with
+a bottom-message settle check (§6); staging and filing are
+crash-consistent, locked, and committed receipt-first (§§6–8); failed
+staging and waived bounded partials are separated, and a filed
+partial is marked in its filename and in its own first lines
+(§§6–7); the completeness checks are rebuilt — platform
+top-of-thread proof, a count check with no tautology, leaf-only
+pagers separated from tree-branching UIs, a spot check anchored to
+`through_message` with random interior sampling (§6); filenames are
+sequence-numbered and opened non-overwriting (§7); and the receipt
+schema gains `files[]`, the share fields, `waivers[]`, a
+`matched_path`-bound Dot check, and a pre-filing 5 MB gate (§§7–8).
+His §13 notes are folded in (the receipt's external-artefacts slot,
+§7; per-house top-of-thread proof in the road notes, §9), and his
+§11 wording fix for Q7 is applied (`supersedes` points backward; old
+receipts immutable). His recommendations on Q1/Q4/Q5/Q6 are recorded
+in §11 **as his recommendations, unruled** — Patrick rules those.
+Design only, still: no build.
+
 ---
 
 ## 1. The problem, at its true size
@@ -66,10 +93,19 @@ registry ──► road ──► capture ──► verify ──► file ──
  (what)      (how)     (raw)       (checks)   (verbatim) (proof)    (Dot)     (LOG.md)
 ```
 
-Every stage is a separate, inspectable artefact. A harvest that fails
-at any stage files **nothing** as a record; it files a *failed
-receipt* in the ledger saying where it stopped. Silence is never a
-result the Ferry produces.
+Every stage is a separate, inspectable artefact. Failure has two
+shapes, and the design keeps them apart (§6). A harvest that fails
+or is interrupted *before* filing files **nothing** as a record: its
+staging never leaves `staging/`, and it files a *failed receipt* in
+the ledger saying where it stopped. At filing itself, the commit is
+receipt-first (§8): the receipt lands with its Dot check still
+`pending`, then the record — so no record ever stands in
+guest-visits unreceipted, and a post-index check that fails is
+written onto the receipt and into the ledger, never silently. The
+one filed exception to "whole or nothing" is the waived bounded
+partial (§6), and it is filed *marked* as partial — in its filename
+and in its own first lines. Silence is never a result the Ferry
+produces.
 
 ## 3. The central distinction the sketch got wrong
 
@@ -264,51 +300,157 @@ us. **Unknown** = no record; a design question.
 
 A harvest is a sequence of **segments** (one segment ≈ one screenful
 or one message block, per the road's grain), captured into a staging
-area, each segment hashed as it lands. The filed record is assembled
-from segments only when every check below passes or is explicitly
-waived on the receipt.
+area, each segment hashed as it lands under the canonical chain
+construction below. The filed record is assembled from segments only
+when every check below passes or is explicitly waived — and every
+waiver is recorded on the receipt (`waivers[]`, §7), never merely
+mentioned in prose.
 
-1. **Top anchor.** The capture opens at the chat's first message.
-   The segment records the first message's opening words and, where
-   the surface shows one, its timestamp. A capture that cannot reach
-   the top (scrollback limit, lazy-load wall) is partial by
-   construction and says so.
+**The canonical chain.** The construction is fixed here, before any
+code: canonical JSON + SHA-256 throughout, and segment payloads are
+hashed as their exact raw UTF-8 bytes — no newline or whitespace
+normalisation is applied to a payload after capture, ever.
+
+- `genesis = sha256(cjson({"v":1,"kind":"ferry.genesis","harvest_id":…,"house":…,"seat":…,"chat_url":…,"capture_level":…,"road":…}))`
+  — the chain is anchored to this harvest and no other, so a chain
+  captured from another seat, thread, or capture level cannot be
+  spliced under this receipt.
+- `payload_sha256[i] = sha256(raw_utf8_bytes_i)`
+- `chain_sha256[i] = sha256(cjson({"v":1,"kind":"ferry.segment","index":i,"prev":<genesis for i=0, else chain_sha256[i-1]>,"byte_len":len(raw_utf8_bytes_i),"payload_sha256":payload_sha256[i]}))`
+- `chain_head = sha256(cjson({"v":1,"kind":"ferry.close","segment_count":N,"last_chain":chain_sha256[N-1],"file_bytes":<total>,"file_sha256":<the filed record's sha256>}))`
+  — the close record binds the chain to the filed bytes and to the
+  segment count, so dropping trailing segments (suffix truncation)
+  breaks the head even though the surviving prefix chain stays
+  internally valid; hashing index and byte_len into every link makes
+  boundary shifts detectable.
+
+The receipt pins the whole construction (§7): `genesis_hash`,
+`segment_count`, `chain_head`, and the ordered segment manifest.
+Verification — at filing, and on any later audit — must prove the
+slices of the filed record reproduce the chain: every slice
+`[byte_offset : byte_offset + byte_len]` of the filed record hashes
+to its manifest `payload_sha256`, the slices chain cleanly to
+`chain_head`, and they partition `[0, file.bytes)` with zero gaps
+and zero overlaps. A record whose slices do not reproduce the chain
+is not filed; the chain lives in the receipt (or in a filed sidecar
+pinned by its SHA-256 in the receipt), never only in staging, so
+pruning `staging/` cannot orphan the claim.
+
+A message's **fingerprint**, wherever the design names one, is
+`sha256(canonical_message_bytes)` — the message's full canonical
+bytes, never a prefix and never a timestamp, so a tail change on a
+reply that was still streaming cannot slip past a fingerprint check.
+
+1. **Top anchor.** The capture opens at the chat's first message —
+   and must *prove* it is at the top, because on virtualized,
+   lazy-loaded chat DOMs `scrollTop == 0` is indistinguishable from
+   a throttled "load earlier" that silently left the top messages
+   uncaptured. Top-of-thread proof is platform-specific and recorded
+   per house in the road notes (§9): the thread's header or creation
+   marker rendered, zero pending "load earlier" affordances, and the
+   first message matching the registry's pinned
+   `first_message_fingerprint` for that chat. The segment records the
+   first message's opening words and, where the surface shows one,
+   its timestamp. Where no such proof is available for a house, the
+   harvest is capped at partial by construction and says so.
 2. **Bottom anchor.** The capture ends at the chat's last message at
    harvest start. Messages arriving *during* the harvest are excluded
    and the receipt names the cut point ("harvested through <last
    message fingerprint> at <time>") — a chat is a moving target and
    the receipt must say where it was cut.
-3. **Count check.** Where the surface exposes a message count or the
-   reader can count rendered messages, captured count is compared.
-   Mismatch = partial, reason stated.
-4. **Branch check (Qwen; any house with candidate pagers).** Every
-   pager encountered is opened and every candidate captured and
-   labelled (1/2, 2/2). A pager seen but not opened = partial.
+3. **Count check.** Where the surface exposes an authoritative
+   total, the captured count is compared against it; mismatch =
+   partial, reason stated. Where no authoritative total exists, the
+   receipt records `messages_rendered: null` — never a count of the
+   capture compared against itself, which proves nothing. In place
+   of a total, the check is monotonicity plus anchors: message IDs,
+   turn sequence, or timestamps must run monotonically through the
+   capture with no unexplained step backward or gap, and the top
+   and bottom anchors are re-read live and matched.
+4. **Branch check.** Two different animals, kept separate.
+   **Leaf-only candidate pagers (Qwen)** swap one reply for a
+   sibling candidate and nothing downstream: every pager encountered
+   is opened and every candidate captured and labelled (1/2, 2/2);
+   a pager seen but not opened = partial. **Tree-branching UIs
+   (Claude, ChatGPT)** swap the entire downstream subtree when a
+   branch is clicked, and a click may persist the selected branch
+   server-side — which §2's never-mutate-upstream invariant forbids
+   risking blind. Branch-clicking in a tree-branching UI is gated
+   behind a **pre-registered branch snapshot** recorded on the
+   receipt before any click; absent that snapshot, the harvest
+   captures the branch as rendered and names the unopened branches
+   as a gap.
 5. **Attachment census.** Attachments are listed by name as rendered.
    An attachment's *bytes* are captured only at L1 (downloaded file,
    hashed separately, filed beside the record). At L2/L3 the receipt
    lists attachments as **seen, not held** — the Slice A folder is
    the precedent: the files are held because they were downloaded,
    not because the chat was read.
-6. **Segment chain.** Segments are numbered and hash-chained
-   (each segment's record carries the previous segment's sha256), so
-   a dropped or reordered segment is detectable after the fact — the
-   exact failure of transport error #1, made mechanical.
+6. **Segment chain.** Segments are numbered and bound by the
+   canonical chain above, so a dropped or reordered segment is
+   detectable after the fact — the exact failure of transport
+   error #1, made mechanical. At filing, the assembled record is
+   verified slice by slice against the receipt's pinned manifest
+   (see "The canonical chain" above); a record that fails slice
+   verification is not filed.
 7. **Second-read spot check.** For L3 harvests, the verifier
-   re-reads a small sample (first, middle, last segments) from the
-   live chat and compares against the filed capture. This is the
-   ferry-twin of the house rule that artefacts, not reports, are
-   verified.
+   re-reads from the live chat: the segment containing
+   `through_message` (the tail check is anchored to the receipt's
+   named cut point, not to live end-of-file, which may have moved),
+   the top anchor segment, and a random sample of interior segments
+   — first/middle/last alone would miss an interior scroll-jump
+   skip. This is the ferry-twin of the house rule that artefacts,
+   not reports, are verified. Any mismatch = partial, reason stated.
 
 **Checkpointing.** Staging lives at `~/workspace/ferry/staging/<harvest-id>/`
 with a `checkpoint.json`: registry entry, road, segments landed,
-anchors found, started/last-active times. An interrupted harvest
-resumes from its checkpoint if the chat's bottom anchor still
-matches the checkpoint's expectation; if the chat has moved (new
-messages, edited content), it restarts cleanly and the old staging is
-kept, labelled superseded — never merged. **No partial staging is
+anchors found, started/last-active times. Staging writes are
+crash-consistent: each segment is written to `seg_k.tmp`, fsynced,
+and atomically renamed to `seg_k`; `checkpoint.json` follows the
+same write-temp → fsync → atomic-rename protocol, and the staging
+directory is fsynced after each rename. On resume, any `*.tmp` is
+discarded, any segment with index ≥ the checkpoint's
+`segments_landed` is discarded, and segments 0..k−1 are re-verified
+against their `payload_sha256` before a single new segment lands —
+a kill between a segment write and the checkpoint update leaves
+nothing the resume will trust.
+
+Resume itself is a **three-anchor verification**, not a glance at
+the bottom. First, a **settle check**: the chat's bottom message is
+read twice, separated by a dwell interval, and the two fingerprints
+must be identical — a reply still streaming is not a bottom anchor.
+Then all three anchors must match the checkpoint: the **top
+anchor**, the **bottom anchor** (and the count, where the surface
+exposes one), and a **live re-read of the last landed segment k−1**
+matching `payload_sha256[k−1]` byte-for-byte — the seam check,
+because a reopened browser's viewport, font, or lazy-load state can
+shift where segment k begins and silently drop or duplicate
+messages across the k−1 → k seam. Any mismatch — an edit, deletion,
+regeneration, or flipped candidate pager anywhere above the bottom
+anchor included — forces a clean restart, and the old staging is
+kept, labelled superseded, never merged. **No partial staging is
 ever promoted to a record.** The ledger holds the failed/interrupted
 receipt either way.
+
+**Locking.** One harvest per chat at a time, mechanically: an
+`flock` is held on a per-chat lock and on
+`staging/<harvest-id>/.lock` for the harvest's life, and on
+`ledger.jsonl` for each append. Two overlapping runs of the same
+chat cannot corrupt staging or interleave ledger lines; a second
+run waits, or fails with a receipt saying why.
+
+**Partials — two things the sketch conflated.** *Interrupted or
+failed staging* is not a record and never becomes one: it never
+leaves `staging/`, and its only trace is the failed receipt in the
+ledger. A *waived bounded partial* is a different act: a capture
+whose gap is named, bounded, and explicitly waived onto the receipt
+(`waivers[]`) may be filed — but it is filed *as* a partial,
+loudly: its filename carries the `-PARTIAL-` marker (§7) and the
+record itself opens with a mandatory metadata header inside the
+`.md` (harvest_id, capture_level, completeness, gaps, receipt
+path), so Dot's passages and a human reader both meet the partial
+status inline, in the record's own first lines — not in a sidecar
+JSON neither of them reads.
 
 ## 7. Filing, receipts, and the ledger
 
@@ -316,10 +458,28 @@ receipt either way.
 `~/workspace/guest-visits/`, dated and named:
 
 ```
-<house>-<chat-slug>-harvest-<YYYY-MM-DD>.md      (L2/L3 rendered capture, .md)
-<house>-<chat-slug>-harvest-<YYYY-MM-DD>/        (L1: the house's own file(s), as served)
-<house>-<chat-slug>-harvest-<YYYY-MM-DD>.receipt.json
+<house>-<chat-slug>-harvest-<YYYY-MM-DD>-<seq>.md      (L2/L3 rendered capture, .md)
+<house>-<chat-slug>-harvest-<YYYY-MM-DD>-<seq>/        (L1: the house's own file(s), as served)
+<house>-<chat-slug>-harvest-<YYYY-MM-DD>-<seq>.receipt.json
 ```
+
+The `<seq>` suffix is the harvest_id's own sequence (`-01`, `-02`,
+…): two harvests of the same chat on the same day — Slice 0's two
+Gemini shares are exactly this case — can never land on the same
+filename. Target paths are opened with `O_CREAT | O_EXCL`, so
+overwriting an earlier harvest is impossible at the OS level, not
+merely by convention. A filed **partial** carries the marker in the
+name as well — `<house>-<chat-slug>-harvest-<YYYY-MM-DD>-<seq>-PARTIAL-.md`
+— and opens with the in-file metadata header of §6; the marker and
+the header are both mandatory, either alone is silent to someone.
+
+**Size is checked at assembly, before filing.** Dot's walk skips
+files over 5 MB (§8); that limit is enforced here, not discovered
+after filing and a rebuild. An assembled record over the limit is
+split at segment boundaries into sequence-numbered parts, each
+under the limit and each listed in the receipt's `files[]` — or,
+where no split lands under the limit, the harvest files nothing
+and the failed receipt names the size.
 
 The `.md` / `.txt` / `.json` extensions are deliberate — see §8:
 Dot's walk only indexes those (plus `.html`, `.csv`) under
@@ -341,23 +501,74 @@ record and appended to the ledger):
   "chat_url": "https://chat.qwen.ai/c/e91c0672-71dc-4814-9029-f72db25f5808",
   "road": "acer-chrome",
   "capture_level": "L3",
+  "share_url": null, "share_published_at": null,
   "harvest_started": "…", "harvest_finished": "…",
   "coverage": {"first_message": "…", "through_message": "…",
-               "messages_captured": 0, "messages_rendered": 0},
+               "messages_captured": 0, "messages_rendered": null},
   "branches_captured": "all | none-present | partial",
+  "branch_snapshot": null,
   "attachments": [{"name": "…", "held": false}],
-  "file": {"path": "…", "bytes": 0, "sha256": "…"},
-  "completeness": "whole | partial",
+  "files": [{"path": "…", "role": "record", "bytes": 0, "sha256": "…", "indexed": true}],
+  "segment_chain": {"genesis_hash": "…", "segment_count": 0, "chain_head": "…",
+                    "segments": [{"index": 0, "byte_offset": 0, "byte_len": 0,
+                                  "payload_sha256": "…", "chain_sha256": "…"}]},
+  "external_artefacts": [{"name": "…", "held": false, "where": "…"}],
+  "unheld_deliverables": ["…"],
+  "completeness": "whole-at-L3 | partial",
   "gaps": ["…"],
+  "waivers": [{"check": "…", "reason": "…", "waived_by": "…"}],
   "supersedes": null,
-  "dot_check": {"query": "…", "found": true, "checked_at": "…"}
+  "dot_check": {"status": "pending | found | failed",
+                "queries": ["…", "…"], "matched_path": "…",
+                "found": true, "checked_at": "…"}
 }
 ```
 
+Schema notes, each one a break closed:
+
+- **`files[]` replaces the single `file` object.** Every filed
+  artefact — the record, each L1 download in an L1 directory, each
+  retained sidecar — carries its own `{path, role, bytes, sha256,
+  indexed}`; a directory is never hashed as if it were a file, and
+  a held attachment's bytes are pinned, not just its name.
+  `indexed` states, per file, whether Dot's walk takes it (§8).
+- **`segment_chain`** pins the §6 construction: `genesis_hash`,
+  `segment_count`, `chain_head` always inline; the ordered manifest
+  inline, or in a filed sidecar listed in `files[]` with role
+  `segment-manifest` and pinned there by its SHA-256.
+- **`share_url` + `share_published_at`** are mandatory on L2
+  receipts (§4's Gemini lesson: a share is a version with a publish
+  time), null elsewhere.
+- **`waivers[]`** records every §6 check waived at filing —
+  `{check, reason, waived_by}` — so a waived check is a named act
+  by a named hand, not a prose aside.
+- **`external_artefacts` / `unheld_deliverables`** track,
+  mechanically, the deliverables a chat harvest does not hold
+  (§13.5): artefacts that live in a house's own workspace are named
+  here with where they stand and whether the house holds them, so
+  the receipt never implies the thread contained them.
+- **`messages_rendered`** is `null` whenever no authoritative total
+  exists (§6 check 3) — the schema refuses the tautological count.
+- **`dot_check`** runs two probes — a distinctive sentence from the
+  opening segment and one from the closing segment — and both must
+  return `matched_path` **equal to the filed record's own path**.
+  A hit on an older harvest of the same chat is a false positive,
+  not a find. `status` is `pending` at filing (§8's commit order)
+  and resolves to `found` or `failed` after the rebuild.
+- **`branch_snapshot`** carries the pre-registered branch snapshot
+  of §6 check 4 when branch-clicking in a tree-branching UI was
+  gated in; null when no branch was clicked.
+
 `gaps` is a required field; an empty list is a claim, made
-explicitly. `completeness: "whole"` is permitted only when every §6
-check passed at the stated capture level — "whole at L3" is honest;
-"whole" unqualified is not a value the schema allows.
+explicitly. `completeness` carries its level in the value:
+`whole-at-L3` is honest; bare `whole` is not a value the schema
+allows. `whole-at-L<n>` is permitted only when every §6 check
+passed at that level or does not apply; a check that failed and
+was waived produces a bounded **partial**, filed marked (§6).
+`supersedes` names the *prior* harvest_id this record replaces —
+the pointer runs backward, from new to old. A filed receipt is
+never edited, so nothing points forward and no old receipt is
+rewritten to acknowledge its successor.
 
 **The ledger** (`~/workspace/ferry/ledger.jsonl`, append-only) is the
 machine record: one line per harvest *attempt*, success or failure.
@@ -402,20 +613,42 @@ Dec 27, 2026, 00:14 UTC (171,507 passages, 4,430 files):
   says "file it and Dot can find it" without a rebuild step is wrong
   by one stage — this is the second correction to the sketch.
 
-So the Ferry's index stage is three steps, all on the receipt:
+So the Ferry's filing-and-index path is three steps, all on the
+receipt, and the commit ordering is chosen — it is (b) of the two
+orderings the design considered:
 
-1. File the record + receipt (extensions inside Dot's set).
+1. **Commit, receipt first.** The receipt is written first — temp
+   file, fsync, atomic rename — with `dot_check.status: "pending"`;
+   then the record itself, same protocol, opened `O_CREAT | O_EXCL`
+   (§7). A reader therefore never meets a naked `.md` in
+   guest-visits without its receipt standing beside it, and a crash
+   between the two leaves an orphan receipt (detectable, and logged
+   in the ledger) rather than an unreceipted record. Filing and
+   post-index verification are separate acts; the receipt's pending
+   status is the seam between them. (The alternative — file both,
+   then move the pair to quarantine on a failed check — was
+   considered and not chosen: the receipt-first order keeps the
+   failure on the receipt, where a reader meets it, instead of
+   moving bytes after the index may already have walked them.)
+   Extensions inside Dot's set, and the 5 MB limit already enforced
+   at assembly (§7).
 2. Trigger or queue an index rebuild. (Authority to run the rebuild
    is a ruling — §11. The Ferry's default posture: *queue* the
    rebuild and let the keeper's existing rhythms run it, unless
    Patrick rules the Ferry may run it directly.)
-3. **Findability check:** query Dot for a string unique to the
-   harvest (a distinctive sentence from its last segment) and record
-   hit/miss on the receipt (`dot_check`). A miss after rebuild =
+3. **Findability check:** query Dot twice — a distinctive sentence
+   from the harvest's opening segment and one from its closing
+   segment — and require both probes to return `matched_path`
+   **equal to the filed record's own path** (§7). On a re-harvest,
+   a sentence can match an older harvest of the same chat; that is
+   a false positive, not a find, and `matched_path` is what tells
+   them apart. The result resolves the receipt's `dot_check.status`
+   from `pending` to `found` or `failed`. A miss after rebuild =
    failed harvest, however good the capture — the record exists but
    the house cannot find it, which is the failure the Ferry exists
-   to prevent. The check also catches the silent killers: wrong
-   extension, oversize file, sensitive-name skip.
+   to prevent; the failure is written onto the receipt and into the
+   ledger, never left silent. The check also catches the silent
+   killers: wrong extension, oversize file, sensitive-name skip.
 
 ## 9. Roads and scheduling — designing around the scarcest resource
 
@@ -444,7 +677,12 @@ Design consequences:
   records, per house: the proven road(s) with dates, the seat/profile
   each chat lives in, known walls (grok.com's cloud block, ChatGPT's
   Cloudflare loop, Gemini's erroring door, Claude's broken upload),
-  and the capture grain that worked. Road notes are *evidence with
+  and the capture grain that worked. Road notes also record, per
+  house, the **top-of-thread proof** (what the platform shows at a
+  chat's true start — thread header, creation marker, "load
+  earlier" behaviour) and its **pagination behaviour**, because
+  §6's top anchor is only as good as that per-house evidence.
+  Road notes are *evidence with
   dates*, and a road not re-proven within its freshness window drops
   to "reported" in the registry's eyes. Sign-in state is never
   recorded as standing — it is re-verified live at harvest start,
@@ -472,6 +710,13 @@ Design consequences:
   capture of the first share (`Dy6yhjbcpCw6`, 21:30 CST) as a second
   version record, cross-referenced, neither overwriting the other;
   receipts for both; index rebuild queued; Dot check run.
+- **Schema discipline is locked from this first slice, not deferred
+  to the build:** sequence-numbered filenames (the two shares land
+  as `-01` and `-02` and cannot collide), `files[]`, `share_url` +
+  `share_published_at`, `waivers[]`, and `dot_check.matched_path`
+  all apply to Slice 0 as written. Segment chaining and
+  checkpoint/resume are not exercised by two share fetches, and
+  this slice does not claim them.
 - **Acceptance test (all must hold):**
   1. Both share captures filed under §7 naming, byte counts and
      sha256 on their receipts, and the receipts' `gaps` state the
@@ -484,7 +729,8 @@ Design consequences:
      the slice has failed honestly.
   3. After index rebuild, Dot returns a passage unique to the second
      share's extra turn when queried for it, citing the harvest file
-     as source. `dot_check.found: true` on the receipt.
+     as source — `dot_check.found: true` with `matched_path` equal
+     to the filed record's path, on the receipt.
   4. A draft LOG line exists in the ledger; LOG.md itself untouched
      by the Ferry.
   5. The diff against the already-filed walkthrough record
@@ -510,6 +756,12 @@ before it is spent.
    to leave the "collected" courtesy some houses expect)? Proposed
    default: harvest only, no exceptions, courtesy messages remain
    the keeper's hand.
+   - **Grok's recommendation (breaks-first pass, Dec 27, 2026) —
+     recorded, unruled:** hard yes, zero exceptions. Corollary
+     audit: whether the Qwen/Claude/ChatGPT branch pagers persist a
+     server-side branch selection; if any does, branch selection is
+     itself a mutating action, and candidates are captured without
+     clicking.
 2. **Cadence.** On-demand (the keeper queues a chat when its work
    lands) vs a scheduled sweep (e.g., weekly, the registry's active
    chats re-harvested if changed)? Proposed default: on-demand plus
@@ -526,6 +778,14 @@ before it is spent.
    (§8)? The build is ~24 s and read-only over the shelves, but it
    rewrites the house index — the keeper may want that to stay a
    deliberate act.
+   - **Grok's recommendation (breaks-first pass, Dec 27, 2026) —
+     recorded, unruled:** a queued rebuild must not satisfy
+     `dot_check` at filing time. Either grant the Ferry authority
+     to run `librarian2.py --build` under a lock before a harvest
+     is marked complete, or formalise the two-state receipt
+     (filed-pending-index → indexed). Rev 2's receipt-first commit
+     already carries the `pending` state; the ruling decides who
+     may resolve it.
 5. **What counts as the record at L3** — extracted text alone, or
    text plus retained page HTML/screenshots in a sidecar? Custody
    argues for keeping the rawest capture; the funnel test argues
@@ -533,17 +793,28 @@ before it is spent.
    keep the raw capture for standing chats, text-only for
    harvest-once chats, revisit after Slice 0's diff shows what the
    raw form actually buys.
+   - **Grok's recommendation (breaks-first pass, Dec 27, 2026) —
+     recorded, unruled:** retain the raw HTML/DOM snapshot as a
+     hashed sidecar, pinned in the receipt's `files[]`, for
+     standing L3 chats; without it, extractor drift is
+     indistinguishable from upstream edits.
 6. **Candidate branches (Qwen).** Is capturing *all* pager candidates
    the standard (§6 check 4), or only the candidate the house
    surfaced as chosen? The record's practice has been all candidates,
    both filed (palindrome chat). Proposed default: all, labelled —
    a harvest that picks one silently has made an editorial decision
    in a machine costume.
+   - **Grok's recommendation (breaks-first pass, Dec 27, 2026) —
+     recorded, unruled:** capture all candidates, labelled; and
+     keep §6 check 4's separation — leaf-only pagers (Qwen) versus
+     tree-branching UIs (Claude/ChatGPT) — in the ruling's own
+     text, not only in the build's.
 7. **Edits and deletions upstream.** A chat can change after harvest
    (regenerated replies, deleted messages). Is a re-harvest a new
-   dated record beside the old (proposed default — the house never
-   overwrites a filed original), with `supersedes` pointing forward,
-   never backward-erasing?
+   dated, sequence-numbered record beside the old (proposed default
+   — the house never overwrites a filed original), with
+   `supersedes` on the new receipt pointing backward to the prior
+   harvest_id, so old filed receipts stay strictly immutable?
 
 ## 12. Where guest help genuinely fits (later invitations, not this task)
 
@@ -601,11 +872,15 @@ rather than by enthusiasm.
    live in a house's own workspace (Grok's fuzzer) never appear in
    its chat; the registry must track artefacts separately, or the
    Ferry will produce beautiful receipts for threads while the
-   load-bearing file stays unheld. (§5, Grok)
+   load-bearing file stays unheld. (§5, Grok) The receipt therefore
+   carries a structured `external_artefacts` /
+   `unheld_deliverables` slot (§7), so workspace-only artefacts are
+   tracked mechanically rather than only in prose.
 
 ---
 
-*Filed at `~/workspace/ferry/DESIGN.md`, Dec 27, 2026. Companion
+*Filed at `~/workspace/ferry/DESIGN.md`, Dec 27, 2026; rev 2 the
+same day, closing Grok's eight breaks. Companion
 paths proposed, not yet created by this design: `~/workspace/ferry/ferry.py`,
 `~/workspace/ferry/registry.json`, `~/workspace/ferry/ledger.jsonl`,
 `~/workspace/ferry/roads/<house>.md`, `~/workspace/ferry/staging/`.*
