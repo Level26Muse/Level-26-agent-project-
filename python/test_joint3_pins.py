@@ -5171,6 +5171,436 @@ def pin_fx4_retired_dot_claim_keeps_its_flag():
           and not home.gate_flagged("alpha"))
 
 
+# --- Slice F fix round 2 pins (FG): two settled items,
+# Dec 27, 2026. Item 1 is a defect repair under design
+# section 3 and baseline pin 21: the reserved name "dot"
+# was barred at most signing doors but not at observe()
+# (which let it mint a fence root), retire(), or a sweep
+# of further doors (Claude's settlement reply; the probes
+# on c82212f). Item 2 builds Amendment 8 (Claude's
+# sentence, adopted by Patrick's ruling, Dec 27, 2026):
+# a duplicate does not inherit an inadmissibility refusal
+# if its own quote passes containment and fidelity in its
+# own source -- judged, as the refusal's own grounds are,
+# from the latest mechanics lines on the duplicate's OWN
+# candidacies' packets. The pins that price new behaviour
+# FAIL on c82212f, each for the reason it names; the guard
+# pins (inheritance standing where the amendment does not
+# reach) hold on both heads. ------
+
+
+def _forge_snap(n, edit):
+    """A snapshot of n with state's records rewritten by
+    edit(state) and the hash honestly recomputed: the
+    forged-state idiom of the earlier pins."""
+    import copy, hashlib, json
+    snap = copy.deepcopy(n.snapshot())
+    edit(snap["state"])
+    blob = json.dumps(snap["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    snap["sha256"] = hashlib.sha256(blob).hexdigest()
+    return snap
+
+
+def pin_fg1_observe_dot_root_barred():
+    for spelling in ("dot", "Dot", "ｄｏｔ", "doţ"):
+        n = Nursery()
+        check(f"pinFG1: observe(source_id={spelling!r}, "
+              "parents=()) is refused at the boundary: "
+              "the reserved name mints no fence root "
+              "(design section 3, baseline pin 21)",
+              _raises(lambda: n.observe(
+                  "o1", "alpha", "the sky is blue", spelling,
+                  parents=(), observed_at=1.0), "reserved"))
+    n = born(Nursery())
+    check("pinFG1: an independent child observed under "
+          "the reserved name adds no root of it either",
+          _raises(lambda: n.observe(
+              "o2", "alpha", "the sky is blue", "dot",
+              parents=("o1",), independent=True,
+              observed_at=2.0), "reserved"))
+
+
+def pin_fg2_observe_dot_label_unruled():
+    # UNRULED, pending Patrick: the parents=None position
+    # is a provenance label, not a signature -- the text
+    # reserves the name from all callers and states no
+    # exception, so keeping the label needs his ruling.
+    # This pin prices TODAY'S behaviour (the label rides,
+    # no root is minted) as it stands; a passing pin here
+    # is not his answer.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "dot",
+              parents=None, observed_at=1.0)
+    check("pinFG2 (unruled, pending Patrick): a "
+          "parents=None observation under the reserved "
+          "name rides as a provenance label and mints no "
+          "root -- today's behaviour, pinned as it stands",
+          n.roots_for("alpha") == frozenset()
+          and n.observations["o1"].source_id == "dot"
+          and n.observations["o1"].roots == frozenset())
+
+
+def pin_fg3_retire_dot_reserved():
+    n = born(Nursery())
+    check("pinFG3: retire(source_id='dot') meets the "
+          "reservation itself, not an authority error: "
+          "its source_id is the signing actor",
+          _raises(lambda: n.retire(
+              "alpha", source_id="dot", reason="clearing"),
+              "reserved"))
+    check("pinFG3: request_retirement(source_id='dot') "
+          "meets the reservation itself",
+          _raises(lambda: n.request_retirement(
+              "alpha", source_id="dot", reason="clearing"),
+              "reserved"))
+
+
+def pin_fg4a_contradict_dot():
+    n = born(Nursery())
+    check("pinFG4a: contradict(source_id='dot') is "
+          "refused at the boundary: dot's only act is "
+          "the gate-checked promote crossing (design "
+          "section 3)",
+          _raises(lambda: n.contradict(
+              "alpha", "x1", "I doubt it", source_id="dot"),
+              "reserved"))
+
+
+def pin_fg4b_consolidate_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4b: consolidate(source_id='dot') is "
+          "refused at the boundary",
+          _raises(lambda: n.consolidate(
+              "alpha", "beta", source_id="dot",
+              strength=0.5), "reserved"))
+
+
+def pin_fg4c_decay_edges_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    n.consolidate("alpha", "beta", source_id="root-a",
+                  strength=0.5)
+    check("pinFG4c: decay_edges(source_id='dot') is "
+          "refused at the boundary",
+          _raises(lambda: n.decay_edges(
+              0.5, source_id="dot"), "reserved"))
+
+
+def pin_fg4d_resolve_dot():
+    n = born(Nursery())
+    n.contradict("alpha", "x1", "doubt", source_id="root-a")
+    check("pinFG4d: resolve(source_id='dot') meets the "
+          "reservation itself, not an authority error",
+          _raises(lambda: n.resolve(
+              "alpha", "x1", source_id="dot",
+              disposition="false_alarm"), "reserved"))
+
+
+def pin_fg4e_rest_on_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4e: rest_on(source_id='dot') meets the "
+          "reservation itself, not an authority error",
+          _raises(lambda: n.rest_on(
+              "alpha", "beta", source_id="dot"),
+              "reserved"))
+
+
+def pin_fg4f_request_resolution_dot():
+    n = born(Nursery())
+    n.contradict("alpha", "x1", "doubt", source_id="root-a")
+    check("pinFG4f: request_resolution(source_id='dot') "
+          "meets the reservation itself, not an authority "
+          "error",
+          _raises(lambda: n.request_resolution(
+              "alpha", "x1", source_id="dot",
+              reason="please answer it"), "reserved"))
+
+
+def pin_fg4g_request_supersession_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4g: request_supersession(source_id="
+          "'dot') meets the reservation itself, not a "
+          "standing error",
+          _raises(lambda: n.request_supersession(
+              "alpha", "beta", source_id="dot",
+              reason="replace it"), "reserved"))
+
+
+def pin_fg4h_supersede_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4h: supersede(source_id='dot') meets "
+          "the reservation itself, not a fence error",
+          _raises(lambda: n.supersede(
+              "alpha", "beta", source_id="dot",
+              reason="replace it"), "reserved"))
+
+
+def _fg_dot_root_edit(state):
+    o = state["observations"]["o1"]
+    o["source_id"] = "dot"
+    o["source_keys"] = ["dot", "dot"]
+    o["roots"] = [["dot", "dot"]]
+    for e in state["events"]:
+        if e[0] == "observe":
+            e[3] = "dot"
+            e[4] = "dot"
+
+
+def pin_fg5_replay_observe_dot_root():
+    snap = _forge_snap(born(Nursery()), _fg_dot_root_edit)
+    check("pinFG5: a snapshot whose birth observation "
+          "mints a root under the reserved name refuses "
+          "rollback: no dot root stands in replay either "
+          "(design section 3; the house's snapshots hold "
+          "no dot root -- fix round 2's scan)",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg6_replay_retire_request_dot():
+    def edit(state):
+        _fg_dot_root_edit(state)
+        state["events"].append(
+            ["retire_request", "alpha", "dot", "dot",
+             "clearing"])
+    snap = _forge_snap(born(Nursery()), edit)
+    check("pinFG6: a retirement request signed by the "
+          "reserved name, standing on a forged dot root, "
+          "refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+    def edit2(state):
+        state["events"].append(
+            ["retire_request", "alpha", "dot", "dot",
+             "clearing"])
+    snap2 = _forge_snap(born(Nursery()), edit2)
+    check("pinFG6: a retirement request signed by the "
+          "reserved name refuses rollback on an honest "
+          "state too, by the reservation, not by "
+          "authority",
+          _raises(lambda: Nursery().rollback(snap2),
+                  "reserved"))
+
+
+def pin_fg7_replay_contradict_dot():
+    def edit(state):
+        a = state["associations"]["alpha"]
+        a["status"] = "disputed"
+        a["disputed_from"] = "quarantine"
+        a["contradictions"] = {"x1": {
+            "reason": "doubt", "source_id": "dot",
+            "source_keys": ["dot", "dot"]}}
+        state["events"].append(
+            ["contradict", "alpha", "x1", "dot", "dot"])
+    snap = _forge_snap(born(Nursery()), edit)
+    check("pinFG7: a contradiction signed by the "
+          "reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def _fg_refused_twin(ground):
+    """The stranger's filing: claim text filed under
+    wrong-src and refused on the given ground. A working
+    shelf stands for the merits arm's citations.
+    Returns (nursery, refusal_record)."""
+    n = Nursery()
+    n.observe("s0", "shelf", "water is wet", "eve",
+              parents=(), observed_at=0.1)
+    n.observe("s0b", "shelf", "water is wet", "frank",
+              parents=(), observed_at=0.2)
+    n.promote("shelf", actor="eve")
+    n.observe("s1", "twin-s", "fire is hot", "wrong-src",
+              parents=(), observed_at=1.0)
+    n.present("twin-s", actor="stranger",
+              sources=[("wrong-src", "fire is hot")],
+              associations=["shelf"]
+              if ground == "merits" else ())
+    if ground == "inadmissibility":
+        n.record_mechanics(
+            "twin-s", check="containment", result="fail",
+            actor="checker-1", code="mech-v1",
+            canon="fold-v1")
+    n.verdict("twin-s", value="refuse", actor="grader-a",
+              ground=ground, reason="it does not stand")
+    ref = n.refuse("twin-s", actor="keeper")["refusal"]
+    return n, ref
+
+
+def _fg_honest_copy(n, ref, mechanics):
+    """The honest copy H: observed after the twin's
+    refusal, presented as a section-5 re-filing (the
+    only road the unamended code leaves it), carrying
+    the given mechanics lines on its own packet, then
+    ruled not-reopened -- the one ended outcome the
+    addressee walk skips, so the twin's refusal is the
+    addressee again for H's next road, and H's own
+    packet is H's own record."""
+    from nursery import _packet_version
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot", "real-src-2",
+              parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the same words, from the source "
+                   "that holds them")
+    for check_name, result in mechanics:
+        n.record_mechanics(
+            "twin-h", check=check_name, result=result,
+            actor="checker-1", code="mech-v1",
+            canon="fold-v1")
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    return n
+
+
+_PASS = (("containment", "pass"), ("fidelity", "pass"))
+
+
+def pin_fg8_amendment8_direct_road():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS)
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG8: Amendment 8 on the direct road: the "
+          "duplicate whose own packet carries containment "
+          "and fidelity pass does not inherit the twin's "
+          "inadmissibility refusal",
+          r["eligible"] and n.status("twin-h") == "working")
+
+
+def pin_fg9_amendment8_bare_presentation():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS)
+    r = n.present("twin-h", actor="filer-h",
+                  sources=[("real-src", "fire is hot")])
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG9: Amendment 8 at the door: the "
+          "duplicate presents bare, no section-5 "
+          "declaration, and its candidacy answers "
+          "nothing",
+          r["merged"] is False and "refiling" not in cand
+          and "materiality" not in cand)
+
+
+def pin_fg10_amendment8_replay_agrees():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS)
+    snap = n.snapshot()
+    m = Nursery()
+    m.rollback(snap)
+    r = m.present("twin-h", actor="filer-h",
+                  sources=[("real-src", "fire is hot")])
+    cand = m.candidacies("twin-h")[-1]
+    check("pinFG10: replay agrees: the exemption the "
+          "live road grants stands in rollback, and the "
+          "rolled-back nursery's bare presentation "
+          "opens an ordinary candidacy",
+          r["merged"] is False and "refiling" not in cand)
+    m2 = Nursery()
+    m2.rollback(snap)
+    r2 = m2.promote("twin-h", actor="real-src")
+    check("pinFG10: replay agrees on the direct road "
+          "too: the rolled-back duplicate promotes",
+          r2["eligible"]
+          and m2.status("twin-h") == "working")
+
+
+def pin_fg11_amendment8_partial_record_inherits():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, (("containment", "pass"),
+                             ("fidelity", "fail")))
+    check("pinFG11: Amendment 8 fails closed: a "
+          "fidelity fail on the duplicate's own record "
+          "leaves the inheritance standing -- the bare "
+          "presentation still names the refusal",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG11: and the direct road stays closed "
+          "by the inherited refusal",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg12_amendment8_no_record_inherits():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, ())
+    check("pinFG12: Amendment 8 fails closed: no "
+          "mechanics on the duplicate's own record "
+          "leaves the inheritance standing",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+
+
+def pin_fg13_amendment8_merits_still_inherits():
+    n, ref = _fg_refused_twin("merits")
+    _fg_honest_copy(n, ref, _PASS)
+    check("pinFG13: a merits refusal is about the "
+          "claim and still carries across: the "
+          "duplicate's own mechanics pass does not lift "
+          "it",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG13: and the direct road stays closed "
+          "by the inherited merits refusal",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg14_gap_never_presented_copy():
+    # The reported stopping-rule point, priced as it
+    # stands (NOT as the amendment's promise): a copy
+    # observed but never presented has no candidacy, and
+    # mechanics lines live only on a candidacy's packet
+    # (record_mechanics refuses without one), so it has
+    # no recorded pass of its own and the exemption
+    # cannot be judged for it. It inherits. Earning the
+    # pass without section 5 and without a candidacy
+    # needs machinery the text does not contemplate
+    # (design section 1: stage 1 carries its birth
+    # record and nothing else; section 2: mechanics
+    # results are written on the packet, and the packet
+    # is filed at presentation) -- reported for a ruling
+    # with fix round 2, and this pin stands as the
+    # tripwire a ruling's build must move.
+    n, ref = _fg_refused_twin("inadmissibility")
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    check("pinFG14 (the unruled gap): a never-presented "
+          "copy cannot record mechanics: no live "
+          "candidacy stands on it",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment", result="pass",
+              actor="checker-1", code="mech-v1",
+              canon="fold-v1"), "no live candidacy"))
+    check("pinFG14 (the unruled gap): with no pass on "
+          "record, the never-presented copy inherits "
+          "the inadmissibility refusal like any other",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -5326,6 +5756,27 @@ if __name__ == "__main__":
     pin_fx2_exit_proviso_keeper_born_host()
     pin_fx3_refused_crossing_leaves_no_record()
     pin_fx4_retired_dot_claim_keeps_its_flag()
+    pin_fg1_observe_dot_root_barred()
+    pin_fg2_observe_dot_label_unruled()
+    pin_fg3_retire_dot_reserved()
+    pin_fg4a_contradict_dot()
+    pin_fg4b_consolidate_dot()
+    pin_fg4c_decay_edges_dot()
+    pin_fg4d_resolve_dot()
+    pin_fg4e_rest_on_dot()
+    pin_fg4f_request_resolution_dot()
+    pin_fg4g_request_supersession_dot()
+    pin_fg4h_supersede_dot()
+    pin_fg5_replay_observe_dot_root()
+    pin_fg6_replay_retire_request_dot()
+    pin_fg7_replay_contradict_dot()
+    pin_fg8_amendment8_direct_road()
+    pin_fg9_amendment8_bare_presentation()
+    pin_fg10_amendment8_replay_agrees()
+    pin_fg11_amendment8_partial_record_inherits()
+    pin_fg12_amendment8_no_record_inherits()
+    pin_fg13_amendment8_merits_still_inherits()
+    pin_fg14_gap_never_presented_copy()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

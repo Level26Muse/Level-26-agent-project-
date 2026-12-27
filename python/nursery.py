@@ -2162,6 +2162,23 @@ class Nursery:
         if independent and not parents:
             raise ValueError("independent=True needs named parents: "
                              "origin is parents=(), undeclared is None")
+        if source_keys[1] == "dot" and (parents == ()
+                                        or (parents
+                                            and independent)):
+            # The reserved name in a root-minting position
+            # (fix round 2, the defect repair under design
+            # section 3 and baseline pin 21): a declared
+            # origin, or a declared independent measurement
+            # beside named parents, would birth the claim
+            # with dot as a fence root -- the one position
+            # observe() left unbarred while every signing
+            # verb barred it. The parents=None provenance
+            # label is not a minting position and is not
+            # touched here (unruled, pending Patrick).
+            raise ValueError(
+                "'dot' is reserved: the gate is barred as "
+                "a fence root, and no caller may birth a "
+                "claim under that name (design section 3)")
         if parents == ():
             roots = {source_keys}
         elif parents and independent:
@@ -2419,6 +2436,11 @@ class Nursery:
         new_key = _label(new_key, "new_key")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate files no "
+                "supersession request, and no caller may "
+                "sign under that name (design section 3)")
         reason = _clean_reason(reason)
         if old_key == new_key:
             raise ValueError("a claim cannot supersede itself")
@@ -2496,6 +2518,11 @@ class Nursery:
                 "door, on a verdict (joint 3, section 1)")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate executes no "
+                "supersession, and no caller may sign "
+                "under that name (design section 3)")
         old_key = _label(old_key, "old_key")
         new_key = _label(new_key, "new_key")
         # The reason is canonicalised BEFORE anything is filed
@@ -4582,6 +4609,60 @@ class Nursery:
         return self._conflict_reason(
             claim_key, cand, actor_pair) is None
 
+    def _own_pass_on_record(self, claim_key):
+        """Amendment 8: the claim's own recorded mechanics
+        pass -- the latest line per check across the
+        packets of the claim's OWN candidacies, in
+        candidacy order, reading pass for BOTH containment
+        and fidelity. A mechanics line is packet material:
+        a line on the claim's own packet is a check on the
+        claim's own filing, its own source and its own
+        quote, as a refusal's grounds are read from the
+        latest lines on the packet it rests on (refuse()).
+        Absent, partial, failing and could-not-run lines
+        all leave the question open: the pass stands only
+        when both checks' latest word is pass."""
+        latest = {}
+        for c in self._candidacies.get(claim_key, []):
+            for line in c["packet"]["mechanics"]:
+                latest[line["check"]] = line
+        return all(latest.get(k, {}).get("result") == "pass"
+                   for k in ("containment", "fidelity"))
+
+    def _inadmissibility_discharged(self, claim_key, other,
+                                    cand):
+        """Amendment 8 (Claude's sentence, adopted by
+        Patrick's ruling, Dec 27, 2026): a duplicate does
+        not inherit an inadmissibility refusal if its own
+        quote passes containment and fidelity in its own
+        source. True when the refusal this candidacy of
+        `other` stands on -- its own refusal record, or,
+        for a not-reopened candidacy, the refusal its
+        re-filing answered -- is an inadmissibility
+        refusal AND claim_key's own record carries the
+        pass (_own_pass_on_record). A merits refusal is
+        about the claim and is never discharged by
+        another filing's mechanics."""
+        rec = None
+        if cand["outcome"] == "refused":
+            rec = cand.get("refusal")
+        elif cand["outcome"] == "not_reopened":
+            link = cand.get("refiling") or {}
+            for prior in self._candidacies.get(other, []):
+                if prior["number"] == link.get(
+                        "prior_candidacy") \
+                        and prior["outcome"] == "refused":
+                    rec = prior.get("refusal")
+                    break
+            if rec is None:
+                for prior in self._candidacies.get(other, []):
+                    if prior["number"] < cand["number"] \
+                            and prior["outcome"] == "refused":
+                        rec = prior.get("refusal")
+        return bool(rec) \
+            and rec.get("ground") == "inadmissibility" \
+            and self._own_pass_on_record(claim_key)
+
     def _duplicate_fate(self, claim_key):
         """The road a recorded duplicate stands on after its
         original's candidacy ended (design section 2's fate
@@ -4651,7 +4732,15 @@ class Nursery:
                     # re-filing leaves it standing: the
                     # duplicate inherits the road closure,
                     # never the outcome (amendment 7, note
-                    # on the fate table).
+                    # on the fate table). Amendment 8's
+                    # exception: an inadmissibility refusal
+                    # is not inherited by a duplicate whose
+                    # own quote passes containment and
+                    # fidelity in its own source, judged
+                    # from its own record.
+                    if self._inadmissibility_discharged(
+                            claim_key, other, c):
+                        continue
                     fate = ("refused: the candidacy it "
                             "duplicated was refused, and a "
                             "refusal is permanent; the road "
@@ -5042,6 +5131,19 @@ class Nursery:
             addr = self._addressee_of(claim_key)
             twin_addr = None if addr is not None else \
                 self._twin_addressee(claim_key)
+            if twin_addr is not None \
+                    and twin_addr[2] == "refusal" \
+                    and self._inadmissibility_discharged(
+                        claim_key, twin_addr[0], twin_addr[1]):
+                # Amendment 8: the twin's inadmissibility
+                # refusal is not inherited by a duplicate
+                # whose own record carries its own pass --
+                # for this claim the refusal does not stand
+                # as an addressee, and the presentation is
+                # bare. (Inheritance only: the claim's OWN
+                # refusal is its own record and section 5
+                # governs it whatever its ground.)
+                twin_addr = None
             if addr is None and twin_addr is None:
                 if declaring:
                     raise ValueError(
@@ -5233,6 +5335,11 @@ class Nursery:
         contradiction_id = _label(contradiction_id, "contradiction_id")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate records no "
+                "contradiction, and no caller may sign "
+                "under that name (design section 3)")
         if not isinstance(reason, str) or not reason.strip() \
                 or len(reason) > 10000:
             raise ValueError(
@@ -5280,6 +5387,11 @@ class Nursery:
         contradiction_id = _label(contradiction_id, "contradiction_id")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate resolves no "
+                "contradiction, and no caller may sign "
+                "under that name (design section 3)")
         if disposition not in ("false_alarm", "sustained"):
             raise ValueError("disposition must be false_alarm or sustained")
         assoc = self.associations[claim_key]
@@ -5514,6 +5626,11 @@ class Nursery:
         claim_key = _label(claim_key, "claim_key")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate files no "
+                "retirement request, and no caller may "
+                "sign under that name (design section 3)")
         reason = _clean_reason(reason)
         assoc = self.associations[claim_key]
         if assoc.status == "superseded":
@@ -5582,6 +5699,11 @@ class Nursery:
         source_label = source_id
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate executes no "
+                "retirement, and no caller may sign under "
+                "that name (design section 3)")
         reason = _clean_reason(reason)
         assoc = self.associations[claim_key]
         if assoc.status == "retired":
@@ -5670,6 +5792,11 @@ class Nursery:
                                   "contradiction_id")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate files no "
+                "resolution request, and no caller may "
+                "sign under that name (design section 3)")
         reason = _clean_reason(reason, "resolution reason")
         assoc = self.associations[claim_key]
         if assoc.status in ("superseded", "retired"):
@@ -5709,6 +5836,11 @@ class Nursery:
         base = _label(base, "base")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate declares no "
+                "rest, and no caller may sign under that "
+                "name (design section 3)")
         if dependent == base:
             raise ValueError("a claim cannot rest on itself")
         dep = self.associations[dependent]
@@ -5802,6 +5934,11 @@ class Nursery:
             raise ValueError("no self-edges")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate pushes no "
+                "edge, and no caller may sign under that "
+                "name (design section 3)")
         strength = _bounded(strength, -1.0, 1.0, "strength")
         for key in (claim_a, claim_b):
             if self.associations[key].status == "superseded":
@@ -5847,6 +5984,11 @@ class Nursery:
         """
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
+        if source_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate decays no "
+                "edge, and no caller may sign under that "
+                "name (design section 3)")
         rate = _bounded(rate, 0.0, 1.0, "rate")
         kept = {}
         for key, weight in self.edges.items():
@@ -6182,6 +6324,28 @@ class Nursery:
                 if c["number"] == number:
                     return c
             return None
+
+        def own_pass_state(claim, upto):
+            """Amendment 8, replayed (live
+            _own_pass_on_record): the claim's own recorded
+            pass -- the latest mechanics line per check
+            across the packets of the claim's own state
+            candidacies opened before event index `upto`,
+            pass for both containment and fidelity. Judged
+            only from records the replay has already
+            opened, never from a record the event under
+            judgment could itself have written."""
+            latest = {}
+            for sc in state["candidacies"].get(claim, []):
+                opened = replay_open_index.get(
+                    (claim, sc["number"]))
+                if opened is None or opened >= upto:
+                    continue
+                for line in sc["packet"]["mechanics"]:
+                    latest[line["check"]] = line
+            return all(latest.get(k, {}).get("result")
+                       == "pass"
+                       for k in ("containment", "fidelity"))
 
         def replay_addressee(claim, before=None):
             """_addressee_of over the STATE candidacies:
@@ -6668,6 +6832,48 @@ class Nursery:
                                 _birth_match(birth_pair(other),
                                              birth_pair(e[1])):
                             return False
+                        if c["outcome"] in ("refused",
+                                            "not_reopened"):
+                            # Amendment 8, replayed (live
+                            # _inadmissibility_discharged):
+                            # the refusal record on the
+                            # state candidacy -- for a
+                            # not-reopened candidacy, the
+                            # refusal its re-filing
+                            # answered -- discharges the
+                            # closure when its ground is
+                            # inadmissibility and the
+                            # promoted claim's own record
+                            # carries the pass.
+                            sc = state_candidacy(
+                                other, c["number"])
+                            rec = None
+                            if sc is not None:
+                                if c["outcome"] == "refused":
+                                    rec = sc.get("refusal")
+                                else:
+                                    link = sc.get(
+                                        "refiling") or {}
+                                    for prior in state.get(
+                                            "candidacies",
+                                            {}).get(other,
+                                                    []):
+                                        if prior["number"] \
+                                                == link.get(
+                                                    "prior_"
+                                                    "candidacy") \
+                                                and prior[
+                                                    "outcome"] \
+                                                == "refused":
+                                            rec = prior.get(
+                                                "refusal")
+                                            break
+                            if rec is not None and rec.get(
+                                    "ground") == \
+                                    "inadmissibility" and \
+                                    own_pass_state(e[1],
+                                                   index):
+                                return False
                         if c["outcome"] == "withdrawn":
                             sc = state_candidacy(
                                 other, c["number"])
@@ -6778,6 +6984,9 @@ class Nursery:
                 a["demotions"] += 1
             elif kind == "contradict":
                 _, claim, cid, source, source_bare = e
+                if source == "dot":
+                    bad("contradict event signed by the "
+                        "reserved name")
                 a = assoc(claim)
                 if a["status"] == "superseded" \
                         or a["status"] == "retired" \
@@ -6791,6 +7000,9 @@ class Nursery:
                 a["status"] = "disputed"
             elif kind == "resolve":
                 _, claim, cid, source, source_bare, disposition = e
+                if source == "dot":
+                    bad("resolve event signed by the "
+                        "reserved name")
                 a = assoc(claim)
                 if a["status"] == "superseded":
                     bad("resolve event on superseded tombstone in replay")
@@ -6854,6 +7066,9 @@ class Nursery:
                         a["status"] = "quarantine"
             elif kind == "supersede_request":
                 _, old_key, new_key, source, source_bare, _r = e
+                if source == "dot":
+                    bad("supersede_request event signed by "
+                        "the reserved name")
                 if old_key not in replay or new_key not in replay \
                         or old_key == new_key:
                     bad("supersede_request for unknown claim in "
@@ -6872,6 +7087,9 @@ class Nursery:
                     (source_bare, source))
             elif kind == "supersede":
                 _, old_key, new_key, source, source_bare, _reason = e
+                if source == "dot":
+                    bad("supersede event signed by the "
+                        "reserved name")
                 if old_key not in replay or new_key not in replay:
                     bad("supersede event before claims exist")
                 if replay_closed(old_key):
@@ -6980,6 +7198,9 @@ class Nursery:
                                 migrated_sources.items() if v}
             elif kind in ("consolidate", "consolidate_echo"):
                 _, claim_a, claim_b, source, source_bare, strength_s = e
+                if source == "dot":
+                    bad("consolidate event signed by the "
+                        "reserved name")
                 if claim_a not in replay or claim_b not in replay \
                         or replay[claim_a]["status"] == "superseded" \
                         or replay[claim_b]["status"] == "superseded" \
@@ -7100,6 +7321,23 @@ class Nursery:
                                 break
                     addr = (claim, own_addr[0], own_addr[1]) \
                         if own_addr is not None else twin_addr
+                    if twin_addr is not None \
+                            and own_addr is None \
+                            and twin_addr[2] == "refusal":
+                        # Amendment 8, replayed (live
+                        # present()): a twin's
+                        # inadmissibility refusal is not
+                        # inherited by a duplicate whose
+                        # own record carries its own pass,
+                        # judged from the state records
+                        # opened before this presentation.
+                        _rec = twin_addr[1].get("refusal")
+                        if _rec is not None and _rec.get(
+                                "ground") == \
+                                "inadmissibility" and \
+                                own_pass_state(claim, index):
+                            twin_addr = None
+                            addr = None
                     sc_ref = (sc or {}).get("refiling")
                     if addr is None:
                         if sc_ref is not None:
@@ -7902,6 +8140,9 @@ class Nursery:
                 edge_sources = {}
             elif kind == "retire_request":
                 _, claim, source, source_bare, _reason = e
+                if source == "dot":
+                    bad("retire_request event signed by "
+                        "the reserved name")
                 if claim not in replay:
                     bad("retire_request for unknown claim in replay")
                 if source != KEEPER and source_bare not in {
@@ -7911,6 +8152,9 @@ class Nursery:
                     (source_bare, source))
             elif kind == "resolve_request":
                 _, claim, cid, source, source_bare, _reason = e
+                if source == "dot":
+                    bad("resolve_request event signed by "
+                        "the reserved name")
                 if claim not in replay:
                     bad("resolve_request for unknown claim in "
                         "replay")
@@ -7928,6 +8172,9 @@ class Nursery:
                     (source_bare, source))
             elif kind == "rest_on":
                 _, dep, base, source, source_bare = e
+                if source == "dot":
+                    bad("rest_on event signed by the "
+                        "reserved name")
                 if dep not in replay or base not in replay:
                     bad("rest_on for unknown claim in replay")
                 if replay[dep]["status"] == "retired":
@@ -7949,6 +8196,9 @@ class Nursery:
                 rests.setdefault(dep, set()).add(base)
             elif kind == "retire":
                 _, claim, source, source_bare, reason, deps_s = e
+                if source == "dot":
+                    bad("retire event signed by the "
+                        "reserved name")
                 if replay_closed(claim):
                     bad("retire event on a claim closed by a "
                         "live candidacy")
@@ -8451,6 +8701,22 @@ class Nursery:
                 visiting.discard(oid)
                 o = obs[oid]
                 own = {tuple(o["source_keys"])}
+                if o["source_keys"][1] == "dot" and (
+                        o["parents"] is not None
+                        and (not o["parents"]
+                             or o["independent"])):
+                    # Fix round 2 (design section 3,
+                    # baseline pin 21): an observation in a
+                    # root-minting position under the
+                    # reserved name is a forged state, not
+                    # an honest one -- live observe()
+                    # refuses to write it, and the house's
+                    # snapshots hold no dot root (the
+                    # round's scan), so replay refuses it
+                    # rather than carry it.
+                    bad(f"observation {oid!r} mints a "
+                        f"root under the reserved name "
+                        f"'dot'")
                 if o["parents"] is None:
                     roots = set()
                 elif o["parents"]:
