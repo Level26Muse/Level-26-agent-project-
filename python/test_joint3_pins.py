@@ -4946,6 +4946,231 @@ def pin_f16_dotranker_signs_as_dot():
               and not dot.nursery.gate_flagged("sky"))
 
 
+# --- Slice F fix round 1 pins (Grok's HOLD on 509afb3,
+# Dec 27, 2026): three proven breaks, each repro'd by the
+# breaker; his repros are the spec. Plus one non-blocking
+# note priced against the text (pin FX4). His second note
+# -- observe(source_id="dot") not barred live -- is NOT
+# pinned: for a parents=() birth it would make dot a fence
+# root, which design section 3 bars outright, so the
+# current behaviour contradicts the text on that point and
+# stands reported in BUILD.md instead of pinned. ------
+
+
+def _fx_refiled_duplicate(closed_by):
+    """Grok's seed-32 shape: c1, a birth-twin of c2, is
+    closed as c2's duplicate -- by c2's refusal, or by a
+    withdrawal of c2's candidacy with a verdict signed on
+    it -- then lawfully re-files through the door and
+    promotes on a governing verdict."""
+    from nursery import _packet_version
+    n = Nursery()
+    n.observe('os1', 'shelf', 'water is wet', 'eve',
+              parents=(), observed_at=0.1)
+    n.observe('os2', 'shelf', 'water is wet', 'frank',
+              parents=(), observed_at=0.2)
+    n.promote('shelf', actor='eve')
+    n.observe('o1', 'c1', 'fire is hot', 'alice',
+              parents=(), observed_at=2.0)
+    n.observe('o1b', 'c1', 'fire is hot', 'gina',
+              parents=(), observed_at=2.1)
+    n.observe('o2', 'c2', 'fire is hot', 'bob',
+              parents=(), observed_at=3.0)
+    n.present('c2', actor='bob', sources=[('src1', 'q1')],
+              associations=('shelf',))
+    if closed_by == "refusal":
+        n.verdict('c2', value='refuse', actor='carol',
+                  reason='refuted', ground='merits')
+        ref_hash = _packet_version(
+            n.refuse('c2', actor='keeper')['refusal'])
+        n.present('c1', actor='alice',
+                  sources=[('src2', 'q2')], associations=(),
+                  prior_refusal=ref_hash,
+                  line='material_new_evidence')
+        n.verdict('c1', value='reopened', actor='dave',
+                  reason='reopened')
+    else:  # withdrawn, with a verdict signed on it
+        n.verdict('c2', value='promote', actor='dave',
+                  reason='good')
+        n.withdraw('c2', actor='bob',
+                   reason='standing down')
+        n.present('c1', actor='alice',
+                  sources=[('src2', 'q2')], associations=(),
+                  line='material_new_evidence')
+    n.verdict('c1', value='promote', actor='dave',
+              reason='good')
+    return n
+
+
+def pin_fx1_door_execution_on_a_closed_duplicate():
+    for closed_by in ("refusal", "withdrawn"):
+        n = _fx_refiled_duplicate(closed_by)
+        r = n.promote('c1', actor='alice')
+        check(f"pinFX1: the re-filed duplicate promotes "
+              f"live on its governing verdict ({closed_by} "
+              f"closure)",
+              r["eligible"] and n.status('c1') == "working")
+        n2 = Nursery()
+        ok = not _rollback_refused_from(n2, n.snapshot())
+        check(f"pinFX1: the honest door execution rolls "
+              f"back: replay promote's duplicate-fate "
+              f"checks bind the direct road only, never a "
+              f"claim executing on its own live candidacy "
+              f"({closed_by} closure)",
+              ok and n2.status('c1') == "working")
+
+
+def pin_fx2_exit_proviso_keeper_born_host():
+    # Grok's repro in substance: the host is keeper-born
+    # with parents=None -- its birth minted no roots, and
+    # the keeper counts as its root under the keeper-born
+    # exception (_root_groups, as replay_root_groups
+    # reads it). The duplicate's only root IS the keeper,
+    # so the proviso bars the peel-off exit live exactly
+    # as replay bars it.
+    n = Nursery()
+    n.observe('o1', 'dup', 'same text', 'keeper',
+              parents=(), observed_at=1.0)
+    n.observe('o2', 'host', 'same text', 'keeper',
+              parents=None, observed_at=2.0)
+    n.present('host', actor='carol',
+              sources=[('s1', 'q1')], associations=())
+    n.present('dup', actor='keeper',
+              sources=[('s2', 'q2')], associations=())
+    check("pinFX2: live refuses the exit the proviso "
+          "bars: the duplicate's root is a root of the "
+          "keeper-born host",
+          _raises(lambda: n.withdraw_duplicate(
+              'host', 'dup', actor='keeper',
+              reason='exit'), "B1"))
+    # Control: a duplicate whose root is neither a host
+    # root nor the filer still exits, and rolls back.
+    n2 = Nursery()
+    n2.observe('o1', 'dup', 'same text', 'alice',
+               parents=(), observed_at=1.0)
+    n2.observe('o2', 'host', 'same text', 'keeper',
+               parents=None, observed_at=2.0)
+    n2.present('host', actor='carol',
+               sources=[('s1', 'q1')], associations=())
+    n2.present('dup', actor='alice',
+               sources=[('s2', 'q2')], associations=())
+    r = n2.withdraw_duplicate('host', 'dup',
+                              actor='alice', reason='exit')
+    n3 = Nursery()
+    n3.rollback(n2.snapshot())
+    check("pinFX2: an unshared root still exits the "
+          "keeper-born host's merged state, and the "
+          "history rolls back",
+          r["exited"] and n3.candidacies('host')
+          == n2.candidacies('host'))
+
+
+def _fx_dot(td, name):
+    """A DotRanker on its own ledger file, sky admitted
+    with two roots (the pin F16 build)."""
+    from pathlib import Path
+    from dot_ranking import DotRanker, _finding
+    dot = DotRanker(str(Path(td) / name))
+    dot.propose(_finding("f1", "bee-1"))
+    dot.select("b1", {"f1": ["gather", "sift"]})
+    dot.propose(_finding("f5", "bee-3", family="satellite",
+                         source="sat-a", at=2.0,
+                         quote="Satellite pass: the sky "
+                               "is blue over the field"))
+    dot.select("b5", {"f5": ["gather", "sift"]})
+    return dot
+
+
+def pin_fx3_refused_crossing_leaves_no_record():
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        dot = _fx_dot(td, "g.db")
+        n = dot.nursery
+        ph = dot.gate_packet_hash("sky")
+        n.present("sky", actor="filer-a",
+                  sources=[("bee-1", "the sky is blue")])
+        r = dot.promote("sky")
+        check("pinFX3: the crossing refuses under a live "
+              "candidacy -- and leaves NO record standing "
+              "in Dot's state",
+              not r["eligible"]
+              and not dot.gate_crossing_recorded(
+                  "sky", ph))
+        n.withdraw("sky", actor="plant-a",
+                   reason="standing down")
+        check("pinFX3: once the road reopens, a direct "
+              "promote signing as dot on the refused "
+              "crossing's hash finds no record and fails "
+              "at the boundary: the bypass is closed",
+              _raises(lambda: n.promote(
+                  "sky", actor="dot", packet_hash=ph),
+                  "admission"))
+        # The same crossing, honestly executed by a twin
+        # Dot on an identical ledger, must not settle
+        # against THIS Dot: its state is present and
+        # holds no record of the crossing (pin 32's
+        # reject, priced against the refusing gate).
+        twin = _fx_dot(td, "twin.db")
+        twin.promote("sky")
+        home = Nursery()
+        home.gate_state = dot
+        check("pinFX3: an executed twin's snapshot "
+              "replayed against the refusing gate "
+              "rejects: state present, no matching record",
+              _rollback_refused_from(
+                  home, twin.nursery.snapshot()))
+    with tempfile.TemporaryDirectory() as td:
+        dot = _fx_dot(td, "g.db")
+        ph = dot.gate_packet_hash("sky")
+        dot.nursery = Nursery()  # no gate state, no sky
+        check("pinFX3: a crossing the nursery refuses "
+              "with an exception leaves no record either",
+              _raises(lambda: dot.promote("sky"))
+              and not dot.gate_crossing_recorded(
+                  "sky", ph))
+    with tempfile.TemporaryDirectory() as td:
+        dot = _fx_dot(td, "g.db")
+        ph = dot.gate_packet_hash("sky")
+        r = dot.promote("sky")
+        again = dot.promote("sky")
+        check("pinFX3: an executed crossing's record "
+              "stands, and a later attempt does not "
+              "erase it",
+              r["eligible"] and again["eligible"]
+              and dot.gate_crossing_recorded("sky", ph))
+
+
+def pin_fx4_retired_dot_claim_keeps_its_flag():
+    # Grok's non-blocking note, priced against pin 32:
+    # the flag clears only by verifying the packet hash
+    # against Dot's admission record, and a flag is not
+    # a fall -- retirement is a change of standing under
+    # section 5 and clears nothing. A retired claim's
+    # crossing therefore stands flagged in a gate-less
+    # replay, and settles against the record.
+    n, gate = _gate_nursery()
+    n.promote("alpha", actor="dot", packet_hash=_HASH)
+    n.retire("alpha", source_id="src-a",
+             reason="no longer carried")
+    n.retire("alpha", source_id="keeper",
+             reason="no longer carried")
+    snap = n.snapshot()
+    bare = Nursery()
+    bare.rollback(snap)
+    check("pinFX4: a retired dot claim replayed "
+          "gate-less keeps its flag: retirement does "
+          "not clear what only verification clears",
+          bare.status("alpha") == "retired"
+          and bare.gate_flagged("alpha"))
+    home = Nursery()
+    home.gate_state = gate
+    home.rollback(snap)
+    check("pinFX4: against the admission record the "
+          "retired claim's crossing settles unflagged",
+          home.status("alpha") == "retired"
+          and not home.gate_flagged("alpha"))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -5097,6 +5322,10 @@ if __name__ == "__main__":
     pin_f14_replay_promote_standing_direct_road()
     pin_f15_exit_and_gate_replay()
     pin_f16_dotranker_signs_as_dot()
+    pin_fx1_door_execution_on_a_closed_duplicate()
+    pin_fx2_exit_proviso_keeper_born_host()
+    pin_fx3_refused_crossing_leaves_no_record()
+    pin_fx4_retired_dot_claim_keeps_its_flag()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

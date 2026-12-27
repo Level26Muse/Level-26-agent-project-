@@ -1301,14 +1301,28 @@ class DotRanker:
         The gate signs as dot -- a third standing holder,
         bounded to gate-checked claims: the claim must
         stand in Dot's admission record, the crossing is
-        recorded in Dot's state under the gate packet's
-        hash BEFORE it is signed, and the nursery's log
-        carries the event under dot's name with that hash
-        on it. The gate borrows no hand's standing: the
-        birth-root borrowing of the earlier joints is
-        over. Road closures still bind the crossing --
+        written into Dot's state under the gate packet's
+        hash so the nursery's own gate check can read it
+        while the crossing is judged, and the nursery's
+        log carries the event under dot's name with that
+        hash on it. The gate borrows no hand's standing:
+        the birth-root borrowing of the earlier joints
+        is over. Road closures still bind the crossing --
         a live candidacy, a standing refusal, the claim's
-        own outcomes -- exactly as they bind any key."""
+        own outcomes -- exactly as they bind any key.
+
+        The record stands only for a crossing that
+        EXECUTES (slice F fix round 1, Grok's gate
+        break): a crossing the road refuses, or whose
+        call raises, leaves no row behind -- a standing
+        record of an unexecuted crossing would let a
+        later direct promote signing as dot pass the
+        gate check on a crossing the gate never carried
+        through, and would settle a replayed snapshot
+        against a crossing that never happened. A row
+        an earlier executed crossing already recorded
+        under the same hash is that crossing's own
+        record and is never deleted by a later attempt."""
         claim_key = _label(claim_key, "claim_key")
         packet_hash = self.gate_packet_hash(claim_key)
         if packet_hash is None:
@@ -1316,13 +1330,33 @@ class DotRanker:
                 "no admission record in Dot's state for "
                 "this claim: the gate signs only crossings "
                 "it has checked (design section 3)")
+        existed = self.gate_crossing_recorded(
+            claim_key, packet_hash)
         self._writer.db.execute(
             "INSERT OR IGNORE INTO gate_crossings "
             "(claim_key, packet_hash) VALUES (?, ?)",
             (claim_key, packet_hash))
         self._writer.db.commit()
-        return self.nursery.promote(
-            claim_key, actor="dot", packet_hash=packet_hash)
+
+        def _unrecord():
+            if not existed:
+                self._writer.db.execute(
+                    "DELETE FROM gate_crossings WHERE "
+                    "claim_key = ? AND packet_hash = ?",
+                    (claim_key, packet_hash))
+                self._writer.db.commit()
+
+        try:
+            result = self.nursery.promote(
+                claim_key, actor="dot",
+                packet_hash=packet_hash)
+        except Exception:
+            _unrecord()
+            raise
+        if not (isinstance(result, dict)
+                and result.get("eligible")):
+            _unrecord()
+        return result
 
     # -- Dot ranking: read-only salience, decomposition visible ----------
     def rank(self, cue_elements=(), *, now=0.0, seed_claims=(), limit=None):

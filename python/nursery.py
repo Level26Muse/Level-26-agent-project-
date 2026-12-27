@@ -3989,9 +3989,15 @@ class Nursery:
                 "only a birth root of the duplicate may "
                 "withdraw it (design section 2)")
         # The proviso: no root of the duplicate is a root
-        # or the filer of the live candidacy.
-        orig_groups = _group_pairs(
-            self._creation_roots(original_key))[1]
+        # or the filer of the live candidacy. The original's
+        # roots are read by _root_groups -- the keeper-born
+        # exception included, as replay_root_groups reads
+        # them: a keeper-born parents=None host minted no
+        # creation roots, yet the keeper counts as its root,
+        # and a duplicate rooted in the keeper is barred
+        # here exactly as replay bars it (slice F fix
+        # round 1, Grok's proviso break).
+        orig_groups = self._root_groups(original_key)
         shared = [cand["filer"]] + [
             list(p) for members in orig_groups.values()
             for p in members]
@@ -6602,66 +6608,79 @@ class Nursery:
                                 bad("promote event executed by "
                                     "a hand with no standing")
                     own[-1]["outcome"] = "promoted"
-                if any(other != e[1] and cands
-                       and cands[-1]["outcome"] is None
-                       and e[1] not in cands[-1].get(
-                           "exited", [])
-                       and (e[1] in cands[-1]["duplicates"]
-                            or _birth_match(birth_pair(other),
-                                            birth_pair(e[1])))
-                       for other, cands in
-                       replay_candidacies.items()):
-                    bad("promote event on a live candidate's "
-                        "duplicate")
-                if any(other != e[1] and cands
-                       and cands[-1]["outcome"] is None
-                       and e[1] in cands[-1].get("exited", [])
-                       and any(
-                           rec["candidacy"]
-                           == cands[-1]["number"]
-                           and rec["value"] == "refuse"
-                           for rec in replay_verdicts.get(
-                               other, []))
-                       for other, cands in
-                       replay_candidacies.items()):
-                    # The fate table, replayed (live
-                    # _duplicate_fate): a refusal signed on
-                    # the candidacy after this claim's exit
-                    # closes its road at the signing, not
-                    # at execution (design section 2).
-                    bad("promote event on a duplicate "
-                        "whose road a refusal signed on the "
-                        "candidacy it exited closed")
-                # The duplicate's fate, replayed (live
-                # _duplicate_fate): a claim another candidacy
-                # already closed -- as its recorded duplicate
-                # or its birth-twin -- does not promote
-                # (slice C fix round 1, Grok's break 4). A
-                # withdrawn candidacy closes its duplicate's
-                # road only where the withdrawal left it
-                # closed (slice E): the fate table's
-                # withdrawal row stands as the withdrawal
-                # left it.
-                def _dup_closed(other, c):
-                    if c["outcome"] is None:
-                        return False
-                    if e[1] not in c["duplicates"] and not \
-                            _birth_match(birth_pair(other),
-                                         birth_pair(e[1])):
-                        return False
-                    if c["outcome"] == "withdrawn":
-                        sc = state_candidacy(
-                            other, c["number"])
-                        return sc is not None and \
-                            replay_withdrawal_closed(other, sc)
-                    return True
-                if any(other != e[1] and any(
-                        _dup_closed(other, c) for c in cands)
-                       for other, cands in
-                       replay_candidacies.items()):
-                    bad("promote event on a claim another "
-                        "candidacy already closed as its "
-                        "duplicate")
+                # The three duplicate-fate checks
+                # below are the DIRECT road's, replayed
+                # (live promote() consults _duplicate_fate
+                # only when no candidacy of the claim's own
+                # stands live): a claim executing through
+                # the door on a governing verdict of its
+                # OWN live candidacy is not judged by them
+                # -- a duplicate another candidacy closed
+                # may lawfully re-file, win a promote
+                # verdict, and execute, and replay must
+                # not brick it (slice F fix round 1,
+                # Grok's seed-32 break).
+                if not _had_live:
+                    if any(other != e[1] and cands
+                           and cands[-1]["outcome"] is None
+                           and e[1] not in cands[-1].get(
+                               "exited", [])
+                           and (e[1] in cands[-1]["duplicates"]
+                                or _birth_match(birth_pair(other),
+                                                birth_pair(e[1])))
+                           for other, cands in
+                           replay_candidacies.items()):
+                        bad("promote event on a live candidate's "
+                            "duplicate")
+                    if any(other != e[1] and cands
+                           and cands[-1]["outcome"] is None
+                           and e[1] in cands[-1].get("exited", [])
+                           and any(
+                               rec["candidacy"]
+                               == cands[-1]["number"]
+                               and rec["value"] == "refuse"
+                               for rec in replay_verdicts.get(
+                                   other, []))
+                           for other, cands in
+                           replay_candidacies.items()):
+                        # The fate table, replayed (live
+                        # _duplicate_fate): a refusal signed on
+                        # the candidacy after this claim's exit
+                        # closes its road at the signing, not
+                        # at execution (design section 2).
+                        bad("promote event on a duplicate "
+                            "whose road a refusal signed on the "
+                            "candidacy it exited closed")
+                    # The duplicate's fate, replayed (live
+                    # _duplicate_fate): a claim another candidacy
+                    # already closed -- as its recorded duplicate
+                    # or its birth-twin -- does not promote
+                    # (slice C fix round 1, Grok's break 4). A
+                    # withdrawn candidacy closes its duplicate's
+                    # road only where the withdrawal left it
+                    # closed (slice E): the fate table's
+                    # withdrawal row stands as the withdrawal
+                    # left it.
+                    def _dup_closed(other, c):
+                        if c["outcome"] is None:
+                            return False
+                        if e[1] not in c["duplicates"] and not \
+                                _birth_match(birth_pair(other),
+                                             birth_pair(e[1])):
+                            return False
+                        if c["outcome"] == "withdrawn":
+                            sc = state_candidacy(
+                                other, c["number"])
+                            return sc is not None and \
+                                replay_withdrawal_closed(other, sc)
+                        return True
+                    if any(other != e[1] and any(
+                            _dup_closed(other, c) for c in cands)
+                           for other, cands in
+                           replay_candidacies.items()):
+                        bad("promote event on a claim another "
+                            "candidacy already closed as its "
+                            "duplicate")
                 if not _had_live and len(e) == 5 \
                         and e[2] == "dot":
                     # A gate crossing, judged (F1, design
