@@ -3929,6 +3929,291 @@ def pin_fz4_merge_sandwiched_note_rolls_back():
           not _rollback_refused(n.snapshot()))
 
 
+# --- Slice E fix round 1 pins (Grok's HOLD on 3ed9549,
+# Dec 26, 2026: four proven breaks plus the flagged fifth
+# design reading; each reproduced by the keeper on
+# 3ed9549 before the fix, with Grok's cases as he stated
+# them. Histories are HONEST unless a pin says forged.)
+
+def _ex_judged():
+    """The promotion-eligible shape: alpha born of src-a
+    and witnessed by src-b, gamma working and linked."""
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-a", "the sky is blue")],
+              associations=["gamma"])
+    return n
+
+
+def _ex_base():
+    """alpha born of src-a, presented by filer-a with one
+    source and no associations: the shelf stands empty."""
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-a", "the sky is blue")],
+              associations=())
+    return n
+
+
+def _ex_flag(n, actor="frank"):
+    return n.flag_source("alpha", source="src-a",
+                         actor=actor, check="containment",
+                         result="could-not-run",
+                         code="mech-1", canon="canon-1")
+
+
+def pin_ex1_wait_reads_every_governing_promote():
+    # Grok's critical break, direction one: carol signs
+    # promote relying on src-a, erin signs promote with
+    # no reliance, frank flags src-a gone. Live checked
+    # only the LAST signer's record (erin's: no wait) and
+    # promoted; replay checked the FIRST (carol's) and
+    # refused the honest snapshot forever.
+    n = _ex_judged()
+    n.verdict("alpha", value="promote", actor="carol",
+              reason="carries",
+              relied_upon=[("src", "src-a")])
+    n.verdict("alpha", value="promote", actor="erin",
+              reason="carries too")
+    _ex_flag(n)
+    r = n.promote("alpha", actor=KEEPER)
+    check("pinEX1: execution waits when ANY governing "
+          "promote verdict relied on the gone source -- "
+          "a second clean signature does not launder "
+          "the waited verdict",
+          not r["eligible"]
+          and any("execution waits" in x
+                  for x in r["reasons"])
+          and n.status("alpha") == "quarantine")
+    check("pinEX1: the waited honest history rolls back",
+          not _rollback_refused(n.snapshot()))
+
+
+def pin_ex2_forged_execution_over_a_wait_refuses():
+    # Direction two: erin signs clean FIRST, carol's
+    # relied-upon promote second. Live waited (the last
+    # signer governs its single record), but replay read
+    # the first signer's record and let a forged promote
+    # event roll back over the standing wait.
+    n = _ex_judged()
+    n.verdict("alpha", value="promote", actor="erin",
+              reason="carries too")
+    n.verdict("alpha", value="promote", actor="carol",
+              reason="carries",
+              relied_upon=[("src", "src-a")])
+    _ex_flag(n)
+    check("pinEX2: live waits on the same history",
+          not n.promote("alpha", actor=KEEPER)["eligible"])
+    snap = n.snapshot()
+    st = snap["state"]
+    st["events"].append(
+        ["promote", "alpha", "src-a", "src-a", ""])
+    a = st["associations"]["alpha"]
+    a["status"] = "working"
+    a["promotions"] = 1
+    a["consumed_roots"] = [["src-a", "src-a"],
+                           ["src-b", "src-b"]]
+    st["candidacies"]["alpha"][0]["outcome"] = "promoted"
+    check("pinEX2: an execution spliced over the wait "
+          "refuses in replay: replay reads every "
+          "governing promote verdict, as live does",
+          _rollback_refused(_rehash_snap(snap)))
+
+
+def _ex_seed45():
+    """Grok's fuzzer seed 45: frank refuses, grader-α
+    promotes (a conflict stands), the non-root decider
+    dave attempts the refusal on an empty shelf and
+    writes his note legally, then grader-α replaces
+    the promote with a hold and the conflict ends."""
+    n = _ex_base()
+    n.verdict("alpha", value="refuse", actor="frank",
+              ground="merits",
+              reason="we believe otherwise")
+    n.verdict("alpha", value="promote", actor="grader-α",
+              reason="carries")
+    _raises(lambda: n.refuse("alpha", actor="dave"),
+            "empty shelf")
+    n.verdict("alpha", value="hold", actor="grader-α",
+              reason="standing down")
+    return n
+
+
+def pin_ex3_decider_note_survives_the_conflicts_end():
+    n = _ex_seed45()
+    cand = n.snapshot()["state"]["candidacies"]["alpha"][0]
+    check("pinEX3: the decider's note stands on the "
+          "record, bound to frank's refuse verdict",
+          len(cand["notes"]) == 1
+          and cand["notes"][0]["actor"] == ["dave", "dave"])
+    check("pinEX3: the honest history rolls back: the "
+          "note is validated against the conflict that "
+          "stood under its bound verdict, not only "
+          "against the standing the snapshot ends in",
+          not _rollback_refused(n.snapshot()))
+
+
+def pin_ex4_historical_conflict_forgeries_still_refuse():
+    import copy
+    n = _ex_seed45()
+    snap = copy.deepcopy(n.snapshot())
+    snap["state"]["candidacies"]["alpha"][0]["notes"][0][
+        "actor"] = ["grader-α", "grader-α"]
+    check("pinEX4: a note in the name of the grader "
+          "whose promote stood in that conflict refuses: "
+          "the decider signed neither verdict THEN "
+          "either",
+          _rollback_refused(_rehash_snap(snap)))
+    snap2 = copy.deepcopy(n.snapshot())
+    snap2["state"]["candidacies"]["alpha"][0]["notes"][0][
+        "actor"] = ["filer-a", "filer-a"]
+    check("pinEX4: a note in the filer's name refuses: "
+          "the conflict line closed the filer out then "
+          "as now",
+          _rollback_refused(_rehash_snap(snap2)))
+
+
+def _ex_seed53():
+    """Grok's fuzzer seed 53: grader-ΑΙ promotes,
+    src-αι refuses (a conflict stands), bob signs a
+    hold, then bob -- who signed neither conflicting
+    verdict -- acts as decider and writes his note on
+    the empty shelf."""
+    n = _ex_base()
+    n.verdict("alpha", value="promote", actor="grader-ΑΙ",
+              reason="carries")
+    n.verdict("alpha", value="refuse", actor="src-αι",
+              ground="merits",
+              reason="we believe otherwise")
+    n.verdict("alpha", value="hold", actor="bob",
+              reason="still looking")
+    _raises(lambda: n.refuse("alpha", actor="bob"),
+            "empty shelf")
+    return n
+
+
+def pin_ex5_hold_grader_may_decide():
+    n = _ex_seed53()
+    check("pinEX5: the hold grader's decider note "
+          "rolls back: a hold is not one of the "
+          "conflicting verdicts, and signing it bars "
+          "no decider",
+          not _rollback_refused(n.snapshot()))
+    import copy
+    snap = copy.deepcopy(n.snapshot())
+    # The signer's pair as the record carries it (the
+    # fold lowercases the Greek capitals at entry).
+    snap["state"]["candidacies"]["alpha"][0]["notes"][0][
+        "actor"] = ["grader-αι", "grader-αι"]
+    check("pinEX5: a note in the promote signer's "
+          "name still refuses: the signer bar reads "
+          "the promote and refuse records",
+          _rollback_refused(_rehash_snap(snap)))
+
+
+def pin_ex6_zero_source_version_names_nothing():
+    from nursery import _packet_version
+    import copy
+    n = _fz_sandwiched()
+    snap = copy.deepcopy(n.snapshot())
+    snap["state"]["candidacies"]["c1"][0]["notes"][0][
+        "packet_version"] = _packet_version(
+            {"sources": [], "associations": [],
+             "mechanics": [], "source_flags": []})
+    check("pinEX6: a note carrying the empty packet's "
+          "version refuses rollback: present() forbids "
+          "empty sources, so no carried packet ever had "
+          "none -- the closure starts at one source",
+          _rollback_refused(_rehash_snap(snap)))
+
+
+def pin_ex7_wait_binds_to_flag_state_not_version():
+    # Design reading 5, revised (Grok's flag on the
+    # slice E pass): re-signing bound the wait to raw
+    # packet_version equality, so an unrelated packet
+    # bump after a re-signing re-armed the wait over a
+    # flag the grader had already seen and signed over.
+    # The wait now binds to the FLAG STATE the verdict
+    # signed over.
+    n = _ex_judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="carries",
+              relied_upon=[("src", "src-a")])
+    _ex_flag(n)
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="re-signed over the flag",
+              relied_upon=[("src", "src-a")])
+    n.record_mechanics("alpha", check="witness",
+                       result="pass", actor="peer-a",
+                       code="mech-9", canon="canon-1")
+    check("pinEX7: an unrelated packet bump after a "
+          "re-signing does NOT re-arm the wait: the "
+          "flag state the verdict saw stands unchanged",
+          n.promote("alpha", actor="src-a")["eligible"]
+          and n.status("alpha") == "working")
+    n2 = _ex_judged()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="carries",
+               relied_upon=[("src", "src-a")])
+    _ex_flag(n2)
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="re-signed over the flag",
+               relied_upon=[("src", "src-a")])
+    _ex_flag(n2, actor="frank-2")
+    check("pinEX7: a NEW flag on the relied-upon "
+          "source re-arms the wait: the verdict never "
+          "saw that flag",
+          not n2.promote("alpha", actor="src-a")
+          ["eligible"])
+    n2.flag_source("alpha", source="src-a",
+                   actor="peer-b", check="containment",
+                   result="pass", code="mech-1",
+                   canon="canon-1")
+    check("pinEX7: a successful re-check clears the "
+          "re-armed wait",
+          n2.promote("alpha", actor="src-a")["eligible"])
+
+
+def pin_ex8_refusal_wait_binds_to_flag_state_too():
+    n = _ex_judged()
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              ground="merits",
+              reason="we believe otherwise",
+              relied_upon=[("src", "src-a")])
+    _ex_flag(n)
+    check("pinEX8: the refusal waits over the gone "
+          "relied-upon source",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER),
+                  "execution waits"))
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              ground="merits",
+              reason="re-signed over the flag",
+              relied_upon=[("src", "src-a")])
+    n.record_mechanics("alpha", check="witness",
+                       result="pass", actor="peer-a",
+                       code="mech-9", canon="canon-1")
+    r = n.refuse("alpha", actor=KEEPER)
+    check("pinEX8: re-signed and only unrelatedly "
+          "bumped, the refusal executes: no false wait "
+          "on the refusal road either",
+          r["refusal"]["ground"] == "merits"
+          and n.candidacies("alpha")[-1]["outcome"]
+          == "refused")
+    check("pinEX8: and the executed history rolls back",
+          not _rollback_refused(n.snapshot()))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -4055,6 +4340,14 @@ if __name__ == "__main__":
     pin_fz2_creation_roots_follow_the_event_log()
     pin_fz3_forged_notes_still_refuse()
     pin_fz4_merge_sandwiched_note_rolls_back()
+    pin_ex1_wait_reads_every_governing_promote()
+    pin_ex2_forged_execution_over_a_wait_refuses()
+    pin_ex3_decider_note_survives_the_conflicts_end()
+    pin_ex4_historical_conflict_forgeries_still_refuse()
+    pin_ex5_hold_grader_may_decide()
+    pin_ex6_zero_source_version_names_nothing()
+    pin_ex7_wait_binds_to_flag_state_not_version()
+    pin_ex8_refusal_wait_binds_to_flag_state_too()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

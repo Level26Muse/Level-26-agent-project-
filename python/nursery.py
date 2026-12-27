@@ -777,12 +777,20 @@ def _snapshot_type_fault(state):
                     assocs = packet["associations"]
                     mechs = packet["mechanics"]
                     flags = packet["source_flags"]
-                    space = (len(srcs) + 1) \
+                    space = len(srcs) \
                         * (len(mechs) + 1) \
                         * (len(flags) + 1) \
                         * (2 ** len(assocs))
                     if space <= (1 << 20):
-                        for i in range(len(srcs) + 1):
+                        # The source prefixes start at
+                        # one: present() forbids empty
+                        # sources, so no packet this
+                        # candidacy carried ever had
+                        # none, and the empty packet's
+                        # version names nothing it
+                        # carried (slice E fix round 1,
+                        # Grok's medium).
+                        for i in range(1, len(srcs) + 1):
                             for j in range(len(mechs) + 1):
                                 for k in range(
                                         len(flags) + 1):
@@ -852,91 +860,181 @@ def _snapshot_type_fault(state):
                              if r["value"] == "promote"]
                     refs = [r for r in standing_here
                             if r["value"] == "refuse"]
-                    if proms and refs:
-                        if any(_pair_overlap(
-                                actor, r["grader"])
-                                for r in standing_here):
-                            return (
-                                f"candidacy of {key!r} "
-                                f"is malformed: a "
-                                f"refusal-attempt note "
-                                f"whose actor signed one "
-                                f"of the conflicting "
-                                f"verdicts")
+                    def _note_actor_fault():
+                        """The note actor's authority, judged
+                        against the standing the snapshot ends in
+                        (live refuse()'s executor checks, mirrored):
+                        the fault string, or None."""
+                        if proms and refs:
+                            if any(_pair_overlap(
+                                    actor, r["grader"])
+                                    for r in proms + refs):
+                                return (
+                                    f"candidacy of {key!r} "
+                                    f"is malformed: a "
+                                    f"refusal-attempt note "
+                                    f"whose actor signed one "
+                                    f"of the conflicting "
+                                    f"verdicts")
+                            closed = [c["filer"]] + [
+                                list(p) for p in
+                                c["contributors"]] \
+                                + creation_roots
+                            for dup in c["duplicates"]:
+                                closed += _first_roots(dup)
+                            if actor[1] != KEEPER and any(
+                                    _pair_overlap(actor, p)
+                                    for p in closed):
+                                return (
+                                    f"candidacy of {key!r} "
+                                    f"is malformed: a "
+                                    f"refusal-attempt note "
+                                    f"whose actor the "
+                                    f"conflict line closes "
+                                    f"out")
+                        else:
+                            if any(_pair_overlap(
+                                    actor, r["grader"])
+                                    for r in refuse_all_here):
+                                return (
+                                    f"candidacy of {key!r} "
+                                    f"is malformed: a "
+                                    f"refusal-attempt note "
+                                    f"whose actor signed the "
+                                    f"verdict it would "
+                                    f"execute")
+                            if actor[1] != KEEPER:
+                                if not any(
+                                        actor[0] == p[0]
+                                        or actor[1] == p[1]
+                                        for p in
+                                        creation_roots):
+                                    return (
+                                        f"candidacy of "
+                                        f"{key!r} is "
+                                        f"malformed: a "
+                                        f"refusal-attempt "
+                                        f"note whose actor "
+                                        f"holds no standing")
+                                if _pair_overlap(
+                                        actor, c["filer"]):
+                                    return (
+                                        f"candidacy of "
+                                        f"{key!r} is "
+                                        f"malformed: a "
+                                        f"refusal-attempt "
+                                        f"note whose actor "
+                                        f"is the filer")
+                            elif _pair_overlap(
+                                    actor, c["filer"]):
+                                if creation_roots:
+                                    keeper_only = all(
+                                        tuple(p)
+                                        == KEEPER_KEYS
+                                        for p in
+                                        creation_roots)
+                                elif creation is not None:
+                                    keeper_only = tuple(
+                                        creation[
+                                            "source_keys"]
+                                    ) == KEEPER_KEYS
+                                else:
+                                    keeper_only = False
+                                if not keeper_only:
+                                    return (
+                                        f"candidacy of "
+                                        f"{key!r} is "
+                                        f"malformed: a "
+                                        f"refusal-attempt "
+                                        f"note by the filer "
+                                        f"without the "
+                                        f"keeper-born "
+                                        f"exception")
+                        return None
+
+                    def _note_decider_under_conflict():
+                        """The same authority, judged against a
+                        conflict that stood under the note's bound
+                        verdict (slice E fix round 1, Grok's seed
+                        45): a decider's note is written under the
+                        conflict of its moment, and a conflict can
+                        end -- a grader replacing their own verdict
+                        -- without the note's authority ending with
+                        it. The candidacy's records include the
+                        superseded ones; a record stands from its
+                        signing until its own grader replaces it.
+                        Where a promote and the bound refuse stood
+                        together, the decider of that moment was a
+                        hand that signed no promote or refuse then
+                        standing, and that the conflict line did
+                        not close out -- live _is_decider, read
+                        against that moment."""
+                        recs = []
+                        for i, r in enumerate(verdicts_here):
+                            if isinstance(r, dict) \
+                                    and r.get("candidacy") \
+                                    == c["number"] \
+                                    and r.get("value") in (
+                                        "promote", "refuse", "hold") \
+                                    and _pair_of_str(
+                                        r.get("grader")):
+                                recs.append((i, r))
+                        bound_at = None
+                        for i, r in recs:
+                            if r is bound:
+                                bound_at = i
+                                break
+                        if bound_at is None:
+                            return False
+
+                        def _replaced_at(i, r):
+                            for j, s in recs:
+                                if j > i and _pair_overlap(
+                                        s["grader"], r["grader"]):
+                                    return j
+                            return None
+
                         closed = [c["filer"]] + [
                             list(p) for p in
-                            c["contributors"]] \
-                            + creation_roots
+                            c["contributors"]] + creation_roots
                         for dup in c["duplicates"]:
                             closed += _first_roots(dup)
-                        if actor[1] != KEEPER and any(
-                                _pair_overlap(actor, p)
-                                for p in closed):
-                            return (
-                                f"candidacy of {key!r} "
-                                f"is malformed: a "
-                                f"refusal-attempt note "
-                                f"whose actor the "
-                                f"conflict line closes "
-                                f"out")
-                    else:
-                        if any(_pair_overlap(
-                                actor, r["grader"])
-                                for r in refuse_all_here):
-                            return (
-                                f"candidacy of {key!r} "
-                                f"is malformed: a "
-                                f"refusal-attempt note "
-                                f"whose actor signed the "
-                                f"verdict it would "
-                                f"execute")
-                        if actor[1] != KEEPER:
-                            if not any(
-                                    actor[0] == p[0]
-                                    or actor[1] == p[1]
-                                    for p in
-                                    creation_roots):
-                                return (
-                                    f"candidacy of "
-                                    f"{key!r} is "
-                                    f"malformed: a "
-                                    f"refusal-attempt "
-                                    f"note whose actor "
-                                    f"holds no standing")
-                            if _pair_overlap(
-                                    actor, c["filer"]):
-                                return (
-                                    f"candidacy of "
-                                    f"{key!r} is "
-                                    f"malformed: a "
-                                    f"refusal-attempt "
-                                    f"note whose actor "
-                                    f"is the filer")
-                        elif _pair_overlap(
-                                actor, c["filer"]):
-                            if creation_roots:
-                                keeper_only = all(
-                                    tuple(p)
-                                    == KEEPER_KEYS
-                                    for p in
-                                    creation_roots)
-                            elif creation is not None:
-                                keeper_only = tuple(
-                                    creation[
-                                        "source_keys"]
-                                ) == KEEPER_KEYS
-                            else:
-                                keeper_only = False
-                            if not keeper_only:
-                                return (
-                                    f"candidacy of "
-                                    f"{key!r} is "
-                                    f"malformed: a "
-                                    f"refusal-attempt "
-                                    f"note by the filer "
-                                    f"without the "
-                                    f"keeper-born "
-                                    f"exception")
+                        bound_end = _replaced_at(bound_at, bound)
+                        for i, p in recs:
+                            if p["value"] != "promote":
+                                continue
+                            p_end = _replaced_at(i, p)
+                            start = max(i, bound_at)
+                            if bound_end is not None and \
+                                    bound_end <= start:
+                                continue
+                            if p_end is not None and \
+                                    p_end <= start:
+                                continue
+                            standing_then = [
+                                s for j, s in recs
+                                if j <= start and s["value"] in (
+                                    "promote", "refuse")
+                                and (_replaced_at(j, s) is None
+                                     or _replaced_at(j, s) > start)]
+                            if any(_pair_overlap(
+                                    actor, s["grader"])
+                                    for s in standing_then):
+                                continue
+                            if actor[1] == KEEPER:
+                                return True
+                            if any(_pair_overlap(actor, p)
+                                   for p in closed):
+                                continue
+                            return True
+                        return False
+
+                    fault = _note_actor_fault()
+                    if fault is not None and \
+                            _note_decider_under_conflict():
+                        fault = None
+                    if fault is not None:
+                        return fault
             if "refusal" in c:
                 rec = c["refusal"]
                 if c.get("outcome") != "refused" \
@@ -1313,6 +1411,91 @@ def _packet_version(packet):
     blob = json.dumps(packet, sort_keys=True,
                       allow_nan=False).encode("utf-8")
     return hashlib.sha256(blob).hexdigest()
+
+
+def _signing_flag_count(packet, target_pv):
+    """How many of the packet's source_flags stood when
+    the packet hashed to target_pv -- the flag state a
+    verdict signed against that version saw. The
+    packet's fields only ever grow (sources, mechanics
+    and flags by append, associations by append into a
+    sorted list), so the packet of the signing moment is
+    derivable from the packet as it stands, by prefixing
+    and subsetting -- the carried-set doctrine of the
+    fault layer's note check -- and its version names
+    it exactly. Returns None where no derivable packet
+    matches: the version names material this packet
+    never carried, or the version lattice passes the
+    enumeration bound; the caller fails closed."""
+    flags = packet.get("source_flags") or []
+    if _packet_version(packet) == target_pv:
+        return len(flags)
+    import itertools as _it
+    srcs = packet["sources"]
+    assocs = packet["associations"]
+    mechs = packet["mechanics"]
+    space = (len(srcs) + 1) * (len(mechs) + 1) \
+        * (len(flags) + 1) * (2 ** len(assocs))
+    if space > (1 << 20):
+        return None
+    for i in range(len(srcs) + 1):
+        for j in range(len(mechs) + 1):
+            for k in range(len(flags) + 1):
+                for t in range(len(assocs) + 1):
+                    for sub in _it.combinations(assocs, t):
+                        cand_pkt = dict(packet)
+                        cand_pkt["sources"] = srcs[:i]
+                        cand_pkt["associations"] = list(sub)
+                        cand_pkt["mechanics"] = mechs[:j]
+                        cand_pkt["source_flags"] = flags[:k]
+                        if _packet_version(cand_pkt) \
+                                == target_pv:
+                            return k
+    return None
+
+
+def _wait_over_gone(packet, verdict_rec):
+    """Whether execution of verdict_rec waits over the
+    packet's source-gone flags (design section 6;
+    design reading 5 as revised in slice E fix round
+    1). The wait binds to the FLAG STATE the verdict
+    signed over, not to raw packet-version equality:
+    a relied-upon source stands gone under a flag the
+    verdict already saw -- the flag stood within the
+    flag state of its signing packet -- and the wait
+    does not hold, however the packet has grown since
+    on unrelated material; a flag appended after
+    signing, on material the verdict relied on, arms
+    or re-arms the wait; a successful re-check clears
+    it at any time, the source then standing not gone.
+    Where the signing flag state cannot be recovered
+    from the record, the wait holds: this fence fails
+    closed."""
+    flags = packet.get("source_flags") or []
+    if not flags:
+        return False
+    gone = {}
+    for entry in packet["sources"]:
+        latest = None
+        for idx, f in enumerate(flags):
+            if _pair_overlap(f["source"], list(entry[0])):
+                latest = idx
+        if latest is not None \
+                and flags[latest]["result"] \
+                == "could-not-run":
+            gone[entry[0][1]] = latest
+    if not gone:
+        return False
+    relied = [key for kind, key in
+              verdict_rec["relied_upon"]
+              if kind == "src" and key in gone]
+    if not relied:
+        return False
+    seen = _signing_flag_count(
+        packet, verdict_rec["packet_version"])
+    if seen is None:
+        return True
+    return any(gone[key] >= seen for key in relied)
 
 
 # The digest of a reason that cleans to nothing. verdict()
@@ -3610,49 +3793,31 @@ class Nursery:
         cand["packet"]["source_flags"].append(record)
         return {"flag": _copy.deepcopy(record)}
 
-    def _gone_sources(self, cand):
-        """The packet's sources standing flagged gone
-        (design section 6), as full keys: the latest flag
-        per source governs, and a counter-flag -- a
-        successful re-check -- clears the source."""
-        gone = set()
-        flags = cand["packet"].get("source_flags") or []
-        for entry in cand["packet"]["sources"]:
-            latest = None
-            for f in flags:
-                if _pair_overlap(f["source"], list(entry[0])):
-                    latest = f
-            if latest is not None \
-                    and latest["result"] == "could-not-run":
-                gone.add(entry[0][1])
-        return gone
-
     def _source_wait(self, claim_key, cand, verdict_rec):
         """The source-gone execution wait (design section
         6), as a refusal reason, or None: where a source
         a signed verdict relied upon stands flagged gone
-        on a mechanics failed check, execution waits for
-        re-signing against the current packet. A verdict
-        signed against the packet as it now stands --
-        flag aboard -- is under no wait: its grader saw
-        the flag and signed anyway. A successful
-        re-check clears the wait at any time."""
+        on a mechanics failed check under a flag the
+        verdict did not sign over, execution waits for
+        re-signing or a successful re-check. The wait
+        binds to the flag state the verdict saw, not to
+        raw packet-version equality (design reading 5
+        as revised in slice E fix round 1, on Grok's
+        flag): a verdict re-signed over the flagged
+        packet is not re-waited by later packet growth
+        that leaves the flag state it saw unchanged,
+        and a new flag on relied-upon material re-arms
+        the wait. The computation is _wait_over_gone's,
+        shared with replay."""
         if verdict_rec is None:
             return None
-        gone = self._gone_sources(cand)
-        if not gone:
-            return None
-        if verdict_rec["packet_version"] == _packet_version(
-                cand["packet"]):
-            return None
-        for kind, key in verdict_rec["relied_upon"]:
-            if kind == "src" and key in gone:
-                return ("a source this verdict relied "
-                        "upon stands flagged gone on a "
-                        "mechanics failed check: execution "
-                        "waits for re-signing against the "
-                        "current packet, or a successful "
-                        "re-check (joint 3, section 6)")
+        if _wait_over_gone(cand["packet"], verdict_rec):
+            return ("a source this verdict relied "
+                    "upon stands flagged gone on a "
+                    "mechanics failed check: execution "
+                    "waits for re-signing against the "
+                    "current packet, or a successful "
+                    "re-check (joint 3, section 6)")
         return None
 
     def refuse(self, claim_key, *, actor):
@@ -3964,12 +4129,24 @@ class Nursery:
                     "signed: the verdict proposes, a distinct "
                     "standing holder disposes (joint 3, "
                     "section 3)")
-        # The source-gone wait (design section 6): the
-        # verdict that would execute may not execute over
-        # a relied-upon source that died after it was
-        # signed, until it is re-signed or re-checked.
-        return self._source_wait(claim_key, cand,
-                                 gov["promote"])
+        # The source-gone wait (design section 6): a
+        # promotion does not execute over a source
+        # nobody can check anymore. The wait reads
+        # EVERY governing promote verdict, not only the
+        # single record governing() names last: that
+        # record is a reader's convenience, while
+        # execution answers to any hand that signed a
+        # governing verdict (slice C fix round 1), and
+        # a second clean signature must not launder a
+        # waited verdict into execution (slice E fix
+        # round 1, Grok's critical: live read the last
+        # signer, replay the first, and the two sides
+        # diverged in both directions).
+        for rec in gov["promote_all"]:
+            wait = self._source_wait(claim_key, cand, rec)
+            if wait is not None:
+                return wait
+        return None
 
     def _is_decider(self, claim_key, cand, actor_pair, gov):
         """The conflict decider (design section 2): the
@@ -5647,34 +5824,15 @@ class Nursery:
             carries for the candidacy is the packet the
             execution faced -- a packet changes only
             while its candidacy is live, and execution
-            ends it."""
+            ends it. The computation is _wait_over_gone's,
+            shared with live, so the two sides read the
+            flag state the same way."""
             if full_rec is None:
                 return False
             sc = state_candidacy(claim, cand["number"])
             if sc is None:
                 return False
-            packet = sc["packet"]
-            flags = packet.get("source_flags") or []
-            if not flags:
-                return False
-            gone = set()
-            for entry in packet["sources"]:
-                latest = None
-                for f in flags:
-                    if _pair_overlap(
-                            f["source"], list(entry[0])):
-                        latest = f
-                if latest is not None and latest["result"] \
-                        == "could-not-run":
-                    gone.add(entry[0][1])
-            if not gone:
-                return False
-            if full_rec["packet_version"] == _packet_version(
-                    packet):
-                return False
-            return any(k == "src" and key in gone
-                       for k, key in
-                       full_rec["relied_upon"])
+            return _wait_over_gone(sc["packet"], full_rec)
 
         def conflict_closed(claim, cand):
             """The pairs the conflict line closes out of
@@ -5896,23 +6054,33 @@ class Nursery:
                         bad("promote event on a live candidate "
                             "with no governing verdict")
                     # The source-gone wait, replayed (live
-                    # _source_wait): the executed verdict's
-                    # full record rides state, bound by its
-                    # occurrence, as the staleness check
-                    # binds it (slice E).
-                    full_p = None
-                    at_p = gov_p.get("at")
+                    # _source_wait): it reads EVERY
+                    # governing promote verdict, as live
+                    # does -- each verdict's full record
+                    # rides state, bound by its occurrence,
+                    # as the staleness check binds it
+                    # (slice E; the every-verdict reading
+                    # is slice E fix round 1, Grok's
+                    # critical: replay read the first
+                    # signer where live read the last, and
+                    # the sides diverged in both
+                    # directions).
                     recs_p = state["verdicts"].get(e[1], [])
-                    if isinstance(at_p, int) \
-                            and 0 <= at_p < len(recs_p):
-                        full_p = recs_p[at_p]
-                    if replay_source_wait(
-                            e[1], own[-1], full_p):
-                        bad("promote event executed over "
-                            "a source-gone wait: a source "
-                            "the verdict relied upon stood "
-                            "flagged gone, unre-signed and "
-                            "unre-checked")
+                    for rec_p in promote_recs:
+                        full_p = None
+                        at_p = rec_p.get("at")
+                        if isinstance(at_p, int) \
+                                and 0 <= at_p < len(recs_p):
+                            full_p = recs_p[at_p]
+                        if replay_source_wait(
+                                e[1], own[-1], full_p):
+                            bad("promote event executed "
+                                "over a source-gone wait: "
+                                "a source a governing "
+                                "verdict relied upon stood "
+                                "flagged gone, unre-signed "
+                                "and unre-checked")
+                            break
                     if gov_r is not None:
                         # EVERY signer stands on the record,
                         # not only the first per value (live
