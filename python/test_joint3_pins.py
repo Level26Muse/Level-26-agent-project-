@@ -268,9 +268,22 @@ def pin_a11_packet_hash_fences():
         if e[0] == "promote":
             dotted["state"]["events"][i] = [
                 "promote", "alpha", "dot", "dot", "a" * 64]
+    # Slice F narrows this pin's equality assertion (design
+    # section 9, pin 32): replay still ACCEPTS a well-formed
+    # dot promote -- it is not refused -- but a gate-less
+    # rollback does not settle it: the claim stands flagged,
+    # so the loaded nursery's hash is the flagged state's,
+    # not the snapshot's. Acceptance and the flag are what
+    # this pin now asserts; see BUILD.md, slice F readings.
+    dotted_n = Nursery()
+    dotted_ok = True
+    try:
+        dotted_n.rollback(_rehash(dotted))
+    except ValueError:
+        dotted_ok = False
     check("pinA11: replay accepts a dot promote with a sha256 "
-          "hash", Nursery().rollback(_rehash(dotted))
-          == dotted["sha256"])
+          "hash (flagged gate-less, slice F pin 32)",
+          dotted_ok and dotted_n.gate_flagged("alpha"))
     bare = n.snapshot()
     for i, e in enumerate(bare["state"]["events"]):
         if e[0] == "promote":
@@ -4293,6 +4306,646 @@ def pin_ex9_note_version_must_not_predate_the_conflict():
           and not _rollback_refused(snap2))
 
 
+# --- Slice F pins (the door and the gate, Dec 27, 2026;
+# written pins-first, before the slice's code). Three parts:
+# the widened duplicate identity (RULE A -- quote-anchored,
+# ruled by Patrick and the keeper, Dec 27, 2026: a duplicate
+# is the same canonical claim text carrying the same quote,
+# whatever source name it was filed under), the duplicate
+# exit (design section 2, pin 31's tail, assigned from
+# slice E), and dot's gate (F1, design sections 3, 8, 9 and
+# pins 3/21/32). Helpers build small gate doubles: a gate
+# state is any object carrying the admission record the
+# nursery re-judges a dot crossing against.
+
+
+class _GateDouble:
+    """A stand-in for Dot's state: recorded crossings,
+    keyed by claim, each the packet hash the gate computed
+    over its admission record for that claim."""
+
+    def __init__(self):
+        self.crossings = {}
+
+    def record(self, claim, packet_hash):
+        self.crossings.setdefault(claim, set()).add(
+            packet_hash)
+
+    def gate_crossing_recorded(self, claim, packet_hash):
+        return packet_hash in self.crossings.get(
+            claim, set())
+
+
+def _raises(fn, *fragments):
+    try:
+        fn()
+    except ValueError as ex:
+        return all(f in str(ex) for f in fragments)
+    return False
+
+
+def pin_f1_renamed_source_duplicate_merges():
+    # RULE A: beta is alpha's content filed under a NEW
+    # source name (src-z, an observer who never touched
+    # src-a). Before the ruling this was no duplicate at
+    # all; the arrest bound the record, not the content.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is blue", "src-z",
+              parents=(), observed_at=2.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    r = n.present("beta", actor="filer-b",
+                  sources=[("src-z", "the sky is blue")])
+    check("pinF1: the same text and quote under a renamed "
+          "source is an exact duplicate: its presentation "
+          "merges into the live candidacy",
+          r["merged"] and r["candidate"] == "alpha"
+          and n.candidacies("alpha")[0]["duplicates"]
+          == ["beta"] and n.candidacies("beta") == [])
+    check("pinF1: the renamed duplicate's direct road is "
+          "closed while the candidacy is live",
+          not n.promote("beta", actor=KEEPER)["eligible"])
+
+
+def pin_f2_arrest_binds_the_content():
+    # Claude's proven bypass, closed: content arrested --
+    # then refused -- under one source name does not
+    # promote clean under another observer's name.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is blue", "src-z",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-g",
+              parents=(), observed_at=3.0)
+    n.observe("o4", "gamma", "the sky is green", "src-h",
+              parents=(), observed_at=4.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=["gamma"])
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              ground="merits", reason="we believe otherwise")
+    n.refuse("alpha", actor="src-a")
+    check("pinF2: the refusal stands on the original",
+          n.candidacies("alpha")[-1]["outcome"] == "refused")
+    check("pinF2: the renamed copy does not promote past "
+          "the refusal: the arrest binds the content",
+          not n.promote("beta", actor="src-z")["eligible"]
+          and n.status("beta") == "quarantine")
+
+
+def pin_f3_same_source_different_text_not_duplicate():
+    # The other direction of the identity (design pin 38):
+    # one source, one quote carried under a DIFFERENT
+    # claim text is not a duplicate of anything.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    r = n.present("beta", actor="filer-b",
+                  sources=[("src-a", "the sky is blue")])
+    check("pinF3: same source-and-quote with different "
+          "claim text opens its own candidacy",
+          not r["merged"]
+          and len(n.candidacies("beta")) == 1)
+
+
+def _exit_pair():
+    """alpha under examination; beta its PRIOR duplicate
+    under a renamed source (born before the presentation),
+    recorded on alpha's candidacy. beta's birth root is
+    src-z; a second observation by src-y attaches to beta
+    but buys no birth standing (slice E's reading 1), so
+    src-z is beta's last root and src-y is the attacher
+    the exit must refuse."""
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o1b", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=1.5)
+    n.observe("o2", "beta", "the sky is blue", "src-z",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "beta", "the sky is blue", "src-y",
+              parents=(), observed_at=3.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.present("beta", actor="filer-b",
+              sources=[("src-z", "the sky is blue")])
+    return n
+
+
+def pin_f4_exit_restores_the_road():
+    n = _exit_pair()
+    check("pinF4: the renamed duplicate stands recorded",
+          n.candidacies("alpha")[0]["duplicates"] == ["beta"])
+    check("pinF4: an attacher who is no birth root of "
+          "the duplicate may not withdraw it",
+          _raises(lambda: n.withdraw_duplicate(
+              "alpha", "beta", actor="src-y",
+              reason="not my copy"), "birth root"))
+    r = n.withdraw_duplicate("alpha", "beta",
+                             actor="src-z",
+                             reason="our copy stands down")
+    check("pinF4: the last root's withdrawal ends the "
+          "merged state and restores the duplicate's "
+          "direct road while the candidacy is live",
+          r["exited"]
+          and n.candidacies("alpha")[0]["duplicates"] == []
+          and n.candidacies("alpha")[0]["exited"]
+          == ["beta"]
+          and n.promote("beta", actor="src-z")["eligible"]
+          and n.status("beta") == "working")
+    check("pinF4: the original's candidacy is untouched "
+          "by the duplicate's exit",
+          n.live("alpha")
+          and n.candidacies("alpha")[0]["outcome"] is None)
+
+
+def pin_f5_exit_proviso_shared_root():
+    # gamma duplicates alpha under a renamed source but
+    # SHARES a birth root with the live claim (src-a is a
+    # root of both): the peel-off exit is barred; the
+    # shared root's only exit is B1's own -- withdrawing
+    # the candidacy itself, last root and all.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is blue", "src-a",
+              parents=(), observed_at=3.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.present("gamma", actor="filer-g",
+              sources=[("src-a", "the sky is blue")])
+    check("pinF5: the shared-root duplicate stands "
+          "recorded",
+          n.candidacies("alpha")[0]["duplicates"]
+          == ["gamma"])
+    check("pinF5: a root shared with the live claim may "
+          "not peel the duplicate off: the exit refuses",
+          _raises(lambda: n.withdraw_duplicate(
+              "alpha", "gamma", actor="src-a",
+              reason="peeling off"), "B1"))
+    n.withdraw("alpha", actor="src-a", reason="released")
+    check("pinF5: B1's own exit -- the candidacy "
+          "withdrawn by its last root -- ends the merged "
+          "state with the candidacy",
+          n.candidacies("alpha")[0]["outcome"]
+          == "withdrawn" and not n.live("alpha"))
+
+
+def pin_f6_exit_timing_and_remerge_bar():
+    n = _exit_pair()
+    n.verdict("alpha", value="hold", actor="grader-a",
+              reason="not yet decided")
+    r = n.withdraw_duplicate("alpha", "beta",
+                             actor="src-z", reason="standing down")
+    check("pinF6: a hold alone does not lock the exit",
+          r is not None
+          and n.candidacies("alpha")[0]["exited"]
+          == ["beta"])
+    check("pinF6: the exited duplicate may not re-merge "
+          "into the same candidacy",
+          _raises(lambda: n.present(
+              "beta", actor="filer-b",
+              sources=[("src-z", "the sky is blue")]),
+              "re-merge"))
+    n2 = _exit_pair()
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="carries")
+    check("pinF6: once a promote verdict is signed the "
+          "exit is gone: it lives only before any "
+          "promote or refuse verdict",
+          _raises(lambda: n2.withdraw_duplicate(
+              "alpha", "beta", actor="src-z",
+              reason="too late"), "verdict"))
+    n3 = _exit_pair()
+    n3.verdict("alpha", value="refuse", actor="grader-a",
+               ground="merits", reason="we believe otherwise")
+    check("pinF6: a signed refuse verdict bars the exit "
+          "the same way",
+          _raises(lambda: n3.withdraw_duplicate(
+              "alpha", "beta", actor="src-z",
+              reason="too late"), "verdict"))
+
+
+def pin_f7_exit_fate_table():
+    # Refusal signed AFTER the exit: the road closes at
+    # the signing, and the exited duplicate claims no
+    # as-of-right presentation from that candidacy --
+    # its road back is section 5 like anyone's.
+    n = Nursery()
+    n.observe("o5", "gamma", "the sky is green", "src-g",
+              parents=(), observed_at=1.0)
+    n.observe("o6", "gamma", "the sky is green", "src-h",
+              parents=(), observed_at=2.0)
+    n.promote("gamma", actor=KEEPER)
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=3.0)
+    n.observe("o2", "beta", "the sky is blue", "src-z",
+              parents=(), observed_at=4.0)
+    n.observe("o3", "beta", "the sky is blue", "src-y",
+              parents=(), observed_at=5.0)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=["gamma"])
+    n.present("beta", actor="filer-b",
+              sources=[("src-z", "the sky is blue")])
+    n.withdraw_duplicate("alpha", "beta", actor="src-z",
+                         reason="standing down")
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              ground="merits", reason="we believe otherwise")
+    check("pinF7: a refusal signed after the exit closes "
+          "the exited duplicate's road at the signing",
+          not n.promote("beta", actor="src-z")["eligible"])
+    n.refuse("alpha", actor="src-a")
+    check("pinF7: after the refusal the exited duplicate "
+          "presents only as a re-filing under section 5, "
+          "never as of right",
+          _raises(lambda: n.present(
+              "beta", actor="filer-b",
+              sources=[("src-z", "the sky is blue")]),
+              "re-filing"))
+    # Promotion of the candidacy moots the exited
+    # duplicate for, by the standing exact claim.
+    n2 = _exit_pair()
+    n2.withdraw_duplicate("alpha", "beta", actor="src-z",
+                          reason="standing down")
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="carries")
+    n2.promote("alpha", actor="src-a")
+    check("pinF7: a promoted candidacy leaves the exited "
+          "duplicate mooted-for by the standing claim",
+          not n2.promote("beta", actor="src-z")["eligible"]
+          and n2.status("beta") == "quarantine")
+    # Withdrawal with no decision verdict: the road
+    # stands as the exit restored it.
+    n3 = _exit_pair()
+    n3.withdraw_duplicate("alpha", "beta", actor="src-z",
+                          reason="standing down")
+    n3.withdraw("alpha", actor="src-a", reason="released")
+    check("pinF7: a verdict-free withdrawal leaves the "
+          "exited duplicate's road as the exit restored "
+          "it -- open",
+          n3.promote("beta", actor="src-z")["eligible"]
+          and n3.status("beta") == "working")
+
+
+def pin_f8_exit_earlier_closures_survive():
+    # beta was refused on its OWN candidacy before it
+    # ever duplicated alpha. Presented against alpha's
+    # live candidacy it merges as evidence (a merge is
+    # not an examination and declares nothing); its
+    # root then takes the exit. The exit restores the
+    # road only to where it stood before alpha's
+    # candidacy opened -- and beta's own refusal is
+    # not laundered by another candidacy's exit.
+    n = Nursery()
+    n.observe("o1", "beta", "the sky is blue", "src-z",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("beta", actor="filer-b",
+              sources=[("src-z", "the sky is blue")],
+              associations=["gamma"])
+    n.verdict("beta", value="refuse", actor="grader-a",
+              ground="merits", reason="we believe otherwise")
+    n.refuse("beta", actor="src-z")
+    n.observe("o4", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=4.0)
+    # Alpha is beta's twin: after beta's refusal, alpha's
+    # own presentation is a re-filing under section 5 --
+    # it names the refusal and carries new evidence, and
+    # the materiality seat reopens it before anything
+    # else moves.
+    h = _refusal_hash(n, claim="beta")
+    n.present("alpha", actor="filer-a",
+              sources=[("src-a", "the sky is blue"),
+                       ("src-c", "the sky is blue")],
+              prior_refusal=h,
+              line="a new source bears on the point")
+    n.verdict("alpha", value="reopened", actor="grader-b",
+              reason="the new source bears on the point")
+    r = n.present("beta", actor="filer-b2",
+                  sources=[("src-z", "the sky is blue")])
+    check("pinF8: the refused claim merges into its "
+          "twin's live candidacy as a recorded duplicate",
+          r["merged"]
+          and n.candidacies("alpha")[0]["duplicates"]
+          == ["beta"])
+    out = n.withdraw_duplicate("alpha", "beta",
+                               actor="src-z",
+                               reason="our copy stands down")
+    check("pinF8: the exit completes (beta's only root "
+          "is its last root)",
+          out["exited"]
+          and n.candidacies("alpha")[0]["exited"]
+          == ["beta"])
+    check("pinF8: earlier closures survive everything: "
+          "beta's own refusal still closes its road",
+          not n.promote("beta", actor="src-z")["eligible"]
+          and n.status("beta") == "quarantine")
+
+
+def pin_f9_late_copy_has_no_exit():
+    # delta is born AFTER alpha's presentation and then
+    # observed/presented into the candidacy: a late copy.
+    # Late copies inherit; they do not exit.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.observe("o2", "delta", "the sky is blue", "src-z",
+              parents=(), observed_at=2.0)
+    n.present("delta", actor="filer-d",
+              sources=[("src-z", "the sky is blue")])
+    check("pinF9: the late copy stands recorded as a "
+          "duplicate",
+          n.candidacies("alpha")[0]["duplicates"]
+          == ["delta"])
+    check("pinF9: a late copy has no exit",
+          _raises(lambda: n.withdraw_duplicate(
+              "alpha", "delta", actor="src-z",
+              reason="let me out"), "late"))
+
+
+_HASH = "ab" * 32
+
+
+def _gate_nursery():
+    """A nursery with a gate double attached and one
+    recorded crossing for alpha."""
+    n = born(Nursery())
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    gate = _GateDouble()
+    gate.record("alpha", _HASH)
+    n.gate_state = gate
+    return n, gate
+
+
+def pin_f10_dot_promote_signs_as_dot():
+    n, _gate = _gate_nursery()
+    r = n.promote("alpha", actor="dot", packet_hash=_HASH)
+    ev = [e for e in n.events if e[0] == "promote"]
+    check("pinF10: a gate-checked crossing promotes, "
+          "signed as dot with the gate packet's hash on "
+          "the event",
+          r["eligible"] and n.status("alpha") == "working"
+          and [list(e) for e in ev]
+          == [["promote", "alpha", "dot", "dot", _HASH]])
+    check("pinF10: dot is no caller: the same call with "
+          "no packet hash fails at the boundary",
+          _raises(lambda: n.promote(
+              "alpha", actor="dot"), "reserved"))
+    n2, _g2 = _gate_nursery()
+    check("pinF10: a hash the gate never recorded fails "
+          "at the boundary",
+          _raises(lambda: n2.promote(
+              "alpha", actor="dot",
+              packet_hash="cd" * 32), "admission"))
+    n3 = born(Nursery())
+    n3.observe("o2", "alpha", "the sky is blue", "src-b",
+               parents=(), observed_at=2.0)
+    check("pinF10: with no gate state attached, no dot "
+          "crossing signs at all",
+          _raises(lambda: n3.promote(
+              "alpha", actor="dot", packet_hash=_HASH),
+              "gate"))
+    check("pinF10: 'dot' in any case or fold is the "
+          "reserved name, for every caller",
+          _raises(lambda: n3.promote(
+              "alpha", actor="DOT"), "reserved")
+          and _raises(lambda: n3.present(
+              "alpha", actor="Dot", sources=PKT),
+              "reserved"))
+
+
+def pin_f11_dot_no_b1_exemption():
+    n, _gate = _gate_nursery()
+    n.present("alpha", actor="filer-a", sources=PKT)
+    r = n.promote("alpha", actor="dot", packet_hash=_HASH)
+    check("pinF11: a live candidacy closes the crossing "
+          "for dot exactly as for any key",
+          not r["eligible"]
+          and n.status("alpha") == "quarantine")
+    n2, _g2 = _gate_nursery()
+    n2.observe("o3", "gamma", "the sky is green", "src-a",
+               parents=(), observed_at=3.0)
+    n2.observe("o4", "gamma", "the sky is green", "src-b",
+               parents=(), observed_at=4.0)
+    n2.promote("gamma", actor=KEEPER)
+    n2.present("alpha", actor="filer-a", sources=PKT,
+               associations=["gamma"])
+    n2.verdict("alpha", value="refuse", actor="grader-a",
+               ground="merits",
+               reason="we believe otherwise")
+    n2.refuse("alpha", actor=KEEPER)
+    r2 = n2.promote("alpha", actor="dot",
+                    packet_hash=_HASH)
+    check("pinF11: a standing refusal closes the "
+          "crossing for dot too: the road back is "
+          "section 5 only",
+          not r2["eligible"]
+          and n2.status("alpha") == "quarantine")
+
+
+def pin_f12_dot_replay_flag_and_reject():
+    n, _gate = _gate_nursery()
+    n.promote("alpha", actor="dot", packet_hash=_HASH)
+    snap = n.snapshot()
+    bare = Nursery()
+    bare.rollback(snap)
+    check("pinF12: replayed without Dot's state, the "
+          "crossing is flagged and the claim does not "
+          "settle: out of active retrieval",
+          bare.status("alpha") == "working"
+          and bare.gate_flagged("alpha")
+          and "alpha" not in bare._active())
+    home = Nursery()
+    home.gate_state = _gate
+    home.rollback(snap)
+    check("pinF12: replayed against the admission "
+          "record, the crossing settles unflagged",
+          home.status("alpha") == "working"
+          and not home.gate_flagged("alpha")
+          and "alpha" in home._active())
+    wrong = _GateDouble()
+    wrong.record("alpha", "cd" * 32)
+    alien = Nursery()
+    alien.gate_state = wrong
+    check("pinF12: Dot's state present with no matching "
+          "record rejects the crossing outright",
+          _rollback_refused_from(alien, snap))
+    # The flagged state itself round-trips: a snapshot
+    # OF a flagged nursery carries the flag on the
+    # claim's record (taken here, while bare stands
+    # flagged), and the derivation -- not the record --
+    # decides what a later load keeps.
+    flagged_snap = bare.snapshot()
+    check("pinF12: the flag clears only by verifying "
+          "against the record: bare-handed clearing "
+          "fails, verification clears",
+          _raises(lambda: bare.clear_gate_flag("alpha"),
+                  "gate")
+          and (setattr(bare, "gate_state", _gate)
+               or bare.clear_gate_flag("alpha"))
+          and not bare.gate_flagged("alpha"))
+    check("pinF12: a flagged nursery's snapshot carries "
+          "the flag on the claim's record",
+          flagged_snap["state"]["associations"]["alpha"]
+          .get("gate_flag") == _HASH)
+    bare2 = Nursery()
+    bare2.rollback(flagged_snap)
+    home2 = Nursery()
+    home2.gate_state = _gate
+    home2.rollback(flagged_snap)
+    check("pinF12: the flagged snapshot loads flagged "
+          "gate-less and settled against the record: "
+          "the derivation wins over the record both ways",
+          bare2.gate_flagged("alpha")
+          and not home2.gate_flagged("alpha"))
+
+
+def _rollback_refused_from(nursery, snap):
+    try:
+        nursery.rollback(snap)
+        return False
+    except ValueError:
+        return True
+
+
+def pin_f13_flagged_claim_cannot_cite_or_settle():
+    n, gate = _gate_nursery()
+    n.promote("alpha", actor="dot", packet_hash=_HASH)
+    bare = Nursery()
+    bare.rollback(n.snapshot())
+    # A flagged claim cited on a packet must not bear:
+    # delta's packet links alpha; a merits refusal of
+    # delta needs a shelf, and alpha cannot be it.
+    bare.observe("o7", "delta", "the sea is grey", "src-a",
+                 parents=(), observed_at=7.0)
+    bare.present("delta", actor="filer-d",
+                 sources=[("src-a", "the sea is grey")],
+                 associations=["alpha"])
+    bare.verdict("delta", value="refuse", actor="grader-a",
+                 ground="merits",
+                 reason="we believe otherwise")
+    check("pinF13: a flagged claim is ineligible as a "
+          "merits-refusal citation: the shelf stands "
+          "empty and the refusal fails as an attempt",
+          _raises(lambda: bare.refuse(
+              "delta", actor="src-a"), "shelf"))
+    # Nor settle a moot: epsilon's candidacy names the
+    # flagged claim as its settler.
+    bare.observe("o8", "epsilon", "the sea is green",
+                 "src-b", parents=(), observed_at=8.0)
+    bare.present("epsilon", actor="filer-e",
+                 sources=[("src-b", "the sea is green")],
+                 associations=["alpha"])
+    check("pinF13: a flagged claim cannot settle a moot",
+          _raises(lambda: bare.moot(
+              "epsilon", settler="alpha", relation="for",
+              actor=KEEPER, reason="settled elsewhere"),
+              "flagged"))
+
+
+def pin_f14_replay_promote_standing_direct_road():
+    # Baseline pin 3's governing substance, the direct
+    # road half: replay refuses a promote the live road
+    # would have refused -- a stranger's forged actor on
+    # a candidacy-free promotion.
+    import copy
+    n = born(Nursery())
+    n.observe("o2", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=2.0)
+    n.promote("alpha", actor=KEEPER)
+    forged = copy.deepcopy(n.snapshot())
+    for e in forged["state"]["events"]:
+        if e[0] == "promote":
+            e[2], e[3] = "mallory", "mallory"
+    check("pinF14: replay refuses a direct-road promote "
+          "signed by a hand with no standing",
+          _rollback_refused(_rehash(forged)))
+    forged2 = copy.deepcopy(n.snapshot())
+    for e in forged2["state"]["events"]:
+        if e[0] == "promote":
+            e[2], e[3] = "src-z", "src-z"
+    check("pinF14: replay refuses a direct-road promote "
+          "signed by an attacher who is no birth root",
+          _rollback_refused(_rehash(forged2)))
+    honest = n.snapshot()
+    n2 = Nursery()
+    n2.rollback(honest)
+    check("pinF14: the honest keeper promotion still "
+          "rolls back", n2.status("alpha") == "working")
+
+
+def pin_f15_exit_and_gate_replay():
+    import copy
+    n = _exit_pair()
+    n.withdraw_duplicate("alpha", "beta", actor="src-z",
+                         reason="our copy stands down")
+    n.promote("beta", actor="src-z")
+    snap = n.snapshot()
+    n2 = Nursery()
+    n2.rollback(snap)
+    check("pinF15: the honest exit history rolls back: "
+          "the duplicate promoted on its restored road",
+          n2.status("beta") == "working"
+          and n2.candidacies("alpha")
+          == n.candidacies("alpha"))
+    forged = copy.deepcopy(snap)
+    ev = forged["state"]["events"]
+    forged["state"]["events"] = [
+        e for e in ev if e[0] != "withdraw"]
+    for c in forged["state"]["candidacies"]["alpha"]:
+        c["duplicates"] = ["beta"]
+        c.pop("exits", None)
+        c.pop("exited", None)
+    check("pinF15: an exit with its withdraw events "
+          "erased refuses: the restored road must be "
+          "earned on the record",
+          _rollback_refused(_rehash(forged)))
+
+
+def pin_f16_dotranker_signs_as_dot():
+    import tempfile
+    from pathlib import Path
+    from dot_ranking import DotRanker, _finding
+    with tempfile.TemporaryDirectory() as td:
+        dot = DotRanker(str(Path(td) / "g.db"))
+        dot.propose(_finding("f1", "bee-1"))
+        dot.select("b1", {"f1": ["gather", "sift"]})
+        dot.propose(_finding("f5", "bee-3", family="satellite",
+                             source="sat-a", at=2.0,
+                             quote="Satellite pass: the sky "
+                                   "is blue over the field"))
+        dot.select("b5", {"f5": ["gather", "sift"]})
+        r = dot.promote("sky")
+        ev = [e for e in dot.nursery.events
+              if e[0] == "promote"]
+        check("pinF16: Dot.promote signs as dot, the "
+              "packet hash of its admission record on the "
+              "event -- the borrowed name is retired",
+              r["eligible"]
+              and dot.nursery.status("sky") == "working"
+              and len(ev) == 1 and ev[0][2] == "dot"
+              and len(ev[0][4]) == 64)
+        snap = dot.nursery.snapshot()
+        n2 = Nursery()
+        n2.rollback(snap)
+        check("pinF16: the crossing replays flagged "
+              "without Dot's state, and settles in Dot's "
+              "own nursery, whose gate state is Dot",
+              n2.gate_flagged("sky")
+              and not dot.nursery.gate_flagged("sky"))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -4428,6 +5081,22 @@ if __name__ == "__main__":
     pin_ex7_wait_binds_to_flag_state_not_version()
     pin_ex8_refusal_wait_binds_to_flag_state_too()
     pin_ex9_note_version_must_not_predate_the_conflict()
+    pin_f1_renamed_source_duplicate_merges()
+    pin_f2_arrest_binds_the_content()
+    pin_f3_same_source_different_text_not_duplicate()
+    pin_f4_exit_restores_the_road()
+    pin_f5_exit_proviso_shared_root()
+    pin_f6_exit_timing_and_remerge_bar()
+    pin_f7_exit_fate_table()
+    pin_f8_exit_earlier_closures_survive()
+    pin_f9_late_copy_has_no_exit()
+    pin_f10_dot_promote_signs_as_dot()
+    pin_f11_dot_no_b1_exemption()
+    pin_f12_dot_replay_flag_and_reject()
+    pin_f13_flagged_claim_cannot_cite_or_settle()
+    pin_f14_replay_promote_standing_direct_road()
+    pin_f15_exit_and_gate_replay()
+    pin_f16_dotranker_signs_as_dot()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
