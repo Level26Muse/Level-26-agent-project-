@@ -2567,6 +2567,238 @@ def pin_d18_v10_kinds_registered():
           and "withdraw" in kinds and "moot" in kinds)
 
 
+# --- Slice D fix round 1 pins (Grok's seven breaks on
+# 0db9e3c, Dec 26, 2026; each reproduced by the keeper
+# before the fix, in the order of his grading).
+
+def _rehash_snap(snap):
+    import hashlib, json
+    blob = json.dumps(snap["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    snap["sha256"] = hashlib.sha256(blob).hexdigest()
+    return snap
+
+
+def pin_d19_replay_promote_respects_not_reopened_fate():
+    import copy
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h, line="a new source")
+    n.not_reopened("alpha", actor="grader-b",
+                    reason="it does not bear")
+    check("pinD19: the honest not-reopened history "
+          "rolls back whole",
+          not _rollback_refused(n.snapshot()))
+    # the forgery: a direct promote event appended, the
+    # association dressed as a promotion would leave it
+    # (valid consumed_roots) -- the refusal beneath the
+    # not-reopened candidacy still closes the direct
+    # road, in replay as live.
+    m = _refusable()
+    m.verdict("alpha", value="promote", actor="grader-b",
+              reason="now it carries")
+    m.promote("alpha", actor=KEEPER)
+    ev = [e for e in m.events
+          if e[0] == "promote" and e[1] == "alpha"][0]
+    snap = copy.deepcopy(n.snapshot())
+    snap["state"]["events"].append(list(ev))
+    ma = m.snapshot()["state"]["associations"]["alpha"]
+    sa = snap["state"]["associations"]["alpha"]
+    for f in ("status", "promotions", "consumed_roots",
+              "disputed_from", "margin_demoted"):
+        sa[f] = copy.deepcopy(ma[f])
+    _rehash_snap(snap)
+    check("pinD19: a forged direct promote after a "
+          "not-reopened refuses rollback",
+          _rollback_refused(snap))
+
+
+def pin_d20_two_refilings_replay():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-new1", "the sky is blue")],
+              prior_refusal=h, line="first new source")
+    n.not_reopened("alpha", actor="grader-b",
+                    reason="does not bear")
+    n.present("alpha", actor="filer-a",
+              sources=[("src-new1", "the sky is blue"),
+                       ("src-new2", "the sky is blue")],
+              prior_refusal=h, line="a further source")
+    fresh = Nursery()
+    fresh.rollback(n.snapshot())
+    check("pinD20: two re-filings, the second carrying "
+          "the first's judged source plus a new one, "
+          "replay whole",
+          fresh.canonical_hash() == n.canonical_hash()
+          and fresh.candidacies("alpha")[-1]["refiling"]
+          ["newness"] == ["source"])
+
+
+def pin_d21_twin_mooting_replay():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o3", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=3.0)
+    n.observe("o2", "alpha2", "the sky is blue", "src-a",
+              parents=(), observed_at=2.0)
+    n.present("alpha", actor="filer-a", sources=PKT)
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="it carries")
+    n.promote("alpha", actor=KEEPER)
+    n.present("alpha2", actor="filer-b",
+              sources=[("src-a", "the sky is blue")],
+              associations=["alpha"])
+    n.moot("alpha2", settler="alpha", relation="for",
+           actor=KEEPER,
+           reason="the Castle already believes it")
+    fresh = Nursery()
+    fresh.rollback(n.snapshot())
+    check("pinD21: a twin presented after the original's "
+          "promotion and mooted-for by it replays whole",
+          fresh.canonical_hash() == n.canonical_hash()
+          and fresh.candidacies("alpha2")[-1]["outcome"]
+          == "mooted")
+
+
+def pin_d22_promotion_discharges_the_addressee():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h, line="a new source")
+    n.verdict("alpha", value="reopened", actor="grader-b",
+              reason="it bears")
+    n.verdict("alpha", value="promote", actor="grader-b",
+              reason="now it carries")
+    n.promote("alpha", actor=KEEPER)
+    n.observe("o9", "alpha2", "the sky is blue", "src-a",
+              parents=(), observed_at=9.0)
+    out = n.present("alpha2", actor="filer-b", sources=PKT)
+    cand = n.candidacies("alpha2")[-1]
+    check("pinD22: a refusal answered and discharged by "
+          "promotion is no candidacy's addressee: the "
+          "birth-twin presents as an ordinary candidacy",
+          out["candidate"] == "alpha2" and n.live("alpha2")
+          and "refiling" not in cand)
+
+
+def pin_d23_empty_shelf_authority_before_note():
+    n = _refusable(associations=())
+    check("pinD23: an unauthorized hand's empty-shelf "
+          "attempt is refused on authority",
+          _raises(lambda: n.refuse("alpha",
+                                   actor="grader-a"),
+                  "may not execute"))
+    check("pinD23: and writes no note: the record is "
+          "only ever written by a hand allowed to act",
+          not n.candidacies("alpha")[-1].get("notes"))
+    check("pinD23: the authorized attempt still fails "
+          "on the empty shelf",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER),
+                  "empty shelf"))
+    check("pinD23: and its note stands, as design "
+          "section 4 promises",
+          len(n.candidacies("alpha")[-1].get(
+              "notes", [])) == 1)
+
+
+def pin_d24_forged_note_refused():
+    import copy
+    from nursery import _packet_version
+    # honest control: a real attempt's note rolls back.
+    n = _refusable(associations=())
+    _raises(lambda: n.refuse("alpha", actor=KEEPER))
+    check("pinD24: an honest refusal-attempt note "
+          "rolls back whole",
+          not _rollback_refused(n.snapshot()))
+    # the forgery: a well-formed note on a candidacy no
+    # refuse verdict ever stood on.
+    n2 = _judged()
+    snap = copy.deepcopy(n2.snapshot())
+    cand = snap["state"]["candidacies"]["alpha"][0]
+    cand["notes"] = [{
+        "kind": "refusal_attempt", "ground": "merits",
+        "actor": ["keeper", "keeper"],
+        "grader": ["grader-a", "grader-a"],
+        "reason_digest": "a" * 64,
+        "packet_version": _packet_version(cand["packet"])}]
+    _rehash_snap(snap)
+    check("pinD24: a refusal-attempt note with no "
+          "refuse verdict behind it refuses rollback",
+          _rollback_refused(snap))
+
+
+def pin_d25_dual_key_source_newness():
+    n = born(Nursery())
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-α", "water is wet")],
+              associations=["gamma"])
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    n.refuse("alpha", actor=KEEPER)
+    h = _refusal_hash(n)
+    check("pinD25: the same source under its iota-"
+          "subscript spelling is not new evidence: "
+          "identity is canonical (design section 5)",
+          _raises(lambda: n.present(
+              "alpha", actor="filer-a",
+              sources=[("src-ᾳ", "water is wet")],
+              prior_refusal=h,
+              line="same source, new spelling"),
+              "no new evidence"))
+    out = n.present("alpha", actor="filer-a",
+                    sources=[("src-β", "water is wet")],
+                    prior_refusal=h,
+                    line="a genuinely different source")
+    check("pinD25: a genuinely different source still "
+          "opens the re-filing",
+          out["candidacy"] == 2
+          and n.candidacies("alpha")[-1]["refiling"]
+          ["newness"] == ["source"])
+
+
+def pin_d26_mechanics_identity_substance():
+    import copy
+    n = _refusable()
+    check("pinD26: a zero-width-only code identity is "
+          "no identity",
+          _raises(lambda: n.record_mechanics(
+              "alpha", check="fidelity", result="fail",
+              actor="checker-a", code="\u200b",
+              canon="fold-1")))
+    check("pinD26: a control-only canon identity is "
+          "no identity",
+          _raises(lambda: n.record_mechanics(
+              "alpha", check="fidelity", result="fail",
+              actor="checker-a", code="mech-1",
+              canon="\x00")))
+    n2 = _refusable(associations=(),
+                    ground="inadmissibility")
+    n2.record_mechanics("alpha", check="containment",
+                        result="fail", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    check("pinD26: an honest mechanics line still "
+          "records and its snapshot rolls back",
+          not _rollback_refused(n2.snapshot()))
+    snap = copy.deepcopy(n2.snapshot())
+    snap["state"]["candidacies"]["alpha"][0]["packet"][
+        "mechanics"][0]["code"] = "\x00"
+    _rehash_snap(snap)
+    check("pinD26: a control-only code identity in a "
+          "snapshot refuses rollback",
+          _rollback_refused(snap))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -2647,6 +2879,14 @@ if __name__ == "__main__":
     pin_d16_conflict_decider_executes_refusal()
     pin_d17_refiling_counts()
     pin_d18_v10_kinds_registered()
+    pin_d19_replay_promote_respects_not_reopened_fate()
+    pin_d20_two_refilings_replay()
+    pin_d21_twin_mooting_replay()
+    pin_d22_promotion_discharges_the_addressee()
+    pin_d23_empty_shelf_authority_before_note()
+    pin_d24_forged_note_refused()
+    pin_d25_dual_key_source_newness()
+    pin_d26_mechanics_identity_substance()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

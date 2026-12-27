@@ -503,11 +503,10 @@ def _snapshot_type_fault(state):
                         "pass", "fail", "could-not-run") \
                     and _pair_of_str(line["checker"]) \
                     and "dot" not in line["checker"] \
-                    and isinstance(line["code"], str) \
-                    and line["code"].strip() \
+                    and _identity_has_substance(line["code"]) \
                     and len(line["code"]) <= 128 \
-                    and isinstance(line["canon"], str) \
-                    and line["canon"].strip() \
+                    and _identity_has_substance(
+                        line["canon"]) \
                     and len(line["canon"]) <= 128
 
             if not isinstance(packet["mechanics"], list) \
@@ -539,6 +538,31 @@ def _snapshot_type_fault(state):
                             for x in notes):
                     return (f"candidacy of {key!r} is "
                             f"malformed: its notes are")
+                # A refusal-attempt note is the record of
+                # an act, not a free annotation: it stands
+                # only behind the refuse verdict it names
+                # -- this candidacy, this ground, this
+                # grader, this reason (slice D fix round
+                # 1, Grok's break 5).
+                verdicts_here = state.get(
+                    "verdicts", {}).get(key, [])
+                for x in notes:
+                    if not any(
+                            isinstance(r, dict)
+                            and r.get("candidacy")
+                            == c["number"]
+                            and r.get("value") == "refuse"
+                            and r.get("ground")
+                            == x["ground"]
+                            and r.get("grader") == x["grader"]
+                            and r.get("reason_digest")
+                            == x["reason_digest"]
+                            for r in verdicts_here):
+                        return (
+                            f"candidacy of {key!r} is "
+                            f"malformed: a refusal-attempt "
+                            f"note no refuse verdict "
+                            f"stands behind")
             if "refusal" in c:
                 rec = c["refusal"]
                 if c.get("outcome") != "refused" \
@@ -870,6 +894,20 @@ def _pair_overlap(p1, p2):
     (bare, full) pairs name the same identity when they share
     a key -- the same overlap the fold gives sources."""
     return bool(set(p1) & set(p2))
+
+
+def _identity_has_substance(value):
+    """A mechanics line's code / canon identity carries
+    substance (slice D fix round 1, Grok's break 7): a
+    string of nothing but control and format characters
+    -- a NUL, a zero-width space -- passes a bare
+    .strip() test and names nothing. What remains once
+    the Cc/Cf characters are removed must be non-empty
+    once stripped."""
+    return isinstance(value, str) and bool(
+        "".join(ch for ch in value
+                if unicodedata.category(ch)
+                not in ("Cc", "Cf")).strip())
 
 
 def _packet_version(packet):
@@ -2953,11 +2991,13 @@ class Nursery:
                 "a mechanics result is pass, fail or "
                 "could-not-run (design section 2)")
         for name, value in (("code", code), ("canon", canon)):
-            if not isinstance(value, str) or not value.strip() \
+            if not _identity_has_substance(value) \
                     or len(value) > 128:
                 raise ValueError(
                     f"a mechanics line carries its {name} "
-                    "identity: a non-empty string <= 128 chars")
+                    "identity: a string of real characters "
+                    "<= 128 chars -- control and format "
+                    "characters alone name nothing")
         if claim_key not in self.associations:
             raise ValueError(f"unknown claim {claim_key!r}")
         cand = self._live_candidacy(claim_key)
@@ -3026,24 +3066,13 @@ class Nursery:
                 f"already believes it, and the candidacy is "
                 f"mooted-for (design section 4)")
         ground = verdict_rec["ground"]
+        # The grounds are computed first and raised last:
+        # executor authority is enforced BEFORE anything
+        # is written -- an unauthorized hand's attempt
+        # leaves no note on the record (slice D fix round
+        # 1, Grok's break 5).
         if ground == "merits":
             citations = self._shelf(cand)
-            if not citations:
-                cand.setdefault("notes", []).append({
-                    "kind": "refusal_attempt", "ground": ground,
-                    "actor": [actor_keys[0], actor_keys[1]],
-                    "grader": list(verdict_rec["grader"]),
-                    "reason_digest":
-                        verdict_rec["reason_digest"],
-                    "packet_version": _packet_version(
-                        cand["packet"])})
-                raise ValueError(
-                    "empty shelf: no bearing claim stands "
-                    "working on this packet, so no merits "
-                    "refusal can execute -- the candidate "
-                    "stands unproven, not refused, and the "
-                    "attempt is noted on its record (design "
-                    "section 4)")
             mechanics_lines = []
         else:
             latest = {}
@@ -3053,13 +3082,6 @@ class Nursery:
                 _copy.deepcopy(latest[k])
                 for k in ("containment", "fidelity")
                 if latest.get(k, {}).get("result") == "fail"]
-            if not mechanics_lines:
-                raise ValueError(
-                    "no mechanics fail stands on the packet: "
-                    "an inadmissibility refusal rests only "
-                    "on a containment or a fidelity fail "
-                    "among the packet's latest mechanics "
-                    "lines (design section 4)")
             citations = []
         executor_pair = [actor_keys[0], actor_keys[1]]
         if gov["conflict"]:
@@ -3106,6 +3128,31 @@ class Nursery:
                     "cites may not execute it: the refusal "
                     "would rest on the executor's own claim "
                     "(design section 4)")
+        # Authority stands; only now do the grounds
+        # speak -- and the empty shelf writes its note.
+        if ground == "merits" and not citations:
+            cand.setdefault("notes", []).append({
+                "kind": "refusal_attempt", "ground": ground,
+                "actor": [actor_keys[0], actor_keys[1]],
+                "grader": list(verdict_rec["grader"]),
+                "reason_digest":
+                    verdict_rec["reason_digest"],
+                "packet_version": _packet_version(
+                    cand["packet"])})
+            raise ValueError(
+                "empty shelf: no bearing claim stands "
+                "working on this packet, so no merits "
+                "refusal can execute -- the candidate "
+                "stands unproven, not refused, and the "
+                "attempt is noted on its record (design "
+                "section 4)")
+        if ground != "merits" and not mechanics_lines:
+            raise ValueError(
+                "no mechanics fail stands on the packet: "
+                "an inadmissibility refusal rests only "
+                "on a containment or a fidelity fail "
+                "among the packet's latest mechanics "
+                "lines (design section 4)")
         record = {
             "ground": ground,
             "grader": list(verdict_rec["grader"]),
@@ -3397,9 +3444,16 @@ class Nursery:
         answer -- refused, mooted or withdrawn. The walk
         skips not-reopened candidacies: a failed re-filing
         is not the addressee; the refusal (or mooting)
-        beneath it still stands and is answered again."""
+        beneath it still stands and is answered again.
+        The walk stops at a promotion: a refusal the road
+        answered and a promotion discharged is no longer
+        standing, and a later candidacy (the claim's own
+        next, or a birth-twin's first) does not resurrect
+        it (slice D fix round 1, Grok's break 4)."""
         for c in reversed(self._candidacies.get(claim_key,
                                                 [])):
+            if c["outcome"] == "promoted":
+                return None
             if c["outcome"] == "refused":
                 return c, "refusal"
             if c["outcome"] == "mooted":
@@ -3483,7 +3537,8 @@ class Nursery:
 
     def _refiling_assessment(self, claim_key, packet_sources,
                              packet_assocs, prior_claim,
-                             prior_cand, kind):
+                             prior_cand, kind,
+                             packet_source_pairs=None):
         """What a re-filing carries, computed against its
         addressee (design section 5): the newness it
         presents (a new source, a new quote or a new
@@ -3513,8 +3568,25 @@ class Nursery:
                     continue
                 packets.append(c["packet"])
                 judged |= set(c["refiling"]["fall_events"])
-        base_source_keys = {s[0] for p in packets
-                            for s in p["sources"]}
+        # Source identity is canonical (design section
+        # 5): the fold's key pairs, overlap-compared -- a
+        # source respelled under the iota subscript is
+        # the same source, not new evidence (slice D fix
+        # round 1, Grok's break 6). The new packet's
+        # pairs are its AS-FILED pairs, handed in by
+        # present(): the packet itself stores only the
+        # full key, and the bare key of an iota-subscript
+        # spelling -- the half that ties it to the plain
+        # spelling -- exists only at filing time. The
+        # baseline packets are stored records, read by
+        # the pairs their stored keys carry.
+        if packet_source_pairs is None:
+            packet_source_pairs = [
+                _label_keys(s[0], "source_id")
+                for s in packet_sources]
+        base_source_pairs = [_label_keys(s[0], "source_id")
+                             for p in packets
+                             for s in p["sources"]]
         base_quotes = {_content_key(s[1]) for p in packets
                        for s in p["sources"]}
         base_assocs = {a for p in packets
@@ -3524,8 +3596,9 @@ class Nursery:
         falls = self._falls_after(cited, outcome_idx, judged)
         falls_all = self._falls_after(cited, outcome_idx)
         newness = []
-        if any(s[0] not in base_source_keys
-               for s in packet_sources):
+        if any(not any(_pair_overlap(pair, base)
+                       for base in base_source_pairs)
+               for pair in packet_source_pairs):
             newness.append("source")
         if any(_content_key(q) not in base_quotes
                for _k, q in packet_sources):
@@ -3611,6 +3684,7 @@ class Nursery:
                 "packet associations must be a list of "
                 "claim keys")
         packet_sources = []
+        packet_source_pairs = []
         for entry in sources:
             if not isinstance(entry, (list, tuple)) \
                     or len(entry) != 2:
@@ -3626,6 +3700,12 @@ class Nursery:
             pair = [skeys[1], quote]
             if pair not in packet_sources:
                 packet_sources.append(pair)
+                # The as-filed key pair rides along for
+                # the re-filing assessment: the packet
+                # stores the full key alone, and source
+                # identity is the pair (slice D fix
+                # round 1, Grok's break 6).
+                packet_source_pairs.append(skeys)
         if not packet_sources:
             raise ValueError(
                 "a packet carries at least one source with "
@@ -3718,7 +3798,8 @@ class Nursery:
                             "is new (design section 5)")
                     assess = self._refiling_assessment(
                         claim_key, packet_sources, packet_assocs,
-                        prior_claim, prior_cand, kind)
+                        prior_claim, prior_cand, kind,
+                        packet_source_pairs=packet_source_pairs)
                     if not assess["newness"]:
                         raise ValueError(
                             "no new evidence: a re-filing "
@@ -4743,18 +4824,47 @@ class Nursery:
         def replay_addressee(claim, before=None):
             """_addressee_of over the STATE candidacies:
             the latest ended candidacy a re-filing answers,
-            (record, kind), or None."""
+            (record, kind), or None. The walk stops at a
+            promotion, as live's does (slice D fix round
+            1, Grok's break 4)."""
             for c in reversed(
                     state["candidacies"].get(claim, [])):
                 if before is not None and \
                         c["number"] >= before:
                     continue
+                if c["outcome"] == "promoted":
+                    return None
                 if c["outcome"] == "refused":
                     return c, "refusal"
                 if c["outcome"] == "mooted":
                     return c, "mooting"
                 if c["outcome"] == "withdrawn":
                     return c, "withdrawal"
+            return None
+
+        def replay_time_addressee(claim):
+            """_addressee_of over the candidacies replayed
+            so far, the full record read from state:
+            (record, kind), or None. The state candidacies
+            carry futures replay has not reached -- a
+            birth-twin presented later and mooted there
+            must not stand as the addressee of an earlier
+            presentation, nor a twin's later re-filing
+            (slice D fix round 1, Grok's break 3). The
+            walk is live's: not-reopened candidacies are
+            skipped, a promotion stops it."""
+            for rc in reversed(
+                    replay_candidacies.get(claim, [])):
+                if rc["outcome"] == "promoted":
+                    return None
+                if rc["outcome"] in (
+                        "refused", "mooted", "withdrawn"):
+                    kind = {"refused": "refusal",
+                            "mooted": "mooting",
+                            "withdrawn": "withdrawal"}[
+                                rc["outcome"]]
+                    return state_candidacy(
+                        claim, rc["number"]), kind
             return None
 
         def replay_keeper_only_roots(claim):
@@ -4926,6 +5036,23 @@ class Nursery:
                     bad("promote event on a claim its own "
                         "candidacy closed by refusal or "
                         "mooting")
+                if own and own[-1]["outcome"] is not None:
+                    # The addressee walk, replayed (live
+                    # _own_outcome_fate via _addressee_of):
+                    # the last candidacy's outcome is not
+                    # the whole record -- a not-reopened
+                    # candidacy is walked past, and the
+                    # refusal or mooting beneath it still
+                    # closes the direct road (slice D fix
+                    # round 1, Grok's break 1).
+                    addr = replay_addressee(e[1])
+                    if addr is not None and addr[1] in (
+                            "refusal", "mooting"):
+                        bad("promote event on a claim a "
+                            "standing refusal or mooting "
+                            "closes: the re-filing beneath "
+                            "the not-reopened candidacy "
+                            "was never reopened")
                 if own and own[-1]["outcome"] is None:
                     # Execution on a verdict (design sections
                     # 2-3), replayed: a governing promote
@@ -5359,17 +5486,17 @@ class Nursery:
                     # the refused candidacy, observed before
                     # it opened, opens as of right instead.
                     sc = state_candidacy(claim, number)
-                    own_addr = replay_addressee(
-                        claim, before=number)
+                    own_addr = replay_time_addressee(claim)
                     twin_addr = None
                     if own_addr is None:
-                        for other in state["candidacies"]:
+                        for other in replay_candidacies:
                             if other == claim or not \
                                     _birth_match(
                                         birth_pair(claim),
                                         birth_pair(other)):
                                 continue
-                            a2 = replay_addressee(other)
+                            a2 = replay_time_addressee(
+                                other)
                             if a2 is not None:
                                 twin_addr = (other, a2[0],
                                              a2[1])
@@ -5441,9 +5568,21 @@ class Nursery:
                                             <= prior_cand[
                                                 "number"]:
                                         continue
-                                    if owner == claim and \
-                                            c2["number"] \
-                                            == number:
+                                    # Only candidacies
+                                    # already replayed at
+                                    # this index join the
+                                    # baseline: a later
+                                    # re-filing's packet
+                                    # (and its judged
+                                    # falls) is a future
+                                    # this presentation
+                                    # has not seen (slice
+                                    # D fix round 1,
+                                    # Grok's break 2).
+                                    if replay_open_index.get(
+                                            (owner,
+                                             c2["number"]),
+                                            index) >= index:
                                         continue
                                     packets.append(
                                         c2["packet"])
@@ -5477,9 +5616,11 @@ class Nursery:
                             if sc_ref["successors"] != succ:
                                 bad("re-filing successors "
                                     "are not the falls'")
-                            base_src = {s[0] for p in packets
-                                        for s in
-                                        p["sources"]}
+                            base_src_pairs = [
+                                _label_keys(s[0],
+                                            "source_id")
+                                for p in packets
+                                for s in p["sources"]]
                             base_q = {_content_key(s[1])
                                       for p in packets
                                       for s in p["sources"]}
@@ -5488,7 +5629,13 @@ class Nursery:
                                       p["associations"]}
                             newness = set()
                             for s in sc["packet"]["sources"]:
-                                if s[0] not in base_src:
+                                if not any(_pair_overlap(
+                                        _label_keys(
+                                            s[0],
+                                            "source_id"),
+                                        base)
+                                        for base in
+                                        base_src_pairs):
                                     newness.add("source")
                                 if _content_key(s[1]) \
                                         not in base_q:
