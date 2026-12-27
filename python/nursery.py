@@ -142,7 +142,7 @@ from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded",
             "retired")
-SNAPSHOT_VERSION = 9
+SNAPSHOT_VERSION = 10
 KEEPER = "keeper"
 KEEPER_KEYS = (KEEPER, KEEPER)
 
@@ -294,6 +294,13 @@ def _key_pair_ok(pair):
         and _bare_of(pair[0], pair[1])
 
 
+def _is_packet_hash(value):
+    """A gate packet hash on a promote event: exactly a sha256
+    hex digest, lowercase -- the shape provenance_gate writes."""
+    return isinstance(value, str) and len(value) == 64 and all(
+        c in "0123456789abcdef" for c in value)
+
+
 def _pair_of_str(value):
     return isinstance(value, list) and len(value) == 2 \
         and all(isinstance(k, str) for k in value)
@@ -384,10 +391,18 @@ def _snapshot_type_fault(state):
                 return f"association {key!r} {field} must be an int"
         if not isinstance(a.get("margin_demoted"), bool):
             return f"association {key!r} margin_demoted must be a bool"
+        if not isinstance(a.get("stage"), int) or isinstance(
+                a.get("stage"), bool) or a.get("stage") not in (1, 2):
+            return f"association {key!r} stage must be 1 or 2"
         if "retired_reason" in a and not isinstance(
                 a.get("retired_reason"), str):
             return (f"association {key!r} retired_reason must be "
                     "a string")
+        if "gate_flag" in a and not _is_packet_hash(
+                a.get("gate_flag")):
+            return (f"association {key!r} gate_flag must be "
+                    "a packet hash: the flagged crossing's "
+                    "own hash, or no flag")
         cons = a.get("contradictions")
         if not isinstance(cons, dict):
             return (f"association {key!r} contradictions must be an "
@@ -400,6 +415,960 @@ def _snapshot_type_fault(state):
                 return (f"association {key!r} contradiction {cid!r} "
                         "must carry a reason string, a source_id "
                         "string and a [bare, full] source_keys pair")
+    cands = state.get("candidacies")
+    if not isinstance(cands, dict):
+        return "candidacies must be an object"
+    for key, lst in cands.items():
+        if not isinstance(lst, list):
+            return f"candidacies of {key!r} must be a list"
+        for c in lst:
+            if not isinstance(c, dict) \
+                    or not isinstance(c.get("number"), int) \
+                    or isinstance(c.get("number"), bool) \
+                    or not _pair_of_str(c.get("filer")) \
+                    or not isinstance(c.get("packet"), dict) \
+                    or not isinstance(
+                        c["packet"].get("sources"), list) \
+                    or not isinstance(
+                        c["packet"].get("associations"), list) \
+                    or not isinstance(c.get("contributors"), list) \
+                    or not all(_pair_of_str(x)
+                               for x in c["contributors"]) \
+                    or not isinstance(c.get("duplicates"), list) \
+                    or not all(isinstance(d, str)
+                               for d in c["duplicates"]) \
+                    or not (c.get("outcome") is None
+                            or isinstance(c.get("outcome"), str)):
+                return f"candidacy of {key!r} is malformed"
+            packet = c["packet"]
+            _base_keys = {"number", "filer", "packet",
+                          "contributors", "duplicates",
+                          "outcome"}
+            if not _base_keys <= set(c) <= _base_keys | {
+                    "moot", "notes", "refusal", "not_reopened",
+                    "refiling", "materiality",
+                    "withdrawals", "exits", "exited"} \
+                    or set(packet) != {"sources",
+                                       "associations",
+                                       "mechanics",
+                                       "source_flags"} \
+                    or not packet["sources"] \
+                    or not all(
+                        isinstance(s, list) and len(s) == 2
+                        and _pair_of_str(s[0])
+                        and isinstance(s[1], str) and s[1].strip()
+                        for s in packet["sources"]) \
+                    or not all(isinstance(a, str)
+                               for a in packet["associations"]):
+                return f"candidacy of {key!r} is malformed"
+            def _canon(label, kind):
+                try:
+                    return _label(label, kind) == label
+                except ValueError:
+                    return False
+            if "moot" in c:
+                mo = c["moot"]
+                if c.get("outcome") != "mooted" \
+                        or not isinstance(mo, dict) \
+                        or set(mo) != {"settler", "relation",
+                                       "actor", "executor",
+                                       "citations", "one_claim",
+                                       "reason_digest"} \
+                        or not isinstance(mo["settler"], str) \
+                        or mo["relation"] not in ("for",
+                                                  "against") \
+                        or not _pair_of_str(mo["actor"]) \
+                        or not _pair_of_str(mo["executor"]) \
+                        or not isinstance(mo["citations"], list) \
+                        or not mo["citations"] \
+                        or not all(isinstance(x, str)
+                                   for x in mo["citations"]) \
+                        or not isinstance(mo["one_claim"], bool) \
+                        or not _is_packet_hash(
+                            mo["reason_digest"]):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its moot record is")
+                if "dot" in mo["actor"] or "dot" in mo[
+                        "executor"] or mo[
+                        "reason_digest"] == _EMPTY_REASON_DIGEST:
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its moot record is "
+                            f"signed by the reserved name or "
+                            f"carries an empty reason")
+            elif c.get("outcome") == "mooted":
+                return (f"candidacy of {key!r} is malformed: "
+                        f"a mooted outcome without a moot record")
+
+            def _mech_line_ok(line):
+                return isinstance(line, dict) and set(line) == {
+                    "check", "result", "checker", "code",
+                    "canon"} \
+                    and line["check"] in (
+                        "containment", "fidelity", "duplicate",
+                        "witness") \
+                    and line["result"] in (
+                        "pass", "fail", "could-not-run") \
+                    and _pair_of_str(line["checker"]) \
+                    and "dot" not in line["checker"] \
+                    and _identity_has_substance(line["code"]) \
+                    and len(line["code"]) <= 128 \
+                    and _identity_has_substance(
+                        line["canon"]) \
+                    and len(line["canon"]) <= 128
+
+            if not isinstance(packet["mechanics"], list) \
+                    or not all(_mech_line_ok(x)
+                               for x in packet["mechanics"]):
+                return (f"candidacy of {key!r} is malformed: "
+                        f"its mechanics lines are")
+            # Source-gone flags (design section 6): an
+            # attributed evidence record in its own
+            # structure -- the packet's own source, the
+            # flagging peer, a source-reading check, its
+            # result, and the mechanics identity that ran
+            # it. A flag on a source the packet does not
+            # carry is an orphan and refuses with the
+            # rest.
+            def _flag_line_ok(line):
+                return isinstance(line, dict) \
+                    and set(line) == {
+                        "source", "actor", "check", "result",
+                        "code", "canon"} \
+                    and _pair_of_str(line["source"]) \
+                    and _pair_of_str(line["actor"]) \
+                    and "dot" not in line["actor"] \
+                    and line["check"] in (
+                        "containment", "fidelity") \
+                    and line["result"] in (
+                        "could-not-run", "pass") \
+                    and _identity_has_substance(
+                        line["code"]) \
+                    and len(line["code"]) <= 128 \
+                    and _identity_has_substance(
+                        line["canon"]) \
+                    and len(line["canon"]) <= 128 \
+                    and any(_pair_overlap(
+                                line["source"], list(s[0]))
+                            for s in packet["sources"])
+            if not isinstance(packet["source_flags"], list) \
+                    or not all(_flag_line_ok(x)
+                               for x in
+                               packet["source_flags"]):
+                return (f"candidacy of {key!r} is malformed: "
+                        f"its source-gone flags are")
+            # Withdrawals (design section 6): the act's
+            # record on the candidacy -- the root's pair,
+            # the canonical reason text in hashed state,
+            # and its digest, which must be the text's own
+            # digest and never the empty reason's.
+            if "withdrawals" in c:
+                wds = c["withdrawals"]
+                if not isinstance(wds, list) or not wds \
+                        or not all(
+                            isinstance(w, dict) and set(w)
+                            == {"actor", "reason",
+                                "reason_digest"}
+                            and _pair_of_str(w["actor"])
+                            and "dot" not in w["actor"]
+                            and _reason_canonical(w["reason"])
+                            and w["reason_digest"]
+                            == hashlib.sha256(
+                                _clean_reason(w["reason"])
+                                .encode("utf-8")).hexdigest()
+                            and w["reason_digest"]
+                            != _EMPTY_REASON_DIGEST
+                            for w in wds):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its withdrawal "
+                            f"records are")
+            # Duplicate exits (design section 2, slice F):
+            # the withdrawing root's record on the candidacy
+            # it exits from -- the duplicate named, the
+            # root's pair, the canonical reason text and
+            # its digest, bound exactly as a withdrawal's
+            # are. The exited list names the duplicates
+            # whose merged state has ended; a claim stands
+            # in it only beside exit records of its own,
+            # and never also among the duplicates.
+            if "exits" in c:
+                exs = c["exits"]
+                if not isinstance(exs, list) or not exs \
+                        or not all(
+                            isinstance(x, dict) and set(x)
+                            == {"duplicate", "actor",
+                                "reason", "reason_digest"}
+                            and isinstance(x["duplicate"], str)
+                            and _pair_of_str(x["actor"])
+                            and "dot" not in x["actor"]
+                            and _reason_canonical(x["reason"])
+                            and x["reason_digest"]
+                            == hashlib.sha256(
+                                _clean_reason(x["reason"])
+                                .encode("utf-8")).hexdigest()
+                            and x["reason_digest"]
+                            != _EMPTY_REASON_DIGEST
+                            for x in exs):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its duplicate-exit "
+                            f"records are")
+            if "exited" in c:
+                exd = c["exited"]
+                if not isinstance(exd, list) or not exd \
+                        or not all(isinstance(d, str)
+                                   for d in exd) \
+                        or len(set(exd)) != len(exd) \
+                        or any(d in c["duplicates"]
+                               for d in exd) \
+                        or not all(
+                            any(x.get("duplicate") == d
+                                for x in c.get("exits", []))
+                            for d in exd):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its exited list is")
+            if "notes" in c:
+                notes = c["notes"]
+                if not isinstance(notes, list) or not notes \
+                        or not all(
+                            isinstance(x, dict) and set(x) == {
+                                "kind", "ground", "actor",
+                                "grader", "reason_digest",
+                                "packet_version"}
+                            and x["kind"] == "refusal_attempt"
+                            and x["ground"] == "merits"
+                            and _pair_of_str(x["actor"])
+                            and _pair_of_str(x["grader"])
+                            and "dot" not in x["actor"]
+                            and "dot" not in x["grader"]
+                            and _is_packet_hash(
+                                x["reason_digest"])
+                            and x["reason_digest"]
+                            != _EMPTY_REASON_DIGEST
+                            and _is_packet_hash(
+                                x["packet_version"])
+                            for x in notes):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its notes are")
+                # A refusal-attempt note is the record of
+                # an act, not a free annotation: it stands
+                # only behind the refuse verdict it names
+                # -- this candidacy, this ground, this
+                # grader, this reason (slice D fix round
+                # 1, Grok's break 5) -- and only under
+                # the conditions live refuse() writes
+                # one: the ground is merits (an
+                # inadmissibility attempt leaves no
+                # note; its refusal carries the mechanics
+                # in its own record), no materiality
+                # stands open on the candidacy, the
+                # packet version the note names is
+                # one the packet has carried (the
+                # carried set computed below), and
+                # the actor is a hand
+                # that could have executed -- the
+                # executor authority of refuse(),
+                # mirrored over the standing the
+                # snapshot carries (slice D fix round
+                # 2, Grok's break 1). The empty shelf
+                # itself is temporal and no final state
+                # proves it: replay proves a moment
+                # inside the verdict's governance when
+                # no packet association stood working,
+                # or refuses the note there. The
+                # cited-root bar binds nothing here:
+                # where the shelf stood empty there
+                # were no citations to be a root of.
+                verdicts_here = state.get(
+                    "verdicts", {}).get(key, [])
+                packet_fulls = {s[0][1]
+                                for s in packet["sources"]}
+                packet_assocs = set(packet["associations"])
+
+                def _note_stale(r):
+                    if r["value"] == "hold":
+                        return r["packet_version"] != \
+                            _packet_version(packet)
+                    if r["value"] in ("promote", "refuse"):
+                        for kind_r, key_r in \
+                                r["relied_upon"]:
+                            if kind_r == "src" and \
+                                    key_r not in \
+                                    packet_fulls:
+                                return True
+                            if kind_r == "assoc" and (
+                                    key_r not in
+                                    packet_assocs
+                                    or state[
+                                        "associations"
+                                    ].get(key_r, {}).get(
+                                        "status")
+                                    != "working"):
+                                return True
+                    return False
+
+                standing_here = []
+                refuse_all_here = []
+                for r in verdicts_here:
+                    if not isinstance(r, dict) \
+                            or r.get("candidacy") \
+                            != c["number"] \
+                            or r.get("value") not in (
+                                "promote", "refuse",
+                                "hold", "reopened") \
+                            or not _pair_of_str(
+                                r.get("grader")) \
+                            or not _is_packet_hash(
+                                r.get("packet_version")) \
+                            or not isinstance(
+                                r.get("relied_upon"),
+                                list):
+                        continue
+                    try:
+                        if _note_stale(r):
+                            continue
+                    except (TypeError, KeyError,
+                            IndexError):
+                        continue
+                    if r["value"] == "refuse":
+                        refuse_all_here.append(r)
+                    standing_here = [
+                        s for s in standing_here
+                        if not _pair_overlap(
+                            s["grader"], r["grader"])]
+                    standing_here.append(r)
+                # The creation observation is the one the
+                # claim's FIRST observe event names: live
+                # _creation_roots scans the event log in
+                # arrival order, and so does this layer.
+                # The snapshot stores observations sorted
+                # by obs_id, so a scan of the stored
+                # mapping reads key order, not arrival
+                # order, and misreads the birth roots
+                # whenever a later observation carries a
+                # lexically smaller id ("o10" < "o3")
+                # (fuzzer round, Grok's find).
+                def _creation_obs(claim):
+                    for e in state["events"]:
+                        if isinstance(e, (list, tuple)) \
+                                and len(e) >= 3 \
+                                and e[0] == "observe" \
+                                and e[2] == claim \
+                                and isinstance(e[1], str):
+                            return state[
+                                "observations"].get(e[1])
+                    return None
+
+                creation = _creation_obs(key)
+                creation_roots = [list(p) for p in
+                                  creation["roots"]] \
+                    if creation else []
+
+                def _first_roots(claim):
+                    o = _creation_obs(claim)
+                    return [list(p) for p in o["roots"]] \
+                        if o else []
+
+                # The packet versions this candidacy's
+                # packet has carried, as the record can
+                # prove them (fuzzer round, Grok's find).
+                # refuse() writes a note against the
+                # packet of the attempt's moment, and an
+                # honest attempt sandwiched between two
+                # packet changes -- a mechanics line, a
+                # merge present, a flag -- carries an
+                # intermediate version that is neither
+                # the candidacy's current version nor
+                # any verdict's: fix round 2's acceptance
+                # {the candidacy's version, the bound
+                # verdict's} bricked those honest notes,
+                # and is superseded here. The carried
+                # set is: the packet as it stands; every
+                # verdict record's version on this
+                # candidacy, each signed against the
+                # packet of its moment; the refusal
+                # record's version, executed against
+                # its moment's packet; and the monotone
+                # closure -- the packet's fields only
+                # ever grow (sources, mechanics and
+                # flags by append, associations by
+                # append into a sorted list), so every
+                # packet derivable from the final packet
+                # by prefixing the sources, mechanics
+                # and flags and subsetting the
+                # associations is a packet this packet
+                # may have carried. The record does not
+                # order appends across fields, so the
+                # closure is the widest set it can
+                # prove; a version outside it names
+                # material this packet never carried,
+                # and still refuses. The enumeration is
+                # bounded; a packet whose version
+                # lattice passes the bound is checked
+                # against the pinned versions only, and
+                # fails closed, as this layer does
+                # everywhere.
+                carried_pvs = {_packet_version(packet)}
+                for r in verdicts_here:
+                    if isinstance(r, dict) \
+                            and r.get("candidacy") \
+                            == c["number"] \
+                            and _is_packet_hash(
+                                r.get("packet_version")):
+                        carried_pvs.add(r["packet_version"])
+                rec_r = c.get("refusal")
+                if isinstance(rec_r, dict) \
+                        and _is_packet_hash(
+                            rec_r.get("packet_version")):
+                    carried_pvs.add(rec_r["packet_version"])
+                pv_coords = {}
+                if notes:
+                    import itertools as _it
+                    srcs = packet["sources"]
+                    assocs = packet["associations"]
+                    mechs = packet["mechanics"]
+                    flags = packet["source_flags"]
+                    space = len(srcs) \
+                        * (len(mechs) + 1) \
+                        * (len(flags) + 1) \
+                        * (2 ** len(assocs))
+                    if space <= (1 << 20):
+                        # The source prefixes start at
+                        # one: present() forbids empty
+                        # sources, so no packet this
+                        # candidacy carried ever had
+                        # none, and the empty packet's
+                        # version names nothing it
+                        # carried (slice E fix round 1,
+                        # Grok's medium).
+                        for i in range(1, len(srcs) + 1):
+                            for j in range(len(mechs) + 1):
+                                for k in range(
+                                        len(flags) + 1):
+                                    for t in range(
+                                            len(assocs)
+                                            + 1):
+                                        for sub in _it \
+                                                .combinations(
+                                                    assocs,
+                                                    t):
+                                            cand_pkt = \
+                                                dict(packet)
+                                            cand_pkt[
+                                                "sources"] \
+                                                = srcs[:i]
+                                            cand_pkt[
+                                                "associations"] \
+                                                = list(sub)
+                                            cand_pkt[
+                                                "mechanics"] \
+                                                = mechs[:j]
+                                            cand_pkt[
+                                                "source_flags"] \
+                                                = flags[:k]
+                                            _cand_pv = \
+                                                _packet_version(
+                                                    cand_pkt)
+                                            carried_pvs.add(
+                                                _cand_pv)
+                                            pv_coords.setdefault(
+                                                _cand_pv, []).append(
+                                                (i, j, k, sub))
+
+                def _pv_at_or_after(later, earlier):
+                    """Packet-state ordering, as the record
+                    can prove it (slice E fix round 2,
+                    Grok's find): a version stands at or
+                    after another when it is that version,
+                    or when both sit in the growth closure
+                    and the later's source, mechanics and
+                    flag prefixes and its association
+                    subset run at least as far as the
+                    earlier's. A version the closure
+                    cannot place -- past the lattice
+                    bound, or signed over material since
+                    superseded out of the packet --
+                    proves no ordering, and the check
+                    fails closed, as this layer does
+                    everywhere."""
+                    if not _is_packet_hash(later) \
+                            or not _is_packet_hash(earlier):
+                        return False
+                    if later == earlier:
+                        return True
+                    lat = pv_coords.get(later)
+                    ear = pv_coords.get(earlier)
+                    if not lat or not ear:
+                        return False
+                    for li, lj, lk, lsub in lat:
+                        for ei, ej, ek, esub in ear:
+                            if li >= ei and lj >= ej \
+                                    and lk >= ek \
+                                    and set(esub) <= set(lsub):
+                                return True
+                    return False
+
+                for x in notes:
+                    bound = None
+                    for r in verdicts_here:
+                        if isinstance(r, dict) \
+                                and r.get("candidacy") \
+                                == c["number"] \
+                                and r.get("value") \
+                                == "refuse" \
+                                and r.get("ground") \
+                                == x["ground"] \
+                                and r.get("grader") \
+                                == x["grader"] \
+                                and r.get(
+                                    "reason_digest") \
+                                == x["reason_digest"]:
+                            bound = r
+                            break
+                    if bound is None:
+                        return (
+                            f"candidacy of {key!r} is "
+                            f"malformed: a refusal-attempt "
+                            f"note no refuse verdict "
+                            f"stands behind")
+                    if c.get("materiality") == "pending":
+                        return (
+                            f"candidacy of {key!r} is "
+                            f"malformed: a refusal-attempt "
+                            f"note on a candidacy whose "
+                            f"materiality stands open")
+                    if x["packet_version"] not in \
+                            carried_pvs:
+                        return (
+                            f"candidacy of {key!r} is "
+                            f"malformed: a refusal-attempt "
+                            f"note whose packet version "
+                            f"the packet never carried")
+                    actor = x["actor"]
+                    proms = [r for r in standing_here
+                             if r["value"] == "promote"]
+                    refs = [r for r in standing_here
+                            if r["value"] == "refuse"]
+                    def _note_actor_fault():
+                        """The note actor's authority, judged
+                        against the standing the snapshot ends in
+                        (live refuse()'s executor checks, mirrored):
+                        the fault string, or None."""
+                        if proms and refs:
+                            if any(_pair_overlap(
+                                    actor, r["grader"])
+                                    for r in proms + refs):
+                                return (
+                                    f"candidacy of {key!r} "
+                                    f"is malformed: a "
+                                    f"refusal-attempt note "
+                                    f"whose actor signed one "
+                                    f"of the conflicting "
+                                    f"verdicts")
+                            closed = [c["filer"]] + [
+                                list(p) for p in
+                                c["contributors"]] \
+                                + creation_roots
+                            for dup in c["duplicates"]:
+                                closed += _first_roots(dup)
+                            if actor[1] != KEEPER and any(
+                                    _pair_overlap(actor, p)
+                                    for p in closed):
+                                return (
+                                    f"candidacy of {key!r} "
+                                    f"is malformed: a "
+                                    f"refusal-attempt note "
+                                    f"whose actor the "
+                                    f"conflict line closes "
+                                    f"out")
+                        else:
+                            if any(_pair_overlap(
+                                    actor, r["grader"])
+                                    for r in refuse_all_here):
+                                return (
+                                    f"candidacy of {key!r} "
+                                    f"is malformed: a "
+                                    f"refusal-attempt note "
+                                    f"whose actor signed the "
+                                    f"verdict it would "
+                                    f"execute")
+                            if actor[1] != KEEPER:
+                                if not any(
+                                        actor[0] == p[0]
+                                        or actor[1] == p[1]
+                                        for p in
+                                        creation_roots):
+                                    return (
+                                        f"candidacy of "
+                                        f"{key!r} is "
+                                        f"malformed: a "
+                                        f"refusal-attempt "
+                                        f"note whose actor "
+                                        f"holds no standing")
+                                if _pair_overlap(
+                                        actor, c["filer"]):
+                                    return (
+                                        f"candidacy of "
+                                        f"{key!r} is "
+                                        f"malformed: a "
+                                        f"refusal-attempt "
+                                        f"note whose actor "
+                                        f"is the filer")
+                            elif _pair_overlap(
+                                    actor, c["filer"]):
+                                if creation_roots:
+                                    keeper_only = all(
+                                        tuple(p)
+                                        == KEEPER_KEYS
+                                        for p in
+                                        creation_roots)
+                                elif creation is not None:
+                                    keeper_only = tuple(
+                                        creation[
+                                            "source_keys"]
+                                    ) == KEEPER_KEYS
+                                else:
+                                    keeper_only = False
+                                if not keeper_only:
+                                    return (
+                                        f"candidacy of "
+                                        f"{key!r} is "
+                                        f"malformed: a "
+                                        f"refusal-attempt "
+                                        f"note by the filer "
+                                        f"without the "
+                                        f"keeper-born "
+                                        f"exception")
+                        return None
+
+                    def _note_decider_under_conflict():
+                        """The same authority, judged against a
+                        conflict that stood under the note's bound
+                        verdict (slice E fix round 1, Grok's seed
+                        45): a decider's note is written under the
+                        conflict of its moment, and a conflict can
+                        end -- a grader replacing their own verdict
+                        -- without the note's authority ending with
+                        it. The candidacy's records include the
+                        superseded ones; a record stands from its
+                        signing until its own grader replaces it.
+                        Where a promote and the bound refuse stood
+                        together, the decider of that moment was a
+                        hand that signed no promote or refuse then
+                        standing, and that the conflict line did
+                        not close out -- live _is_decider, read
+                        against that moment. The note's own packet
+                        version must also stand at or after the
+                        packet state that promote signed over
+                        (slice E fix round 2, Grok's find): a note
+                        naming an earlier packet state was not
+                        written under that conflict, however the
+                        record's timeline reads."""
+                        recs = []
+                        for i, r in enumerate(verdicts_here):
+                            if isinstance(r, dict) \
+                                    and r.get("candidacy") \
+                                    == c["number"] \
+                                    and r.get("value") in (
+                                        "promote", "refuse", "hold") \
+                                    and _pair_of_str(
+                                        r.get("grader")):
+                                recs.append((i, r))
+                        bound_at = None
+                        for i, r in recs:
+                            if r is bound:
+                                bound_at = i
+                                break
+                        if bound_at is None:
+                            return False
+
+                        def _replaced_at(i, r):
+                            for j, s in recs:
+                                if j > i and _pair_overlap(
+                                        s["grader"], r["grader"]):
+                                    return j
+                            return None
+
+                        closed = [c["filer"]] + [
+                            list(p) for p in
+                            c["contributors"]] + creation_roots
+                        for dup in c["duplicates"]:
+                            closed += _first_roots(dup)
+                        bound_end = _replaced_at(bound_at, bound)
+                        for i, p in recs:
+                            if p["value"] != "promote":
+                                continue
+                            p_end = _replaced_at(i, p)
+                            start = max(i, bound_at)
+                            if bound_end is not None and \
+                                    bound_end <= start:
+                                continue
+                            if p_end is not None and \
+                                    p_end <= start:
+                                continue
+                            standing_then = [
+                                s for j, s in recs
+                                if j <= start and s["value"] in (
+                                    "promote", "refuse")
+                                and (_replaced_at(j, s) is None
+                                     or _replaced_at(j, s) > start)]
+                            if any(_pair_overlap(
+                                    actor, s["grader"])
+                                    for s in standing_then):
+                                continue
+                            if not _pv_at_or_after(
+                                    x["packet_version"],
+                                    p.get("packet_version")):
+                                continue
+                            if actor[1] == KEEPER:
+                                return True
+                            if any(_pair_overlap(actor, p)
+                                   for p in closed):
+                                continue
+                            return True
+                        return False
+
+                    fault = _note_actor_fault()
+                    if fault is not None and \
+                            _note_decider_under_conflict():
+                        fault = None
+                    if fault is not None:
+                        return fault
+            if "refusal" in c:
+                rec = c["refusal"]
+                if c.get("outcome") != "refused" \
+                        or not isinstance(rec, dict) \
+                        or set(rec) != {
+                            "ground", "grader", "executor",
+                            "citations", "one_claim",
+                            "mechanics", "reason_digest",
+                            "packet_version"} \
+                        or rec["ground"] not in (
+                            "merits", "inadmissibility") \
+                        or not _pair_of_str(rec["grader"]) \
+                        or not _pair_of_str(rec["executor"]) \
+                        or "dot" in rec["grader"] \
+                        or "dot" in rec["executor"] \
+                        or not _is_packet_hash(
+                            rec["reason_digest"]) \
+                        or rec["reason_digest"] \
+                        == _EMPTY_REASON_DIGEST \
+                        or not _is_packet_hash(
+                            rec["packet_version"]) \
+                        or not isinstance(rec["citations"],
+                                          list) \
+                        or not isinstance(rec["one_claim"],
+                                          bool) \
+                        or not isinstance(rec["mechanics"],
+                                          list):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its refusal record is")
+                if rec["ground"] == "merits":
+                    if not 1 <= len(rec["citations"]) <= 2 \
+                            or rec["one_claim"] != (
+                                len(rec["citations"]) == 1) \
+                            or rec["mechanics"] != [] \
+                            or not all(
+                                isinstance(x, dict)
+                                and set(x) == {
+                                    "claim", "drawer",
+                                    "promotions"}
+                                and isinstance(x["claim"], str)
+                                and _canon(x["claim"],
+                                           "claim_key")
+                                and x["drawer"] == "working"
+                                and isinstance(
+                                    x["promotions"], int)
+                                and not isinstance(
+                                    x["promotions"], bool)
+                                and x["promotions"] >= 1
+                                for x in rec["citations"]):
+                        return (f"candidacy of {key!r} is "
+                                f"malformed: its refusal "
+                                f"citations are")
+                elif rec["citations"] != [] \
+                        or rec["one_claim"] \
+                        or not rec["mechanics"] \
+                        or not all(
+                            _mech_line_ok(x)
+                            and x["result"] == "fail"
+                            and x["check"] in (
+                                "containment", "fidelity")
+                            for x in rec["mechanics"]):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its refusal "
+                            f"mechanics are")
+            elif c.get("outcome") == "refused":
+                return (f"candidacy of {key!r} is malformed: "
+                        f"a refused outcome without a refusal "
+                        f"record")
+            if "not_reopened" in c:
+                rec = c["not_reopened"]
+                if c.get("outcome") != "not_reopened" \
+                        or not isinstance(rec, dict) \
+                        or set(rec) != {"actor",
+                                        "reason_digest"} \
+                        or not _pair_of_str(rec["actor"]) \
+                        or "dot" in rec["actor"] \
+                        or not _is_packet_hash(
+                            rec["reason_digest"]) \
+                        or rec["reason_digest"] \
+                        == _EMPTY_REASON_DIGEST:
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its not-reopened "
+                            f"record is")
+            elif c.get("outcome") == "not_reopened":
+                return (f"candidacy of {key!r} is malformed: "
+                        f"a not-reopened outcome without its "
+                        f"record")
+            if "refiling" in c:
+                rec = c["refiling"]
+                if not isinstance(rec, dict) or set(rec) != {
+                        "prior_claim", "prior_candidacy",
+                        "addressee", "prior_refusal_hash",
+                        "line", "line_digest", "newness",
+                        "fall_events", "successors"} \
+                        or not isinstance(
+                            rec["prior_claim"], str) \
+                        or not _canon(rec["prior_claim"],
+                                      "claim_key") \
+                        or not isinstance(
+                            rec["prior_candidacy"], int) \
+                        or isinstance(
+                            rec["prior_candidacy"], bool) \
+                        or rec["prior_candidacy"] < 1 \
+                        or rec["addressee"] not in (
+                            "refusal", "mooting",
+                            "withdrawal") \
+                        or (rec["addressee"] == "refusal") \
+                        != (rec["prior_refusal_hash"]
+                            is not None) \
+                        or (rec["prior_refusal_hash"]
+                            is not None
+                            and not _is_packet_hash(
+                                rec["prior_refusal_hash"])) \
+                        or not isinstance(rec["line"], str) \
+                        or not rec["line"].strip() \
+                        or len(rec["line"]) > 10000 \
+                        or rec["line_digest"] != hashlib.sha256(
+                            _clean_reason(rec["line"]).encode(
+                                "utf-8")).hexdigest() \
+                        or not isinstance(rec["newness"], list) \
+                        or not rec["newness"] \
+                        or rec["newness"] != sorted(set(
+                            rec["newness"])) \
+                        or not set(rec["newness"]) <= {
+                            "source", "quote", "witness",
+                            "standing"} \
+                        or not isinstance(rec["fall_events"],
+                                          list) \
+                        or rec["fall_events"] != sorted(set(
+                            rec["fall_events"])) \
+                        or not all(
+                            isinstance(i, int)
+                            and not isinstance(i, bool)
+                            and i >= 0
+                            for i in rec["fall_events"]) \
+                        or not isinstance(rec["successors"],
+                                          list) \
+                        or rec["successors"] != sorted(set(
+                            rec["successors"])) \
+                        or not all(
+                            isinstance(s, str)
+                            and _canon(s, "claim_key")
+                            for s in rec["successors"]):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its re-filing record "
+                            f"is")
+            if "materiality" in c:
+                if "refiling" not in c \
+                        or c["materiality"] not in (
+                            "pending", "reopened", "exempt",
+                            "closed") \
+                        or (c["materiality"] == "pending"
+                            and c.get("outcome") is not None) \
+                        or (c["materiality"] == "closed") != (
+                            c.get("outcome")
+                            == "not_reopened"):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its materiality "
+                            f"state is")
+            srcs = packet["sources"]
+            assocs_p = packet["associations"]
+            if any(not _pair_producible(s[0])
+                   or len(s[1]) > 10000 for s in srcs) \
+                    or len({(tuple(s[0]), s[1])
+                            for s in srcs}) != len(srcs) \
+                    or assocs_p != sorted(set(assocs_p)) \
+                    or any(not _canon(a, "claim_key")
+                           for a in assocs_p):
+                return (f"candidacy of {key!r} is malformed: "
+                        f"its packet is not one present() "
+                        f"could have written")
+    pres = state.get("presentations")
+    if not isinstance(pres, dict) or not all(
+            isinstance(k, str) and isinstance(v, int)
+            and not isinstance(v, bool) for k, v in pres.items()):
+        return "presentations must be an object of counts"
+    vrds = state.get("verdicts")
+    if not isinstance(vrds, dict) or not all(
+            isinstance(k, str) and isinstance(v, list)
+            for k, v in vrds.items()):
+        return "verdicts must map claim keys to lists"
+    for key, lst in vrds.items():
+        for r in lst:
+            if not isinstance(r, dict) or set(r) != {
+                    "candidacy", "value", "ground", "grader",
+                    "reason_digest", "packet_version",
+                    "relied_upon"} \
+                    or not isinstance(r["candidacy"], int) \
+                    or isinstance(r["candidacy"], bool) \
+                    or r["candidacy"] < 1 \
+                    or r["value"] not in ("promote", "refuse",
+                                          "hold", "reopened") \
+                    or not (r["ground"] is None
+                            or r["ground"] in
+                            ("merits", "inadmissibility")) \
+                    or (r["value"] == "refuse") \
+                    != (r["ground"] is not None) \
+                    or not _pair_of_str(r["grader"]) \
+                    or not _is_packet_hash(r["reason_digest"]) \
+                    or not _is_packet_hash(r["packet_version"]) \
+                    or not isinstance(r["relied_upon"], list) \
+                    or not all(
+                        isinstance(x, list) and len(x) == 2
+                        and x[0] in ("src", "assoc")
+                        and isinstance(x[1], str)
+                        for x in r["relied_upon"]):
+                return f"verdict on {key!r} is malformed"
+            if r["value"] == "reopened":
+                # The re-filing value stands only on a
+                # candidacy that carries a re-filing record
+                # (slice D): the materiality verdict answers
+                # a re-filing, and no other candidacy can
+                # carry one.
+                named = [c for c in cands.get(key, [])
+                         if c["number"] == r["candidacy"]]
+                if not named or "refiling" not in named[0]:
+                    return (f"verdict on {key!r} is "
+                            f"malformed: the re-filing value "
+                            f"on a candidacy that carries no "
+                            f"re-filing")
+            if "dot" in r["grader"]:
+                return (f"verdict on {key!r} is malformed: "
+                        f"signed by the reserved name")
+            if r["reason_digest"] == _EMPTY_REASON_DIGEST:
+                return (f"verdict on {key!r} is malformed: "
+                        f"the digest of an empty reason")
+            for x in r["relied_upon"]:
+                try:
+                    canon = _label(
+                        x[1], "source_id" if x[0] == "src"
+                        else "claim_key")
+                except ValueError:
+                    canon = None
+                if canon != x[1]:
+                    return (f"verdict on {key!r} is "
+                            f"malformed: a relied_upon ref "
+                            f"is not in canonical form")
     if not isinstance(state.get("rests"), list) or not all(
             isinstance(r, list) and len(r) == 2
             and isinstance(r[0], str) and isinstance(r[1], str)
@@ -490,6 +1459,180 @@ def _reason_canonical(reason):
             if unicodedata.category(ch) not in ("Cc", "Cf"))
 
 
+def _pair_overlap(p1, p2):
+    """Key equivalence for persons (design section 2): two
+    (bare, full) pairs name the same identity when they share
+    a key -- the same overlap the fold gives sources."""
+    return bool(set(p1) & set(p2))
+
+
+def _pair_producible(pair):
+    """Whether some spelling folds to this (bare, full)
+    pair. The two keys are one fold apart: each must be a
+    fixed point of its own fold, and the bare key must be
+    the full key with only iota letters deleted -- the
+    fold's two readings of the iota subscript (dropped
+    for the bare key, rewritten to a standing iota for
+    the full) are the only daylight between them. A
+    stored pair no spelling produces is a forgery, not
+    an identity (slice D fix round 2)."""
+    if not _pair_of_str(pair):
+        return False
+    bare, full = pair
+    if _label(full, "source_id") != full \
+            or _bare_key(bare) != bare:
+        return False
+    if bare.replace("ι", "") != full.replace("ι", ""):
+        return False
+    it = iter(full)
+    return all(ch in it for ch in bare)
+
+
+def _identity_has_substance(value):
+    """A mechanics line's code / canon identity carries
+    substance (slice D fix round 1, Grok's break 7): a
+    string of nothing but control and format characters
+    -- a NUL, a zero-width space -- passes a bare
+    .strip() test and names nothing. What remains once
+    the Cc/Cf characters are removed must be non-empty
+    once stripped."""
+    return isinstance(value, str) and bool(
+        "".join(ch for ch in value
+                if unicodedata.category(ch)
+                not in ("Cc", "Cf")).strip())
+
+
+def _packet_version(packet):
+    """A packet's version: the sha256 of its canonical
+    state form. Verdicts bind to it (design section 2)."""
+    blob = json.dumps(packet, sort_keys=True,
+                      allow_nan=False).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def _signing_flag_count(packet, target_pv):
+    """How many of the packet's source_flags stood when
+    the packet hashed to target_pv -- the flag state a
+    verdict signed against that version saw. The
+    packet's fields only ever grow (sources, mechanics
+    and flags by append, associations by append into a
+    sorted list), so the packet of the signing moment is
+    derivable from the packet as it stands, by prefixing
+    and subsetting -- the carried-set doctrine of the
+    fault layer's note check -- and its version names
+    it exactly. Returns None where no derivable packet
+    matches: the version names material this packet
+    never carried, or the version lattice passes the
+    enumeration bound; the caller fails closed."""
+    flags = packet.get("source_flags") or []
+    if _packet_version(packet) == target_pv:
+        return len(flags)
+    import itertools as _it
+    srcs = packet["sources"]
+    assocs = packet["associations"]
+    mechs = packet["mechanics"]
+    space = (len(srcs) + 1) * (len(mechs) + 1) \
+        * (len(flags) + 1) * (2 ** len(assocs))
+    if space > (1 << 20):
+        return None
+    for i in range(len(srcs) + 1):
+        for j in range(len(mechs) + 1):
+            for k in range(len(flags) + 1):
+                for t in range(len(assocs) + 1):
+                    for sub in _it.combinations(assocs, t):
+                        cand_pkt = dict(packet)
+                        cand_pkt["sources"] = srcs[:i]
+                        cand_pkt["associations"] = list(sub)
+                        cand_pkt["mechanics"] = mechs[:j]
+                        cand_pkt["source_flags"] = flags[:k]
+                        if _packet_version(cand_pkt) \
+                                == target_pv:
+                            return k
+    return None
+
+
+def _wait_over_gone(packet, verdict_rec):
+    """Whether execution of verdict_rec waits over the
+    packet's source-gone flags (design section 6;
+    design reading 5 as revised in slice E fix round
+    1). The wait binds to the FLAG STATE the verdict
+    signed over, not to raw packet-version equality:
+    a relied-upon source stands gone under a flag the
+    verdict already saw -- the flag stood within the
+    flag state of its signing packet -- and the wait
+    does not hold, however the packet has grown since
+    on unrelated material; a flag appended after
+    signing, on material the verdict relied on, arms
+    or re-arms the wait; a successful re-check clears
+    it at any time, the source then standing not gone.
+    Where the signing flag state cannot be recovered
+    from the record, the wait holds: this fence fails
+    closed."""
+    flags = packet.get("source_flags") or []
+    if not flags:
+        return False
+    gone = {}
+    for entry in packet["sources"]:
+        latest = None
+        for idx, f in enumerate(flags):
+            if _pair_overlap(f["source"], list(entry[0])):
+                latest = idx
+        if latest is not None \
+                and flags[latest]["result"] \
+                == "could-not-run":
+            gone[entry[0][1]] = latest
+    if not gone:
+        return False
+    relied = [key for kind, key in
+              verdict_rec["relied_upon"]
+              if kind == "src" and key in gone]
+    if not relied:
+        return False
+    seen = _signing_flag_count(
+        packet, verdict_rec["packet_version"])
+    if seen is None:
+        return True
+    return any(gone[key] >= seen for key in relied)
+
+
+# The digest of a reason that cleans to nothing. verdict()
+# and moot() refuse such reasons live (the cleaned text must
+# be non-empty), so no honest record carries this digest;
+# the fault layer and replay refuse it on sight.
+_EMPTY_REASON_DIGEST = hashlib.sha256(b"").hexdigest()
+
+
+def _birth_match(b1, b2):
+    """Two birth records are the same birth when the
+    canonical claim texts are equal -- full stop (RULE A,
+    ruled by Patrick and the keeper, Dec 27, 2026, slice
+    F). A duplicate is the same canonical claim text
+    carrying the same quote under the fold canon, whatever
+    source name it was filed under: the nursery's birth
+    record carries the claim's text and its birth quote
+    as one content (observe() takes the quoted content as
+    the claim's text -- the pin suite's own born() helper
+    names the parameter "quote"), so identity keys on
+    that content alone, and the birth source's NAME is no
+    part of it. Before the ruling this also required the
+    birth sources' key pairs to overlap, and the arrest
+    bound only the record: the same content filed under
+    a new source name was no duplicate at all, and
+    promoted clean past a standing refusal (Claude's
+    proven bypass, her checks 2 and 3, Dec 26, 2026).
+    The accepted cost, named in the ruling: two genuinely
+    independent sources quoting the same passage for the
+    same claim text merge as duplicates -- their evidence
+    still merges as evidence-since, their roots keep the
+    exit (section 2), and their own earlier closures
+    survive. The birth-source component of the record is
+    still carried (the fate and re-filing machinery reads
+    birth order and roots from it); it is simply no
+    longer an identity key."""
+    return b1 is not None and b2 is not None \
+        and b1[1] == b2[1]
+
+
 def _content_key(text):
     """Normalised content identity (joint 2, design section 6):
     the house label fold without its length limit -- NFKD, format
@@ -508,7 +1651,8 @@ def _content_key(text):
 
 _EVENT_ACTOR_INDEX = {
     "observe": 3, "contradict": 3, "resolve": 3, "supersede": 3,
-    "supersede_request": 3,
+    "supersede_request": 3, "present": 2, "verdict": 3,
+    "moot": 4, "refuse": 3, "not_reopened": 2,
     "consolidate": 3, "consolidate_echo": 3, "decay_edges": 2,
     "retire": 2, "retire_request": 2, "resolve_request": 3,
     "rest_on": 3,
@@ -827,10 +1971,26 @@ class Association:
     consumed_roots: frozenset = frozenset()
     disputed_from: str = ""
     margin_demoted: bool = False
+    # Joint 3: the quarantine stage -- 1 arrived (observed,
+    # unexamined), 2 presented (a packet is filed and the claim
+    # is under examination). Stage never moves backward; an
+    # ended candidacy leaves the claim at stage 2 with the
+    # outcome on the candidacy record, not on the claim.
+    stage: int = 1
     # Joint 2: the retirement reason, worn only by a retired
     # claim. The retire EVENT is canonical; this is its cache on
     # the claim, and snapshot validation compares the two.
     retired_reason: str = ""
+    # Joint 3, slice F (F1): the gate flag. A dot promotion
+    # replayed without Dot's admission state does not settle:
+    # the claim carries the crossing's packet hash here, is
+    # excluded from active retrieval, is ineligible as a
+    # merits-refusal citation, and cannot settle a moot, until
+    # the flag is cleared by verifying the hash against Dot's
+    # admission record (design sections 3 and 9, pin 32).
+    # Empty when unflagged; the key rides the snapshot only
+    # while a flag stands, on the retired_reason precedent.
+    gate_flag: str = ""
 
     def __post_init__(self):
         # A retired claim with an empty reason is unconstructible,
@@ -847,6 +2007,20 @@ class Association:
 
 class Nursery:
     """Quarantine store: provenance gates promotion, math only ranks."""
+
+    # The v10 event-kind registry (design section 9): the
+    # eighteen pre-existing kinds plus the six this joint
+    # adds. Refusal and the materiality ruling are their own
+    # kinds; a refusal is not a verdict.
+    _V10_KINDS = frozenset({
+        "observe", "promote", "demote", "contradict",
+        "resolve", "attach", "correct", "endorse", "retire",
+        "hold", "release_hold", "request_supersession",
+        "supersede", "supersession", "merge", "merge_event",
+        "rename", "rename_event",
+        "present", "verdict", "refuse", "withdraw", "moot",
+        "not_reopened",
+    })
 
     def __init__(self, *, min_roots=2, margin_threshold=0.05, beta=8.0,
                  decay=0.5, fan_strength=2.0, alpha=0.5, tau=0.0,
@@ -874,6 +2048,9 @@ class Nursery:
         self.edges = {}              # (a, b) sorted -> weight
         self.edge_sources = {}       # (a, b) -> {(source, sign)}
         self.events = []             # event log; retrieve = count marker
+        self._mark = 0               # joint 3 header mark: events before
+        # it keep their legacy shapes; fresh nurseries lock it at 0,
+        # migration sets it to the carried event count.
         self.retrievals = 0
         self.transition_log = []     # signed audit of status transitions
         # (joint 1, Dec 24, 2026): every transition records its kind,
@@ -883,11 +2060,40 @@ class Nursery:
         # An unsigned transition records actor=None: the log shows
         # the absence; it never invents a signer.
         self.rests = {}              # claim_key -> {base claim_keys}
+        self._candidacies = {}       # claim_key -> [candidacy dicts]
+        self._presentations = {}
+        self._verdicts = {}     # actor full key -> present count
+        # Joint 3, slice F (F1): Dot's state, attached by
+        # DotRanker -- the admission record a dot crossing is
+        # judged against, live and in replay. None means the
+        # gate's state is ABSENT here: a dot crossing in the
+        # log then stands flagged rather than settled or
+        # rejected (design section 9). The provider is any
+        # object answering gate_crossing_recorded(claim,
+        # packet_hash); it is external state, like the ledger
+        # file, and a copied nursery answers to the same gate
+        # (see __deepcopy__).
+        self.gate_state = None
+        self._replay_gate_flags = {}
         # (joint 2, Dec 24, 2026): declared dependencies (rest_on).
         # A claim that rests on a retired claim cannot (re)promote:
         # its standing was premised on the base. Rests ride the
         # snapshot as state -- replay rebuilds them from rest_on
         # events and compares.
+
+    def __deepcopy__(self, memo):
+        # The gate state is external (Dot's own record, in
+        # Dot's keeping): a copied nursery -- Dot's admission
+        # preflight simulates on one -- answers to the same
+        # gate, never to a copied gate. Everything else is
+        # copied whole, as copy.deepcopy would.
+        import copy as _copy
+        new = self.__class__.__new__(self.__class__)
+        memo[id(self)] = new
+        for k, v in self.__dict__.items():
+            new.__dict__[k] = v if k == "gate_state" \
+                else _copy.deepcopy(v, memo)
+        return new
 
     # -- provenance ----------------------------------------------------
     def observe(self, obs_id, claim_key, content, source_id, *,
@@ -993,7 +2199,8 @@ class Nursery:
         self.observations[obs_id] = obs
         assoc = self.associations.setdefault(claim_key, Association(claim_key))
         assoc.observation_ids.append(obs_id)
-        self.events.append(("observe", obs_id, claim_key, source_id))
+        self.events.append(("observe", obs_id, claim_key, source_id,
+                            source_keys[0]))
         # Bridging rule (settled): grouping is transitive, so this
         # observation's roots can merge root groups that were counted
         # separately. Every such merge is logged; and a working claim
@@ -1187,9 +2394,13 @@ class Nursery:
         # Ranking geometry: superseded tombstones and retired
         # claims are both out -- the retired leave the geometry
         # entirely (design section 1, checker ruling on Q1), and
-        # are counted by retrieve() instead of served.
+        # are counted by retrieve() instead of served. A gate-
+        # flagged claim is out too (F1, design section 3, pin
+        # 32): its dot promotion has not settled, and an
+        # unsettled claim is not served as standing.
         return [k for k, a in self.associations.items()
-                if a.status not in ("superseded", "retired")]
+                if a.status not in ("superseded", "retired")
+                and not a.gate_flag]
 
     def request_supersession(self, old_key, new_key, *, source_id,
                              reason):
@@ -1277,6 +2488,12 @@ class Nursery:
         caller custody claims; the caller must map authenticated
         identity to labels and reserve "keeper".
         """
+        if self._closed_by_live_candidacy(
+                _label(old_key, "old_key")) is not None:
+            raise ValueError(
+                "a live candidacy closes every other road: a "
+                "candidate leaves quarantine only through the "
+                "door, on a verdict (joint 3, section 1)")
         source_keys = _label_keys(source_id, "source_id")
         source_id = source_keys[1]
         old_key = _label(old_key, "old_key")
@@ -1887,7 +3104,8 @@ class Nursery:
         return [dict(e) for e in self.transition_log
                 if claim_key is None or e["claim_key"] == claim_key]
 
-    def promote(self, claim_key, *, actor=None, reason=""):
+    def promote(self, claim_key, *, actor=None, reason="",
+                packet_hash=""):
         claim_key = _label(claim_key, "claim_key")
         actor_keys = None
         if actor is not None:
@@ -1895,6 +3113,47 @@ class Nursery:
             actor = actor_keys[1]
         if not isinstance(reason, str) or len(reason) > 10000:
             raise ValueError("reason must be a string <= 10000 chars")
+        if not isinstance(packet_hash, str) or len(packet_hash) > 128:
+            raise ValueError("packet_hash must be a string <= 128 chars")
+        # F1 (design section 3, slice F): the gate signs as
+        # dot, and dot is the only actor a packet hash may
+        # ride. The name stays reserved at the caller-to-
+        # label boundary in every case and fold: a dot call
+        # is not a caller borrowing the name but the gate
+        # itself, and it is admitted only on the gate's own
+        # terms -- a well-formed packet hash, Dot's state
+        # attached to this nursery, and the crossing
+        # standing in Dot's admission record under that
+        # hash. Anything else signing as dot, or any other
+        # actor carrying a packet hash, fails here.
+        is_gate = actor_keys is not None \
+            and actor_keys[1] == "dot"
+        if is_gate:
+            if not _is_packet_hash(packet_hash):
+                raise ValueError(
+                    "'dot' is reserved: the gate signs under "
+                    "that name only on a gate-checked "
+                    "crossing, with the gate packet's hash "
+                    "on the event (design section 3)")
+            if self.gate_state is None:
+                raise ValueError(
+                    "no gate state is attached to this "
+                    "nursery: the gate signs only through "
+                    "Dot's own state, and no caller may "
+                    "sign as dot without it (design "
+                    "section 3)")
+            if not self.gate_state.gate_crossing_recorded(
+                    claim_key, packet_hash):
+                raise ValueError(
+                    "no admission record in Dot's state "
+                    "stands behind this crossing under "
+                    "that packet hash: dot signs only "
+                    "crossings the gate has checked "
+                    "(design section 3)")
+        elif packet_hash:
+            raise ValueError(
+                "packet_hash is the gate's alone: only a "
+                "dot crossing carries one (design section 3)")
         status_before = self.associations[claim_key].status
         check = self.promotion_check(claim_key)
         assoc = self.associations[claim_key]
@@ -1906,6 +3165,54 @@ class Nursery:
             # the state that actually stands before anything is
             # written (joint 2 race pin).
             check = self.promotion_check(claim_key)
+        # Joint 3, section 1: a live candidacy closes the direct
+        # road -- for every key, roots and keeper alike, and for
+        # the gate (Dot.promote gets no exemption, section 3).
+        # The claim exits quarantine only through the door, on a
+        # verdict. A claim recorded as the exact duplicate of a
+        # live candidate stands under the same closure: an open
+        # road on the duplicate would be the way around the
+        # arrest. The refusal rides the check, like the standing
+        # gate below: eligible False, the reason named, no event.
+        cand = self._live_candidacy(claim_key)
+        if check["eligible"] and assoc.status != "working":
+            gate_reason = None
+            if cand is not None and is_gate:
+                # No B1 exemption, and no verdict execution
+                # either: the gate's crossing is the direct
+                # road for gate-checked claims, and a live
+                # candidacy closes that road for dot
+                # exactly as for any key (design sections
+                # 1, 3 and 8). The door's executors are the
+                # standing holders of section 3; dot is
+                # never one of them.
+                gate_reason = (
+                    "a live candidacy closes the direct "
+                    "road: while an examination is open, "
+                    "the claim exits quarantine only "
+                    "through the door, on a verdict -- and "
+                    "dot executes no verdict (joint 3, "
+                    "sections 1 and 3)")
+            elif cand is not None:
+                gate_reason = self._execution_gate(
+                    claim_key, cand, actor_keys)
+            elif self._closed_by_live_candidacy(
+                    claim_key) is not None:
+                gate_reason = (
+                    "a live candidacy closes the direct road: "
+                    "while an examination is open, the claim "
+                    "exits quarantine only through the door, on "
+                    "a verdict (joint 3, section 1)")
+            else:
+                gate_reason = self._duplicate_fate(claim_key)
+                if gate_reason is None:
+                    gate_reason = self._own_outcome_fate(
+                        claim_key)
+            if gate_reason is not None:
+                check = dict(check)
+                check["eligible"] = False
+                check["reasons"] = check["reasons"] + [
+                    gate_reason]
         # Promotion requires standing (fix round 3, the house
         # call on Grok's break #4, generalized in fix round 4
         # under the same call extended one hop): promotion
@@ -1941,7 +3248,28 @@ class Nursery:
             actor_is_birth_root = actor_keys is not None and any(
                 actor_keys[0] == pair[0]
                 or actor_keys[1] == pair[1] for pair in birth)
-            if actor != KEEPER and not actor_is_birth_root:
+            # The conflict decider is the one hand this gate
+            # does not reach: an eligible grader who signed
+            # neither verdict decides by executing (design
+            # section 2), and the decider is by the same
+            # section never a root of the claim -- the
+            # standing gate would deadlock every conflict a
+            # non-root decider exists to settle (slice C fix
+            # round 1, Grok's break 2).
+            decider = False
+            if cand is not None and actor_keys is not None:
+                gov = self.governing(claim_key)
+                decider = gov["conflict"] and self._is_decider(
+                    claim_key, cand,
+                    [actor_keys[0], actor_keys[1]], gov)
+            # The gate's standing is its own (F1): a dot
+            # crossing admitted at the boundary above is
+            # not judged by the birth-root gate, which
+            # prices hands, not the gate. Every road
+            # closure above still binds it.
+            if not is_gate and actor != KEEPER \
+                    and not actor_is_birth_root \
+                    and not decider:
                 check = dict(check)
                 check["eligible"] = False
                 if keeper_born:
@@ -1971,8 +3299,1928 @@ class Nursery:
                 | set(self.root_keys_for(claim_key)))
             assoc.disputed_from = ""
             assoc.margin_demoted = False
-            self.events.append(("promote", claim_key))
+            self.events.append(("promote", claim_key, actor_keys[1],
+                                actor_keys[0], packet_hash))
+            if cand is not None:
+                cand["outcome"] = "promoted"
         return check
+
+    def gate_flagged(self, claim_key):
+        """Whether a gate flag stands on the claim (F1,
+        design sections 3 and 9): a dot promotion replayed
+        without Dot's admission state does not settle, and
+        the claim stands flagged until the flag clears by
+        verification -- excluded from active retrieval,
+        ineligible as a merits-refusal citation, unable
+        to settle a moot (pin 32)."""
+        claim_key = _label(claim_key, "claim_key")
+        assoc = self.associations.get(claim_key)
+        return bool(assoc is not None and assoc.gate_flag)
+
+    def clear_gate_flag(self, claim_key):
+        """Clear a gate flag -- by verification only
+        (design section 3): the promote event's packet
+        hash is checked against Dot's admission record,
+        and no manual override clears it. Returns True
+        when a flag stood and cleared; False when no flag
+        stands. Raises while Dot's state is absent here,
+        or while the record holds no matching crossing:
+        in both cases the flag stands."""
+        claim_key = _label(claim_key, "claim_key")
+        assoc = self.associations.get(claim_key)
+        if assoc is None:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        if not assoc.gate_flag:
+            return False
+        if self.gate_state is None:
+            raise ValueError(
+                "the flag clears only by verifying the "
+                "packet hash against Dot's admission "
+                "record, and no gate state is attached to "
+                "this nursery (design section 3)")
+        if not self.gate_state.gate_crossing_recorded(
+                claim_key, assoc.gate_flag):
+            raise ValueError(
+                "Dot's admission record holds no crossing "
+                "for this claim under the flagged packet "
+                "hash: the flag stands (design section 3)")
+        assoc.gate_flag = ""
+        return True
+
+    # -- joint 3: candidate state (Dec 26, 2026) ----------------
+
+    def stage(self, claim_key):
+        """The claim's quarantine stage: 1 arrived, 2 presented.
+        Stage never moves backward (design section 1)."""
+        return self.associations[claim_key].stage
+
+    def live(self, claim_key):
+        """One definition, used by the direct road, the
+        duplicate rule and every pin: the claim's latest
+        candidacy has no outcome (design section 1)."""
+        return self._live_candidacy(claim_key) is not None
+
+    def candidacies(self, claim_key):
+        """The claim's candidacy records, oldest first (a deep
+        copy; the record itself is state)."""
+        import copy as _copy
+        return _copy.deepcopy(self._candidacies.get(claim_key, []))
+
+    def presentations(self):
+        """Presentations per key, counted and visible -- the
+        separate meter of design section 9: present() stays open
+        to any key, and spam cannot run out a delay it does not
+        touch."""
+        return dict(self._presentations)
+
+    def refilings(self, claim_key):
+        """The claim's re-filing counts (design section 5),
+        derived from its candidacy records: by filer key,
+        how many of them a not-reopened ended, and the
+        total. A high re-filing count is itself evidence,
+        weighed at the next grading like any other."""
+        by_key = {}
+        failed = 0
+        total = 0
+        for cand in self._candidacies.get(claim_key, []):
+            if "refiling" not in cand:
+                continue
+            total += 1
+            key = cand["filer"][1]
+            by_key[key] = by_key.get(key, 0) + 1
+            if cand["outcome"] == "not_reopened":
+                failed += 1
+        return {"by_key": by_key, "failed": failed,
+                "total": total}
+
+    # -- joint 3: judgment (Dec 26, 2026) --------------------
+
+    def verdicts(self, claim_key):
+        """The claim's verdict records, in signing order (a
+        deep copy; the records themselves are state)."""
+        import copy as _copy
+        return _copy.deepcopy(self._verdicts.get(claim_key, []))
+
+    def _conflict_reason(self, claim_key, cand, actor_pair):
+        """Why this key may not grade this candidacy, or None:
+        the conflict line's record-computable rows (design
+        section 2), over key equivalence -- the filer, a birth
+        root of the claim, a contributor of evidence-since,
+        and a birth root of any recorded duplicate are
+        disqualified. The rows that rest on signed disclosure
+        ride the record as disclosures, not disqualifications
+        the record cannot compute."""
+        if _pair_overlap(actor_pair, cand["filer"]):
+            return "the filer may not grade their own filing"
+        if any(_pair_overlap(actor_pair, pair)
+               for pair in self._creation_roots(claim_key)):
+            return "a birth root of the claim may not grade it"
+        if any(_pair_overlap(actor_pair, pair)
+               for pair in cand["contributors"]):
+            return ("a contributor of evidence-since may not "
+                    "grade the candidacy")
+        for dup in cand["duplicates"]:
+            if any(_pair_overlap(actor_pair, pair)
+                   for pair in self._creation_roots(dup)):
+                return ("a birth root of a recorded duplicate "
+                        "may not grade the candidacy")
+        return None
+
+    def _verdict_stale(self, record, cand):
+        """Staleness, fenced mechanically (design section 2):
+        a hold stales on any evidence since signing -- the
+        packet version moving is enough; a decision verdict
+        stales only when relied-upon material it declared is
+        gone from the packet. Arrival alone stales nothing:
+        junk evidence holds no veto."""
+        if record["value"] == "hold":
+            return record["packet_version"] != _packet_version(
+                cand["packet"])
+        sources = {s[0][1] for s in cand["packet"]["sources"]}
+        assocs = set(cand["packet"]["associations"])
+        for kind, key in record["relied_upon"]:
+            if kind == "src" and key not in sources:
+                return True
+            if kind == "assoc":
+                # Relied-upon material must still STAND, not
+                # merely still be named: the packet's
+                # association list is append-only, so a claim
+                # retired, superseded, disputed or demoted
+                # out of working leaves its name behind --
+                # and a verdict that relied on it is stale
+                # (slice C fix round 1, Grok's break 7).
+                assoc = self.associations.get(key)
+                if key not in assocs or assoc is None \
+                        or assoc.status != "working":
+                    return True
+        return False
+
+    def governing(self, claim_key):
+        """The verdicts that govern the claim's live candidacy:
+        each grader's latest verdict stands (a grader replaces
+        only their own), stale verdicts execute nothing, holds
+        yield to any decision, and a promote and a refuse both
+        current are a conflict for the decider (design
+        section 2)."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        out = {"promote": None, "refuse": None, "holds": [],
+               "conflict": False, "promote_all": [],
+               "refuse_all": []}
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            return out
+        latest = []
+        for r in self._verdicts.get(claim_key, []):
+            if r["candidacy"] != cand["number"]:
+                continue
+            if r["value"] == "reopened":
+                # The materiality verdict governs the pending
+                # state, never the merits: it cleared the
+                # re-filing's pending state when it was signed
+                # and stands outside the latest-per-grader
+                # replacement below (design section 5).
+                continue
+            for i, old in enumerate(latest):
+                if _pair_overlap(old["grader"], r["grader"]):
+                    latest[i] = r
+                    break
+            else:
+                latest.append(r)
+        for r in latest:
+            stale = self._verdict_stale(r, cand)
+            if r["value"] == "hold":
+                out["holds"].append(
+                    {**_copy.deepcopy(r), "stale": stale})
+            elif not stale:
+                # Every current signer stands on the record,
+                # not only the last per value: execution and
+                # the decider's chair answer to ANY hand that
+                # signed a governing verdict (slice C fix
+                # round 1, Grok's break 3). The single record
+                # per value stays for the readers that ask
+                # what governs, last signer standing.
+                out[r["value"]] = _copy.deepcopy(r)
+                out[r["value"] + "_all"].append(
+                    _copy.deepcopy(r))
+        out["conflict"] = bool(out["promote"] and out["refuse"])
+        return out
+
+    def verdict(self, claim_key, *, value, actor, reason,
+                ground=None, relied_upon=()):
+        """Sign a verdict on the claim's live candidacy
+        (design section 2): promote, refuse on a stated
+        ground, or hold. The verdict proposes; standing
+        disposes -- a promote verdict by itself promotes
+        nothing. The record carries the candidacy's number,
+        the packet version it was signed against, the
+        grader's declared relied-upon material, and the
+        reason's digest; the event carries the digest alone."""
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate never grades, and "
+                "no caller may sign under that name")
+        if value not in ("promote", "refuse", "hold",
+                         "reopened"):
+            raise ValueError(f"unknown verdict value {value!r}")
+        if value == "refuse" and ground not in (
+                "merits", "inadmissibility"):
+            raise ValueError(
+                "a refuse verdict states its ground: merits or "
+                "inadmissibility (design section 4)")
+        if value != "refuse" and ground is not None:
+            raise ValueError(
+                "only a refuse verdict carries a ground")
+        if not isinstance(reason, str) or not reason.strip() \
+                or len(reason) > 10000:
+            raise ValueError(
+                "reason must be a non-empty string <= 10000 "
+                "chars")
+        digest = hashlib.sha256(
+            _clean_reason(reason).encode("utf-8")).hexdigest()
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        conflict = self._conflict_reason(
+            claim_key, cand, actor_pair)
+        if conflict is not None:
+            raise ValueError(conflict)
+        # A re-filing's materiality is judged before any other
+        # business (design section 5): while it stands open,
+        # the materiality verdict is the candidacy's only
+        # verdict, and its seat is barred to the hand that
+        # signed the refusal (or the mooting) it answers.
+        pending = cand.get("materiality") == "pending"
+        if value == "reopened":
+            if not pending:
+                raise ValueError(
+                    "reopened is a verdict on a re-filing "
+                    "whose materiality stands open, and no "
+                    "re-filing stands open on this candidacy "
+                    "(design section 5)")
+            refiling = cand["refiling"]
+            prior = self._candidacies[refiling["prior_claim"]][
+                refiling["prior_candidacy"] - 1]
+            barred = prior["refusal"]["grader"] \
+                if refiling["addressee"] == "refusal" \
+                else prior["moot"]["actor"]
+            if _pair_overlap(actor_pair, barred):
+                raise ValueError(
+                    "the hand that refused it may not judge "
+                    "whether it reopens: the materiality seat "
+                    "belongs to a fresh grader (design "
+                    "section 5)")
+        elif pending:
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any other business: the materiality verdict "
+                "is this candidacy's first act (design "
+                "section 5)")
+        if actor_keys[1] == KEEPER:
+            roots = self._creation_roots(claim_key)
+            groups = []
+            for pair in roots:
+                if not any(_pair_overlap(pair, g) for g in groups):
+                    groups.append(pair)
+            if len(groups) == 1 and _pair_overlap(
+                    cand["filer"], groups[0]):
+                raise ValueError(
+                    "the keeper does not grade a claim filed "
+                    "by its sole root: no one would be left to "
+                    "execute a refusal (design section 3)")
+            if value in ("promote", "refuse"):
+                gov = self.governing(claim_key)
+                other = gov["refuse" if value == "promote"
+                            else "promote"]
+                if other is not None:
+                    raise ValueError(
+                        "the keeper may not sign a verdict "
+                        "that creates a conflict the keeper "
+                        "would then judge (design section 2)")
+        if not isinstance(relied_upon, (list, tuple)):
+            raise ValueError(
+                "relied_upon names packet material by "
+                "('src', source) or ('assoc', claim) pairs")
+        refs = []
+        packet_sources = {s[0][1]
+                          for s in cand["packet"]["sources"]}
+        packet_assocs = set(cand["packet"]["associations"])
+        for ref in relied_upon:
+            if not isinstance(ref, (list, tuple)) \
+                    or len(ref) != 2 or ref[0] not in (
+                        "src", "assoc") \
+                    or not isinstance(ref[1], str):
+                raise ValueError(
+                    "relied_upon names packet material by "
+                    "('src', source) or ('assoc', claim) pairs")
+            # Canonical, and present: a ref the fold would
+            # rewrite, or one naming material the packet
+            # does not carry, would mint a verdict stale
+            # from birth and hide the fact in the record
+            # (slice C fix round 1, Grok's break 8).
+            canon = _label(ref[1], "source_id"
+                           if ref[0] == "src" else "claim_key")
+            if ref[0] == "src" and canon not in packet_sources:
+                raise ValueError(
+                    "relied_upon names a source the packet "
+                    f"does not carry: {ref[1]!r}")
+            if ref[0] == "assoc" and canon not in packet_assocs:
+                raise ValueError(
+                    "relied_upon names an association the "
+                    f"packet does not carry: {ref[1]!r}")
+            refs.append([ref[0], canon])
+        record = {
+            "candidacy": cand["number"], "value": value,
+            "ground": ground, "grader": actor_pair,
+            "reason_digest": digest,
+            "packet_version": _packet_version(cand["packet"]),
+            "relied_upon": refs}
+        self._verdicts.setdefault(claim_key, []).append(record)
+        self.events.append(("verdict", claim_key, value,
+                            actor_keys[1], actor_keys[0], digest))
+        if value == "reopened":
+            cand["materiality"] = "reopened"
+        import copy as _copy
+        return _copy.deepcopy(record)
+
+    def moot(self, claim_key, *, settler, relation, actor,
+             executor=None, reason):
+        """Mark the claim's live candidacy moot (design
+        section 6): a promoted, standing, association-linked
+        claim settles the same point, for the candidate's
+        point or against it. Mooting is a signed judgment
+        act, never automatic. For takes one key -- a birth
+        root of the claim, the keeper, or the candidacy's
+        grader; never the filer (the bars win over the
+        permissions), never a rival, never dot. Against
+        matches refusal's shape: an eligible grader signs,
+        a distinct standing holder executes, and it cites
+        as refusal cites -- the settler, and the second
+        best-proven bearing claim where two bear."""
+        claim_key = _label(claim_key, "claim_key")
+        settler = _label(settler, "settler")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: dot marks no moot, and no "
+                "caller may sign under that name")
+        if relation not in ("for", "against"):
+            raise ValueError(
+                "a moot states its relation: for or against")
+        if not isinstance(reason, str) or not reason.strip() \
+                or len(reason) > 10000:
+            raise ValueError(
+                "reason must be a non-empty string <= 10000 "
+                "chars")
+        digest = hashlib.sha256(
+            _clean_reason(reason).encode("utf-8")).hexdigest()
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        if cand.get("materiality") == "pending":
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any mooting: the materiality verdict is "
+                "this candidacy's first act (design "
+                "section 5)")
+        if settler not in self.associations or \
+                self.associations[settler].status != "working":
+            raise ValueError(
+                "the settler must be a standing (promoted) "
+                "claim")
+        if self.associations[settler].gate_flag:
+            raise ValueError(
+                "a gate-flagged claim cannot settle a "
+                "moot: its dot promotion has not settled, "
+                "and an unsettled claim settles nothing "
+                "(design section 3, pin 32)")
+        if settler not in cand["packet"]["associations"]:
+            raise ValueError(
+                "the settler must be association-linked to "
+                "the candidate on its packet")
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        if _pair_overlap(actor_pair, cand["filer"]):
+            raise ValueError(
+                "the filer may not moot their own candidate: "
+                "the bars win over the permissions (design "
+                "section 6)")
+        if relation == "for":
+            if executor is not None:
+                raise ValueError(
+                    "mooting for takes one key: no executor "
+                    "stands beside the mooter")
+            gov = self.governing(claim_key)
+            grader_pairs = [rec["grader"]
+                            for k in ("promote_all",
+                                      "refuse_all")
+                            for rec in gov[k]]
+            if not (actor_keys[1] == KEEPER
+                    or any(_pair_overlap(actor_pair, pair)
+                           for pair in self._creation_roots(
+                               claim_key))
+                    or any(_pair_overlap(actor_pair, g)
+                           for g in grader_pairs)):
+                raise ValueError(
+                    "mooting for belongs to a birth root of "
+                    "the claim, the keeper, or the candidacy's "
+                    "grader (design section 6)")
+            executor_pair = actor_pair
+            citations = [settler]
+            one_claim = False
+        else:
+            conflict = self._conflict_reason(
+                claim_key, cand, actor_pair)
+            if conflict is not None:
+                raise ValueError(
+                    "mooting against is signed by an eligible "
+                    f"grader: {conflict}")
+            if executor is None:
+                raise ValueError(
+                    "mooting against takes two keys: a grader "
+                    "signs and a distinct standing holder "
+                    "executes (design section 6)")
+            executor_keys = _label_keys(executor, "executor")
+            if executor_keys[1] == "dot":
+                raise ValueError(
+                    "'dot' is reserved: dot executes no moot")
+            executor_pair = [executor_keys[0],
+                             executor_keys[1]]
+            if _pair_overlap(executor_pair, actor_pair) or \
+                    _pair_overlap(executor_pair, cand["filer"]):
+                raise ValueError(
+                    "the executor stands distinct from the "
+                    "signing grader and the filer (design "
+                    "section 6)")
+            if not (executor_keys[1] == KEEPER
+                    or any(_pair_overlap(executor_pair, pair)
+                           for pair in self._creation_roots(
+                               claim_key))):
+                raise ValueError(
+                    "the executor of a mooting-against is a "
+                    "standing holder: a birth root of the "
+                    "claim or the keeper (design section 6)")
+            bearing = [k for k in cand["packet"]["associations"]
+                       if k != settler
+                       and k in self.associations
+                       and self.associations[k].status
+                       == "working"
+                       and not self.associations[k].gate_flag]
+            bearing.sort(key=lambda k: (
+                -self.associations[k].promotions, k))
+            citations = [settler] + bearing[:1]
+            one_claim = len(citations) == 1
+        record = {"settler": settler, "relation": relation,
+                  "actor": actor_pair,
+                  "executor": executor_pair,
+                  "citations": citations,
+                  "one_claim": one_claim,
+                  "reason_digest": digest}
+        cand["outcome"] = "mooted"
+        cand["moot"] = record
+        self.events.append(("moot", claim_key, settler,
+                            relation, actor_keys[1],
+                            actor_keys[0], digest))
+        import copy as _copy
+        return {"moot": _copy.deepcopy(record)}
+
+    # -- joint 3: lapse by events (Dec 26, 2026) --------------
+
+    def _root_groups(self, claim_key):
+        """The claim's birth-root groups (design section
+        6): the creation roots -- the first observation's
+        roots, the set every act in this joint reads as
+        the birth roots -- grouped by key equivalence, so
+        one identity's pairs and bridge spellings count
+        as one root. A keeper-born claim whose birth
+        minted no roots of its own (a parents=None birth
+        the keeper sourced) counts the keeper as its
+        single root, as the keeper-born exception counts
+        it everywhere else in the joint."""
+        pairs = self._creation_roots(claim_key)
+        if pairs:
+            _names, groups = _group_pairs(pairs)
+            return groups
+        if self._keeper_only_roots(claim_key):
+            return {KEEPER: frozenset({KEEPER_KEYS})}
+        return {}
+
+    def withdraw(self, claim_key, *, actor, reason):
+        """Withdraw the claim's live candidacy (design
+        sections 1 and 6): by a birth root, actor and
+        reason on the event, the reason's text on the
+        candidacy's record and its digest on the event.
+        One root of many withdrawing records that root's
+        withdrawal and the candidacy stands on the
+        remaining roots; when the last root withdraws the
+        candidacy ends -- outcome "withdrawn" -- and does
+        not fall through to the empty-roots keeper gate.
+        Withdrawal is never recorded as a refusal. A
+        root's withdrawal is from the candidacy, not from
+        the claim: its standing on the claim is unchanged.
+        While a re-filing's materiality stands open the
+        materiality verdict is the candidacy's first act,
+        and withdrawal waits with every other act."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: dot withdraws nothing, "
+                "and no caller may sign under that name")
+        if not isinstance(reason, str) or not reason.strip() \
+                or len(reason) > 10000:
+            raise ValueError(
+                "reason must be a non-empty string "
+                "<= 10000 chars")
+        cleaned = _clean_reason(reason)
+        digest = hashlib.sha256(
+            cleaned.encode("utf-8")).hexdigest()
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        if cand.get("materiality") == "pending":
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any withdrawal: the materiality verdict "
+                "is this candidacy's first act (design "
+                "section 5)")
+        groups = self._root_groups(claim_key)
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        mine = None
+        for members in groups.values():
+            if any(_pair_overlap(actor_pair, list(p))
+                   for p in members):
+                mine = members
+                break
+        if mine is None:
+            raise ValueError(
+                "only a birth root of the claim may "
+                "withdraw its candidacy (design section 6)")
+        done = cand.get("withdrawals") or []
+        if any(any(_pair_overlap(w["actor"], list(p))
+                   for p in mine) for w in done):
+            raise ValueError(
+                "this root has already withdrawn from "
+                "the candidacy")
+        record = {"actor": actor_pair, "reason": cleaned,
+                  "reason_digest": digest}
+        cand.setdefault("withdrawals", []).append(record)
+        self.events.append(("withdraw", claim_key,
+                            actor_keys[1], actor_keys[0],
+                            digest))
+        ended = all(
+            any(any(_pair_overlap(w["actor"], list(p))
+                    for p in members)
+                for w in cand["withdrawals"])
+            for members in groups.values())
+        if ended:
+            cand["outcome"] = "withdrawn"
+        return {"withdrawal": _copy.deepcopy(record),
+                "ended": ended,
+                "candidacy": cand["number"]}
+
+    def withdraw_duplicate(self, original_key, duplicate_key,
+                           *, actor, reason):
+        """The duplicate exit (design section 2, slice F):
+        before any promote or refuse verdict is signed on
+        the live candidacy, a PRIOR duplicate's last root
+        may withdraw the duplicate, ending its merged
+        state and returning its direct road to where it
+        stood before the candidacy opened, subject to its
+        own earlier closures. The withdrawal rides the
+        withdraw kind, naming the duplicate; its records
+        ride the candidacy it exits from. One root of
+        many records its withdrawal and the merged state
+        stands; the exit lands at the last root, as a
+        candidacy's withdrawal does. The proviso: no root
+        of the duplicate may be a root or the filer of
+        the live candidacy -- a root shared with the live
+        claim exits only by B1's own terms, withdrawing
+        the candidacy itself, last root and all. A late
+        copy (born after the presentation; birth-order
+        ties bind as late) has no exit: it inherits.
+        Withdrawal of a duplicate never touches the
+        original: its candidacy, its road and its roots
+        are exactly as they stood."""
+        import copy as _copy
+        original_key = _label(original_key, "claim_key")
+        duplicate_key = _label(duplicate_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: dot withdraws nothing, "
+                "and no caller may sign under that name")
+        if not isinstance(reason, str) or not reason.strip() \
+                or len(reason) > 10000:
+            raise ValueError(
+                "reason must be a non-empty string "
+                "<= 10000 chars")
+        cleaned = _clean_reason(reason)
+        digest = hashlib.sha256(
+            cleaned.encode("utf-8")).hexdigest()
+        if original_key not in self.associations \
+                or duplicate_key not in self.associations:
+            raise ValueError(
+                "both the candidacy's claim and the "
+                "duplicate must be known claims")
+        cand = self._live_candidacy(original_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on the original "
+                "claim: there is no merged state to exit")
+        if cand.get("materiality") == "pending":
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any withdrawal: the materiality verdict "
+                "is this candidacy's first act (design "
+                "section 5)")
+        if duplicate_key not in cand["duplicates"]:
+            raise ValueError(
+                "this claim does not stand recorded as a "
+                "duplicate of the live candidacy: there "
+                "is no merged state for it to exit")
+        if self._live_candidacy(duplicate_key) is not None:
+            raise ValueError(
+                "the duplicate stands under its own live "
+                "candidacy, not under this merged state")
+        opened = self._candidacy_open_index(
+            original_key, cand["number"])
+        first_obs = next(
+            (i for i, e in enumerate(self.events)
+             if e[0] == "observe" and e[2] == duplicate_key),
+            None)
+        if first_obs is None or opened is None \
+                or first_obs >= opened:
+            raise ValueError(
+                "a late copy has no exit: the exit belongs "
+                "to a prior duplicate, born before the "
+                "presentation (design section 2)")
+        if any(rec["candidacy"] == cand["number"]
+               and rec["value"] in ("promote", "refuse")
+               for rec in self._verdicts.get(
+                   original_key, [])):
+            raise ValueError(
+                "a promote or refuse verdict stands "
+                "signed on this candidacy: the exit lives "
+                "only before any such verdict is signed "
+                "(design section 2)")
+        groups = self._root_groups(duplicate_key)
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        mine = None
+        for members in groups.values():
+            if any(_pair_overlap(actor_pair, list(p))
+                   for p in members):
+                mine = members
+                break
+        if mine is None:
+            raise ValueError(
+                "only a birth root of the duplicate may "
+                "withdraw it (design section 2)")
+        # The proviso: no root of the duplicate is a root
+        # or the filer of the live candidacy. The original's
+        # roots are read by _root_groups -- the keeper-born
+        # exception included, as replay_root_groups reads
+        # them: a keeper-born parents=None host minted no
+        # creation roots, yet the keeper counts as its root,
+        # and a duplicate rooted in the keeper is barred
+        # here exactly as replay bars it (slice F fix
+        # round 1, Grok's proviso break).
+        orig_groups = self._root_groups(original_key)
+        shared = [cand["filer"]] + [
+            list(p) for members in orig_groups.values()
+            for p in members]
+        if any(_pair_overlap(list(p), s)
+               for members in groups.values()
+               for p in members for s in shared):
+            raise ValueError(
+                "a root of this duplicate is a root or "
+                "the filer of the live candidacy: a root "
+                "shared with the live claim exits only "
+                "by B1's own terms -- withdrawing the "
+                "candidacy itself, last root and all "
+                "(design sections 1 and 2)")
+        done = [x for x in cand.get("exits", [])
+                if x["duplicate"] == duplicate_key]
+        if any(any(_pair_overlap(w["actor"], list(p))
+                   for p in mine) for w in done):
+            raise ValueError(
+                "this root has already withdrawn from "
+                "the duplicate's merged state")
+        record = {"duplicate": duplicate_key,
+                  "actor": actor_pair, "reason": cleaned,
+                  "reason_digest": digest}
+        cand.setdefault("exits", []).append(record)
+        self.events.append(("withdraw", duplicate_key,
+                            actor_keys[1], actor_keys[0],
+                            digest))
+        done = [x for x in cand["exits"]
+                if x["duplicate"] == duplicate_key]
+        exited = bool(groups) and all(
+            any(any(_pair_overlap(w["actor"], list(p))
+                    for p in members)
+                for w in done)
+            for members in groups.values())
+        if exited:
+            cand["duplicates"].remove(duplicate_key)
+            cand.setdefault("exited", []).append(
+                duplicate_key)
+        return {"withdrawal": _copy.deepcopy(record),
+                "exited": exited,
+                "candidacy": cand["number"]}
+
+    def _withdrawal_closed(self, claim_key, cand):
+        """Whether this withdrawn candidacy leaves the
+        direct road closed (design sections 1, 5 and 6):
+        a promote or refuse verdict was signed on it --
+        a hold alone does not lock the exit -- or the
+        candidacy answered an outcome that had closed
+        the road itself, a refusal or a mooting, or a
+        withdrawal that left it closed. A road closed by
+        an earlier candidacy is not reopened by
+        withdrawing a later one."""
+        for rec in self._verdicts.get(claim_key, []):
+            if rec["candidacy"] == cand["number"] \
+                    and rec["value"] in ("promote", "refuse"):
+                return True
+        ref = cand.get("refiling")
+        if ref is not None:
+            prior = self._candidacies[ref["prior_claim"]][
+                ref["prior_candidacy"] - 1]
+            if prior["outcome"] in ("refused", "mooted"):
+                return True
+            if prior["outcome"] == "withdrawn":
+                return self._withdrawal_closed(
+                    ref["prior_claim"], prior)
+        return False
+
+    # -- joint 3: refusal and re-filing (Dec 26, 2026) --------
+
+    _MECHANICS_CHECKS = ("containment", "fidelity",
+                          "duplicate", "witness")
+
+    def record_mechanics(self, claim_key, *, check, result,
+                         actor, code, canon):
+        """Record a mechanics result on the live candidacy's
+        packet (design sections 2 and 4): a signed checker
+        line -- the check kind, its result, the checker's
+        key pair, the checking code's identity and the fold
+        canon it ran under. The line is packet material, not
+        an event: section 9's kinds carry no mechanics kind,
+        and the packet precedent carries it, fault-checked
+        like the packet itself. A later line for the same
+        check supersedes an earlier one; an inadmissibility
+        refusal's grounds are read from the latest line per
+        check when the refusal executes. A line is
+        evidence-since like any packet material: it stales
+        holds."""
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate checks nothing, "
+                "and no caller may sign under that name")
+        if check not in self._MECHANICS_CHECKS:
+            raise ValueError(
+                "a mechanics line names its check: "
+                "containment, fidelity, duplicate or witness "
+                "(design section 2)")
+        if result not in ("pass", "fail", "could-not-run"):
+            raise ValueError(
+                "a mechanics result is pass, fail or "
+                "could-not-run (design section 2)")
+        for name, value in (("code", code), ("canon", canon)):
+            if not _identity_has_substance(value) \
+                    or len(value) > 128:
+                raise ValueError(
+                    f"a mechanics line carries its {name} "
+                    "identity: a string of real characters "
+                    "<= 128 chars -- control and format "
+                    "characters alone name nothing")
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        line = {"check": check, "result": result,
+                "checker": [actor_keys[0], actor_keys[1]],
+                "code": code, "canon": canon}
+        cand["packet"]["mechanics"].append(line)
+        import copy as _copy
+        return _copy.deepcopy(line)
+
+    # The checks that read a source: a source-gone flag's
+    # evidence is one of these, run by mechanics on the
+    # named source (design section 6).
+    _SOURCE_CHECKS = ("containment", "fidelity")
+
+    def flag_source(self, claim_key, *, source, actor,
+                    check, result, code, canon):
+        """Set a source-gone flag -- or its counter-flag --
+        on a source of the live candidacy's packet (design
+        section 6). A flag is not a status and not a lapse:
+        any peer who finds a candidate's source dead may
+        set it, with the failed check as its evidence --
+        a mechanics check, containment or fidelity, that
+        could not run on that source. A counter-flag
+        stands on the same terms: a successful re-check,
+        result "pass", and the latest flag per source
+        governs which stands. A "fail" result is refused
+        as flag evidence: a fail is a finding about the
+        quote, never evidence the source is gone -- a
+        dead source fails nothing, it flags. The flag is
+        packet material, like a mechanics line: it stales
+        a hold, as any new evidence does, and it never
+        stales a promote or refuse verdict by arriving;
+        its teeth are the execution wait of section 6,
+        computed by _source_wait."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate flags nothing, "
+                "and no caller may sign under that name")
+        if check not in self._SOURCE_CHECKS:
+            raise ValueError(
+                "a source-gone flag carries a check that "
+                "reads the source: containment or fidelity "
+                "(design section 6)")
+        if result not in ("could-not-run", "pass"):
+            raise ValueError(
+                "a source-gone flag's evidence is a check "
+                "that could not run on the source; a "
+                "counter-flag's is a successful re-check "
+                "-- a fail is a finding about the quote, "
+                "never evidence the source is gone "
+                "(design section 6)")
+        for name, value in (("code", code),
+                            ("canon", canon)):
+            if not _identity_has_substance(value) \
+                    or len(value) > 128:
+                raise ValueError(
+                    f"a source-gone flag carries its "
+                    f"{name} identity: a string of real "
+                    "characters <= 128 chars -- control "
+                    "and format characters alone name "
+                    "nothing")
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        source_keys = _label_keys(source, "source")
+        entry = None
+        for s in cand["packet"]["sources"]:
+            if _pair_overlap(list(source_keys), list(s[0])):
+                entry = s
+                break
+        if entry is None:
+            raise ValueError(
+                "the flag names a source the packet does "
+                f"not carry: {source!r}")
+        record = {"source": list(entry[0]),
+                  "actor": [actor_keys[0], actor_keys[1]],
+                  "check": check, "result": result,
+                  "code": code, "canon": canon}
+        cand["packet"]["source_flags"].append(record)
+        return {"flag": _copy.deepcopy(record)}
+
+    def _source_wait(self, claim_key, cand, verdict_rec):
+        """The source-gone execution wait (design section
+        6), as a refusal reason, or None: where a source
+        a signed verdict relied upon stands flagged gone
+        on a mechanics failed check under a flag the
+        verdict did not sign over, execution waits for
+        re-signing or a successful re-check. The wait
+        binds to the flag state the verdict saw, not to
+        raw packet-version equality (design reading 5
+        as revised in slice E fix round 1, on Grok's
+        flag): a verdict re-signed over the flagged
+        packet is not re-waited by later packet growth
+        that leaves the flag state it saw unchanged,
+        and a new flag on relied-upon material re-arms
+        the wait. The computation is _wait_over_gone's,
+        shared with replay."""
+        if verdict_rec is None:
+            return None
+        if _wait_over_gone(cand["packet"], verdict_rec):
+            return ("a source this verdict relied "
+                    "upon stands flagged gone on a "
+                    "mechanics failed check: execution "
+                    "waits for re-signing against the "
+                    "current packet, or a successful "
+                    "re-check (joint 3, section 6)")
+        return None
+
+    def refuse(self, claim_key, *, actor):
+        """Execute a governing refuse verdict (design
+        section 4): refusal is an act of standing, its own
+        verb and its own event kind -- never a verdict. The
+        executor is a standing holder distinct from the
+        verdict's grader and from the filer (the keeper-born
+        exception of section 3 aside), and never a birth
+        root of a claim the refusal cites. The grounds are
+        recomputed at execution: a merits refusal cites the
+        two best-proven bearing standing claims as they
+        stand now, snapshotted onto the permanent record;
+        an empty shelf fails with a named error, the attempt
+        recorded as a note, and the candidate stands
+        unproven, not refused. An inadmissibility refusal
+        rests only on a containment or a fidelity fail on
+        the packet's latest mechanics lines. An exact
+        duplicate of a standing claim is never refused --
+        it is mooted-for, and that timing is refuse() time:
+        mooting is a signed act, never automatic, and at
+        present() time no grader stands yet."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate executes no "
+                "refusal, and no caller may sign under that "
+                "name")
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        if cand.get("materiality") == "pending":
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any refusal: the materiality verdict is "
+                "this candidacy's first act (design "
+                "section 5)")
+        gov = self.governing(claim_key)
+        verdict_rec = gov["refuse"]
+        if verdict_rec is None:
+            raise ValueError(
+                "no governing refuse verdict stands on this "
+                "candidacy: execution follows a verdict, "
+                "never precedes one (design section 4)")
+        twin = self._standing_twin(claim_key)
+        if twin is not None:
+            raise ValueError(
+                f"an exact duplicate of a standing claim "
+                f"({twin}) is never refused: the Castle "
+                f"already believes it, and the candidacy is "
+                f"mooted-for (design section 4)")
+        ground = verdict_rec["ground"]
+        # The grounds are computed first and raised last:
+        # executor authority is enforced BEFORE anything
+        # is written -- an unauthorized hand's attempt
+        # leaves no note on the record (slice D fix round
+        # 1, Grok's break 5).
+        if ground == "merits":
+            citations = self._shelf(cand)
+            mechanics_lines = []
+        else:
+            latest = {}
+            for line in cand["packet"]["mechanics"]:
+                latest[line["check"]] = line
+            mechanics_lines = [
+                _copy.deepcopy(latest[k])
+                for k in ("containment", "fidelity")
+                if latest.get(k, {}).get("result") == "fail"]
+            citations = []
+        executor_pair = [actor_keys[0], actor_keys[1]]
+        if gov["conflict"]:
+            if not self._is_decider(claim_key, cand,
+                                    executor_pair, gov):
+                raise ValueError(
+                    "promote and refuse verdicts both stand "
+                    "on this candidacy: execution belongs to "
+                    "the decider, and no one else walks "
+                    "either verdict through the door (joint "
+                    "3, section 2)")
+        else:
+            if any(_pair_overlap(executor_pair, rec["grader"])
+                   for rec in gov["refuse_all"]):
+                raise ValueError(
+                    "a grader may not execute a verdict they "
+                    "signed: the verdict proposes, a distinct "
+                    "standing holder disposes (joint 3, "
+                    "section 3)")
+            birth = self._creation_roots(claim_key)
+            if actor_keys[1] != KEEPER and not any(
+                    actor_keys[0] == pair[0]
+                    or actor_keys[1] == pair[1]
+                    for pair in birth):
+                raise ValueError(
+                    "execution belongs to a standing holder: "
+                    "a birth root of the claim or the keeper "
+                    "(design section 4)")
+            if _pair_overlap(executor_pair, cand["filer"]) \
+                    and not (actor_keys[1] == KEEPER
+                             and self._keeper_only_roots(
+                                 claim_key)):
+                raise ValueError(
+                    "the filer may not execute a refusal on "
+                    "their own filing: filer, grader and "
+                    "executor stand pairwise distinct "
+                    "(design section 4)")
+        for cited in citations:
+            if any(_pair_overlap(executor_pair, pair)
+                   for pair in self._creation_roots(
+                       cited["claim"])):
+                raise ValueError(
+                    "a birth root of a claim the refusal "
+                    "cites may not execute it: the refusal "
+                    "would rest on the executor's own claim "
+                    "(design section 4)")
+        # The source-gone wait (design section 6):
+        # authority stands, and still the execution waits
+        # if a source the verdict relied upon has died
+        # since it was signed -- before any ground is
+        # computed into the record and before the empty
+        # shelf can write its note.
+        wait = self._source_wait(claim_key, cand,
+                                 verdict_rec)
+        if wait is not None:
+            raise ValueError(wait)
+        # Authority stands; only now do the grounds
+        # speak -- and the empty shelf writes its note.
+        if ground == "merits" and not citations:
+            cand.setdefault("notes", []).append({
+                "kind": "refusal_attempt", "ground": ground,
+                "actor": [actor_keys[0], actor_keys[1]],
+                "grader": list(verdict_rec["grader"]),
+                "reason_digest":
+                    verdict_rec["reason_digest"],
+                "packet_version": _packet_version(
+                    cand["packet"])})
+            raise ValueError(
+                "empty shelf: no bearing claim stands "
+                "working on this packet, so no merits "
+                "refusal can execute -- the candidate "
+                "stands unproven, not refused, and the "
+                "attempt is noted on its record (design "
+                "section 4)")
+        if ground != "merits" and not mechanics_lines:
+            raise ValueError(
+                "no mechanics fail stands on the packet: "
+                "an inadmissibility refusal rests only "
+                "on a containment or a fidelity fail "
+                "among the packet's latest mechanics "
+                "lines (design section 4)")
+        record = {
+            "ground": ground,
+            "grader": list(verdict_rec["grader"]),
+            "executor": executor_pair,
+            "citations": citations,
+            "one_claim": len(citations) == 1,
+            "mechanics": mechanics_lines,
+            "reason_digest": verdict_rec["reason_digest"],
+            "packet_version": _packet_version(cand["packet"])}
+        cand["outcome"] = "refused"
+        cand["refusal"] = record
+        self.events.append(("refuse", claim_key, ground,
+                            actor_keys[1], actor_keys[0],
+                            verdict_rec["reason_digest"]))
+        return {"refusal": _copy.deepcopy(record)}
+
+    def not_reopened(self, claim_key, *, actor, reason):
+        """Rule that a re-filing does not reopen (design
+        section 5): its own verb and its own event kind,
+        not a verdict value -- the materiality question is
+        the candidacy's whole business while it stands, and
+        the ruling ends it. The prior refusal stands
+        untouched; this candidacy's not-reopened outcome is
+        what the next re-filing's baseline reads. The seat
+        follows the conflict line, and the hand that signed
+        the refusal (or the mooting) is barred from it, as
+        from the reopened verdict."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate rules on no "
+                "materiality, and no caller may sign under "
+                "that name")
+        if not isinstance(reason, str) or not reason.strip() \
+                or len(reason) > 10000:
+            raise ValueError(
+                "reason must be a non-empty string <= 10000 "
+                "chars")
+        digest = hashlib.sha256(
+            _clean_reason(reason).encode("utf-8")).hexdigest()
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        if cand.get("materiality") != "pending":
+            raise ValueError(
+                "no materiality question stands open on "
+                "this candidacy: not reopened rules only on "
+                "a re-filing (design section 5)")
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        conflict = self._conflict_reason(
+            claim_key, cand, actor_pair)
+        if conflict is not None:
+            raise ValueError(conflict)
+        refiling = cand["refiling"]
+        prior = self._candidacies[refiling["prior_claim"]][
+            refiling["prior_candidacy"] - 1]
+        barred = prior["refusal"]["grader"] \
+            if refiling["addressee"] == "refusal" \
+            else prior["moot"]["actor"]
+        if _pair_overlap(actor_pair, barred):
+            raise ValueError(
+                "the hand that refused it may not rule that "
+                "it stays refused: the materiality seat "
+                "belongs to a fresh grader (design section 5)")
+        record = {"actor": actor_pair, "reason_digest": digest}
+        cand["outcome"] = "not_reopened"
+        cand["not_reopened"] = record
+        cand["materiality"] = "closed"
+        self.events.append(("not_reopened", claim_key,
+                            actor_keys[1], actor_keys[0],
+                            digest))
+        return {"not_reopened": _copy.deepcopy(record)}
+
+    def _birth_record(self, claim_key):
+        """(birth source full key, canonical claim text) from
+        the claim's first observation, or None."""
+        for e in self.events:
+            if e[0] == "observe" and e[2] == claim_key:
+                o = self.observations[e[1]]
+                return (frozenset(o.source_keys),
+                        _content_key(o.content))
+        return None
+
+    def _live_candidacy(self, claim_key):
+        cands = self._candidacies.get(claim_key)
+        if cands and cands[-1]["outcome"] is None:
+            return cands[-1]
+        return None
+
+    def _live_twin_of(self, claim_key):
+        """A different claim under a live candidacy whose
+        birth record -- birth source under the fold, canonical
+        claim text -- equals this claim's: the exact duplicate
+        of design section 2, whether or not it was ever
+        presented and recorded. An open road on it would be
+        the way around the arrest."""
+        birth = self._birth_record(claim_key)
+        if birth is None:
+            return None
+        for other in self._candidacies:
+            if other != claim_key \
+                    and self._live_candidacy(other) is not None \
+                    and _birth_match(
+                        birth, self._birth_record(other)):
+                return other
+        return None
+
+    def _closed_by_live_candidacy(self, claim_key):
+        """The claim governing this claim's closed roads, if
+        any: itself, under its own live candidacy; its recorded
+        original; or its live twin. The duplicate and twin
+        closures guard the quarantined road -- a claim that
+        already stands working is not frozen by its twin's
+        examination (slice C fix round 1, Grok's break 9)."""
+        if self._live_candidacy(claim_key) is not None:
+            return claim_key
+        if self.associations[claim_key].status != "quarantine":
+            return None
+        if self._live_duplicate_of(claim_key) is not None:
+            return self._live_duplicate_of(claim_key)
+        twin = self._live_twin_of(claim_key)
+        if twin is not None:
+            live = self._live_candidacy(twin)
+            if live is not None and claim_key in live.get(
+                    "exited", []):
+                # The exit restored this duplicate's road
+                # (design section 2): the twin closure no
+                # longer closes it. What can still close
+                # it -- a refusal signed on that candidacy
+                # after the exit -- is the fate table's
+                # business, in _duplicate_fate.
+                return None
+        return twin
+
+    def _execution_gate(self, claim_key, cand, actor_keys):
+        """Why this promote() may not execute on the live
+        candidacy, or None (design sections 2 and 3): the
+        verdict proposes and standing disposes -- execution
+        needs a governing promote verdict, an executor
+        distinct from its grader, and, where promote and
+        refuse verdicts conflict, the decider."""
+        if actor_keys is None:
+            return ("an unattributed call cannot execute a "
+                    "verdict")
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        gov = self.governing(claim_key)
+        if gov["conflict"]:
+            if not self._is_decider(claim_key, cand,
+                                    actor_pair, gov):
+                return ("promote and refuse verdicts both "
+                        "stand on this candidacy: execution "
+                        "belongs to the decider, and no one "
+                        "else walks either verdict through "
+                        "the door (joint 3, section 2)")
+        elif gov["promote"] is None:
+            return ("a live candidacy closes the direct road: "
+                    "while an examination is open, the claim "
+                    "exits quarantine only through the door, on "
+                    "a verdict (joint 3, section 1)")
+        elif any(_pair_overlap(actor_pair, rec["grader"])
+                 for rec in gov["promote_all"]):
+            return ("a grader may not execute a verdict they "
+                    "signed: the verdict proposes, a distinct "
+                    "standing holder disposes (joint 3, "
+                    "section 3)")
+        # The source-gone wait (design section 6): a
+        # promotion does not execute over a source
+        # nobody can check anymore. The wait reads
+        # EVERY governing promote verdict, not only the
+        # single record governing() names last: that
+        # record is a reader's convenience, while
+        # execution answers to any hand that signed a
+        # governing verdict (slice C fix round 1), and
+        # a second clean signature must not launder a
+        # waited verdict into execution (slice E fix
+        # round 1, Grok's critical: live read the last
+        # signer, replay the first, and the two sides
+        # diverged in both directions).
+        for rec in gov["promote_all"]:
+            wait = self._source_wait(claim_key, cand, rec)
+            if wait is not None:
+                return wait
+        return None
+
+    def _is_decider(self, claim_key, cand, actor_pair, gov):
+        """The conflict decider (design section 2): the
+        keeper who authored neither verdict, or an eligible
+        grader who signed neither -- never a root of the
+        claim, never dot. Where the keeper authored either
+        verdict, the keeper does not decide."""
+        if any(_pair_overlap(actor_pair, rec["grader"])
+               for k in ("promote_all", "refuse_all")
+               for rec in gov[k]):
+            return False
+        if actor_pair[1] == KEEPER:
+            return True
+        return self._conflict_reason(
+            claim_key, cand, actor_pair) is None
+
+    def _duplicate_fate(self, claim_key):
+        """The road a recorded duplicate stands on after its
+        original's candidacy ended (design section 2's fate
+        table), as a promote() refusal reason, or None:
+        promoted -- the duplicate is mooted-for by the claim
+        that now stands; mooted-for -- mooted-for by the same
+        settler; mooted-against -- the road stays closed;
+        withdrawn -- the road stands as the withdrawal left
+        the original's."""
+        fate = None
+        own_birth = self._birth_record(claim_key)
+        for other, cands in self._candidacies.items():
+            # A birth-twin of the candidate stands under the
+            # same fate, presented and recorded or not: the
+            # fate table speaks of the claim the candidacy
+            # examined, and an unpresented twin is that claim
+            # under a second name (slice C fix round 1,
+            # Grok's break 6).
+            twin = other != claim_key and _birth_match(
+                own_birth, self._birth_record(other))
+            for c in cands:
+                if c["outcome"] is None:
+                    # Still live. Only an EXITED duplicate
+                    # has a fate while its candidacy lives
+                    # (design section 2, after the exit):
+                    # a refusal signed on the candidacy
+                    # after the exit closes the restored
+                    # road at the signing, not at
+                    # execution. (A recorded duplicate and
+                    # an unpresented twin stand under the
+                    # live closure itself, in
+                    # _closed_by_live_candidacy.)
+                    if claim_key in c.get("exited", []) and \
+                            any(rec["candidacy"] == c["number"]
+                                and rec["value"] == "refuse"
+                                for rec in self._verdicts.get(
+                                    other, [])):
+                        fate = (
+                            "a refusal signed on the "
+                            "candidacy this claim exited "
+                            "closes its road at the signing: "
+                            "the way back is a re-filing "
+                            "under section 5 (joint 3, "
+                            "section 2)")
+                    continue
+                if claim_key not in c["duplicates"] \
+                        and not twin:
+                    continue
+                if c["outcome"] == "promoted":
+                    fate = (f"mooted-for by {other}: the claim "
+                            f"it duplicates stands promoted "
+                            f"(joint 3, section 2)")
+                elif c["outcome"] == "mooted" and c.get(
+                        "moot", {}).get("relation") == "for":
+                    fate = (f"mooted-for by "
+                            f"{c['moot']['settler']}: the "
+                            f"candidacy it duplicated was "
+                            f"mooted-for (joint 3, section 2)")
+                elif c["outcome"] == "mooted":
+                    fate = ("mooted-against with the candidacy "
+                            "it duplicated: the direct road "
+                            "stays closed (joint 3, sections "
+                            "2 and 6)")
+                elif c["outcome"] in ("refused",
+                                      "not_reopened"):
+                    # A refusal is permanent, and a failed
+                    # re-filing leaves it standing: the
+                    # duplicate inherits the road closure,
+                    # never the outcome (amendment 7, note
+                    # on the fate table).
+                    fate = ("refused: the candidacy it "
+                            "duplicated was refused, and a "
+                            "refusal is permanent; the road "
+                            "back is a re-filing that answers "
+                            "it (joint 3, sections 4 and 5)")
+                elif c["outcome"] == "withdrawn" and \
+                        self._withdrawal_closed(other, c):
+                    # The fate table's withdrawal row
+                    # (design section 2): the duplicate's
+                    # road stands as the withdrawal left
+                    # the original's -- and this withdrawal
+                    # left it closed.
+                    fate = ("withdrawn: the candidacy it "
+                            "duplicated was withdrawn, and "
+                            "the withdrawal left the direct "
+                            "road closed (joint 3, sections "
+                            "1, 2 and 6)")
+        return fate
+
+    def _live_duplicate_of(self, claim_key):
+        """The claim whose live candidacy this claim is
+        recorded an exact duplicate of, or None."""
+        for other, cands in self._candidacies.items():
+            if other == claim_key or not cands:
+                continue
+            live = cands[-1]
+            if live["outcome"] is None \
+                    and claim_key in live["duplicates"]:
+                return other
+        return None
+
+    def _keeper_only_roots(self, claim_key):
+        """The claim is keeper-born with no other root
+        (design section 3): its birth roots are the keeper's
+        alone -- the same definition the promotion gate
+        uses. A later attacher is not a root and does not
+        close the exception."""
+        birth = self._creation_roots(claim_key)
+        if birth:
+            return all(tuple(p) == KEEPER_KEYS for p in birth)
+        return self._birth_source_keys(claim_key) == KEEPER_KEYS
+
+    def _standing_twin(self, claim_key):
+        """A different claim standing working whose birth
+        record equals this claim's: the exact duplicate of
+        a standing claim (design section 4)."""
+        birth = self._birth_record(claim_key)
+        if birth is None:
+            return None
+        for other in self.associations:
+            if other != claim_key \
+                    and self.associations[other].status \
+                    == "working" \
+                    and _birth_match(
+                        birth, self._birth_record(other)):
+                return other
+        return None
+
+    def _shelf(self, cand):
+        """The merits shelf (design section 4): the packet's
+        associations that stand working, best-proven first
+        -- promotions, then key order -- the two a refusal
+        cites, snapshotted with the drawer and the count
+        each stands at now."""
+        bearing = [k for k in cand["packet"]["associations"]
+                   if k in self.associations
+                   and self.associations[k].status == "working"
+                   and not self.associations[k].gate_flag]
+        bearing.sort(key=lambda k: (
+            -self.associations[k].promotions, k))
+        return [{"claim": k,
+                 "drawer": self.associations[k].status,
+                 "promotions": self.associations[k].promotions}
+                for k in bearing[:2]]
+
+    def _addressee_of(self, claim_key):
+        """(candidacy, kind) a re-filing on this claim
+        answers, or None (design section 5): the latest
+        ended candidacy whose outcome a re-filing can
+        answer -- refused, mooted or withdrawn. The walk
+        skips not-reopened candidacies: a failed re-filing
+        is not the addressee; the refusal (or mooting)
+        beneath it still stands and is answered again.
+        The walk stops at a promotion: a refusal the road
+        answered and a promotion discharged is no longer
+        standing, and a later candidacy (the claim's own
+        next, or a birth-twin's first) does not resurrect
+        it (slice D fix round 1, Grok's break 4)."""
+        for c in reversed(self._candidacies.get(claim_key,
+                                                [])):
+            if c["outcome"] == "promoted":
+                return None
+            if c["outcome"] == "refused":
+                return c, "refusal"
+            if c["outcome"] == "mooted":
+                return c, "mooting"
+            if c["outcome"] == "withdrawn":
+                return c, "withdrawal"
+        return None
+
+    def _twin_addressee(self, claim_key):
+        """(claim, candidacy, kind): the addressee standing
+        on a birth-twin's record, or None -- a late twin
+        answers the twin's refusal as its own (design
+        section 5)."""
+        birth = self._birth_record(claim_key)
+        if birth is None:
+            return None
+        for other in self._candidacies:
+            if other == claim_key or not _birth_match(
+                    birth, self._birth_record(other)):
+                continue
+            addr = self._addressee_of(other)
+            if addr is not None:
+                return other, addr[0], addr[1]
+        return None
+
+    def _outcome_event_index(self, claim_key, cand):
+        """The event index of the event that wrote this
+        candidacy's outcome, or -1."""
+        kind = {"refused": "refuse", "mooted": "moot",
+                "withdrawn": "withdraw",
+                "not_reopened": "not_reopened"}[
+                    cand["outcome"]]
+        for i in range(len(self.events) - 1, -1, -1):
+            e = self.events[i]
+            if e[0] == kind and e[1] == claim_key:
+                return i
+        return -1
+
+    def _candidacy_open_index(self, claim_key, number):
+        """The event index at which the claim's candidacy
+        `number` opened, replayed over the log with
+        present()'s own merge rule: a presentation merges
+        into a live candidacy on the claim or a birth-twin;
+        anything else opens."""
+        live = set()
+        counts = {}
+        births = {}
+
+        def birth(k):
+            if k not in births:
+                births[k] = self._birth_record(k)
+            return births[k]
+
+        for i, e in enumerate(self.events):
+            if e[0] == "present":
+                c = e[1]
+                if c in live or any(
+                        _birth_match(birth(c), birth(o))
+                        for o in live):
+                    continue
+                counts[c] = counts.get(c, 0) + 1
+                live.add(c)
+                if c == claim_key and counts[c] == number:
+                    return i
+            elif e[0] in ("promote", "refuse", "moot",
+                          "not_reopened", "withdraw"):
+                live.discard(e[1])
+        return None
+
+    def _falls_after(self, cited, after_index, exclude=()):
+        """Indices of the fall events on the cited claims
+        after an index (design section 5): a cited claim
+        falls when it is retired, superseded or
+        contradicted. Falls are single-use, keyed by
+        event: indices in `exclude` were judged already."""
+        return [i for i, e in enumerate(self.events)
+                if i > after_index and i not in exclude
+                and e[0] in ("retire", "supersede",
+                             "contradict")
+                and e[1] in cited]
+
+    def _refiling_assessment(self, claim_key, packet_sources,
+                             packet_assocs, prior_claim,
+                             prior_cand, kind,
+                             packet_source_pairs=None):
+        """What a re-filing carries, computed against its
+        addressee (design section 5): the newness it
+        presents (a new source, a new quote or a new
+        witness, by canonical identity, or an unjudged
+        standing change of a cited or mooting claim), the
+        fall events it rests on, the successors those
+        falls name, and whether the total-fall exemption
+        lifts the materiality seat. The baseline is every
+        packet the road has already seen: the addressee's
+        own, and each earlier re-filing's on either claim
+        of the road."""
+        if kind == "refusal":
+            cited = [c["claim"] for c in
+                     prior_cand["refusal"]["citations"]]
+        elif kind == "mooting":
+            cited = list(prior_cand["moot"]["citations"])
+        else:
+            cited = []
+        packets = [prior_cand["packet"]]
+        judged = set()
+        for owner in {prior_claim, claim_key}:
+            for c in self._candidacies.get(owner, []):
+                if "refiling" not in c:
+                    continue
+                if owner == prior_claim and \
+                        c["number"] <= prior_cand["number"]:
+                    continue
+                packets.append(c["packet"])
+                judged |= set(c["refiling"]["fall_events"])
+        # Source identity is canonical (design section
+        # 5): the fold's key pairs, overlap-compared -- a
+        # source respelled under the iota subscript is
+        # the same source, not new evidence (slice D fix
+        # round 1, Grok's break 6). The packet carries
+        # the pair on each source entry (slice D fix
+        # round 2, Grok's breaks 2 and 3): a stored full
+        # key alone cannot rebuild it -- re-folding
+        # "src-αι" yields (src-αι, src-αι), and the bare
+        # key that ties it to the plain spelling
+        # "src-α" exists only in the pair the spelling
+        # was filed under. The new packet's pairs are
+        # its as-filed pairs, handed in by present();
+        # the baseline packets are stored records, read
+        # by the pairs their entries carry.
+        if packet_source_pairs is None:
+            packet_source_pairs = [
+                tuple(s[0]) for s in packet_sources]
+        base_source_pairs = [tuple(s[0])
+                             for p in packets
+                             for s in p["sources"]]
+        base_quotes = {_content_key(s[1]) for p in packets
+                       for s in p["sources"]}
+        base_assocs = {a for p in packets
+                       for a in p["associations"]}
+        outcome_idx = self._outcome_event_index(
+            prior_claim, prior_cand)
+        falls = self._falls_after(cited, outcome_idx, judged)
+        falls_all = self._falls_after(cited, outcome_idx)
+        newness = []
+        if any(not any(_pair_overlap(pair, base)
+                       for base in base_source_pairs)
+               for pair in packet_source_pairs):
+            newness.append("source")
+        if any(_content_key(q) not in base_quotes
+               for _k, q in packet_sources):
+            newness.append("quote")
+        if any(a not in base_assocs for a in packet_assocs):
+            newness.append("witness")
+        if falls:
+            newness.append("standing")
+        successors = sorted({self.events[i][2] for i in falls
+                             if self.events[i][0]
+                             == "supersede"})
+        fell = {self.events[i][1] for i in falls_all}
+        exempt = bool(cited) and bool(falls) and all(
+            c in fell for c in cited)
+        return {"cited": cited, "newness": sorted(newness),
+                "fall_events": sorted(falls),
+                "successors": successors, "exempt": exempt}
+
+    def _own_outcome_fate(self, claim_key):
+        """The direct road's closure by the claim's own
+        ended candidacy (design sections 4-6), as a
+        promote() refusal reason, or None: a refusal is
+        permanent and a mooting closes the road the same
+        way; the road back for both is a re-presentation,
+        never the direct road."""
+        addr = self._addressee_of(claim_key)
+        if addr is None:
+            return None
+        _cand, kind = addr
+        if kind == "refusal":
+            return ("refused: a standing refusal closes "
+                    "the direct road permanently; the road "
+                    "back is a re-filing that answers it "
+                    "(joint 3, sections 4 and 5)")
+        if kind == "mooting":
+            return ("mooted: the claim's candidacy was "
+                    "mooted, and the direct road stays "
+                    "closed; the road back is a "
+                    "re-presentation (joint 3, sections 5 "
+                    "and 6)")
+        if kind == "withdrawal" and self._withdrawal_closed(
+                claim_key, addr[0]):
+            return ("withdrawn: the candidacy was "
+                    "withdrawn, and the withdrawal left "
+                    "the direct road closed -- a decision "
+                    "verdict stood signed on it, or an "
+                    "outcome it answered had closed the "
+                    "road itself; the road back is a "
+                    "re-presentation (joint 3, sections 1, "
+                    "5 and 6)")
+        return None
+
+    def present(self, claim_key, *, actor, sources,
+                associations=(), prior_refusal=None,
+                line=None, successors=()):
+        """Present a quarantined claim: file its packet and
+        open a candidacy (design sections 1-2).
+
+        Any key may present any quarantined claim -- filing is
+        observation, and observation is open. The act between
+        the stages is this one: the claim moves to stage 2 and a
+        candidacy, numbered on the claim's record, opens with
+        the filer and the packet on it.
+
+        A presentation that finds a live candidacy never opens
+        a parallel one: on the same claim it merges as
+        evidence-since, the presenter recorded as a contributor
+        -- never as a filer; on an exact duplicate of the live
+        candidate (same birth source, same canonical claim
+        text) it merges the same way, the duplicate recorded on
+        the live candidacy and standing under its road closure.
+        Returns {"candidacy": n, "merged": bool,
+        "candidate": the claim whose candidacy it is}.
+        """
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate signs under that "
+                "name, and no caller may (slice F)")
+        assoc = self.associations.get(claim_key)
+        if assoc is None:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        if assoc.status != "quarantine":
+            raise ValueError(
+                "only a quarantined claim can be presented")
+        if not isinstance(sources, (list, tuple)):
+            raise ValueError(
+                "packet sources must be a list of "
+                "(source_id, quote) pairs")
+        if not isinstance(associations, (list, tuple)):
+            raise ValueError(
+                "packet associations must be a list of "
+                "claim keys")
+        packet_sources = []
+        packet_source_pairs = []
+        for entry in sources:
+            if not isinstance(entry, (list, tuple)) \
+                    or len(entry) != 2:
+                raise ValueError(
+                    "packet sources are (source_id, quote) pairs")
+            sid, quote = entry
+            skeys = _label_keys(sid, "source_id")
+            if not isinstance(quote, str) or not quote.strip() \
+                    or len(quote) > 10000:
+                raise ValueError(
+                    "packet quotes must be non-empty strings "
+                    "<= 10000 chars")
+            pair = [[skeys[0], skeys[1]], quote]
+            if pair not in packet_sources:
+                packet_sources.append(pair)
+                # The as-filed key pair rides along for
+                # the re-filing assessment, and the
+                # packet itself carries the pair on the
+                # entry: source identity is the pair,
+                # and a stored full key alone cannot
+                # rebuild it -- the bare key of an
+                # iota-subscript spelling exists only
+                # at filing time (slice D fix round 1,
+                # Grok's break 6; the pair carried on
+                # the entry, slice D fix round 2,
+                # Grok's breaks 2 and 3).
+                packet_source_pairs.append(skeys)
+        if not packet_sources:
+            raise ValueError(
+                "a packet carries at least one source with "
+                "its quote")
+        packet_assocs = sorted(
+            {_label(a, "association") for a in associations})
+        # Re-filing discipline (design section 5), settled
+        # before the presentation is counted or logged: a
+        # presentation that opens on a claim whose road a
+        # refusal, a mooting or a withdrawal closed is a
+        # re-filing, and it declares itself -- the refusal
+        # answered, by the refusal record's hash; one signed
+        # sentence naming what is new; the successors of
+        # every supersession it rests on. A prior duplicate
+        # of the refused candidacy -- observed before that
+        # candidacy opened, with no outcomes of its own --
+        # presents as of right instead, no declaration. A
+        # presentation that merges into a live candidacy is
+        # evidence-since and declares nothing.
+        declaring = prior_refusal is not None or line is not None \
+            or bool(successors)
+        refiling_record = None
+        materiality_value = None
+        if self._live_candidacy(claim_key) is None and \
+                self._live_twin_of(claim_key) is None:
+            addr = self._addressee_of(claim_key)
+            twin_addr = None if addr is not None else \
+                self._twin_addressee(claim_key)
+            if addr is None and twin_addr is None:
+                if declaring:
+                    raise ValueError(
+                        "no ended candidacy stands on this "
+                        "claim or its twin: there is nothing "
+                        "to re-file against (design section 5)")
+            else:
+                if addr is not None:
+                    prior_claim = claim_key
+                    prior_cand, kind = addr
+                else:
+                    prior_claim, prior_cand, kind = twin_addr
+                as_of_right = False
+                if twin_addr is not None and claim_key in \
+                        prior_cand["duplicates"]:
+                    first_obs = next(
+                        (i for i, e in enumerate(self.events)
+                         if e[0] == "observe"
+                         and e[2] == claim_key), None)
+                    opened = self._candidacy_open_index(
+                        prior_claim, prior_cand["number"])
+                    as_of_right = first_obs is not None \
+                        and opened is not None \
+                        and first_obs < opened
+                if as_of_right:
+                    if declaring:
+                        raise ValueError(
+                            "a prior duplicate of the refused "
+                            "candidacy presents as of right: "
+                            "no refusal reference, line or "
+                            "successors ride it (design "
+                            "section 5)")
+                else:
+                    if kind == "refusal":
+                        if prior_refusal is None:
+                            raise ValueError(
+                                "a re-filing names the "
+                                "refusal it answers, by the "
+                                "refusal record's hash "
+                                "(design section 5)")
+                        if not isinstance(prior_refusal, str) \
+                                or prior_refusal != \
+                                _packet_version(
+                                    prior_cand["refusal"]):
+                            raise ValueError(
+                                "the refusal reference does "
+                                "not match the standing "
+                                "refusal record (design "
+                                "section 5)")
+                    elif prior_refusal is not None:
+                        raise ValueError(
+                            "only a refusal is answered by "
+                            "hash: a mooting or a withdrawal "
+                            "is answered by its signed line "
+                            "alone (design section 5)")
+                    if not isinstance(line, str) \
+                            or not line.strip() \
+                            or len(line) > 10000:
+                        raise ValueError(
+                            "a re-filing carries a signed "
+                            "line: one sentence naming what "
+                            "is new (design section 5)")
+                    assess = self._refiling_assessment(
+                        claim_key, packet_sources, packet_assocs,
+                        prior_claim, prior_cand, kind,
+                        packet_source_pairs=packet_source_pairs)
+                    if not assess["newness"]:
+                        raise ValueError(
+                            "no new evidence: a re-filing "
+                            "presents a new source, a new "
+                            "quote, a new witness, or a "
+                            "standing change of a cited or "
+                            "mooting claim (design section 5)")
+                    if not isinstance(successors, (list, tuple)) \
+                            or sorted({_label(
+                                s, "successor")
+                                for s in successors}) \
+                            != assess["successors"]:
+                        raise ValueError(
+                            "the supersessions a re-filing "
+                            "rests on name their successors: "
+                            f"expected {assess['successors']} "
+                            "(design section 5)")
+                    cleaned = _clean_reason(line)
+                    refiling_record = {
+                        "prior_claim": prior_claim,
+                        "prior_candidacy":
+                            prior_cand["number"],
+                        "addressee": kind,
+                        "prior_refusal_hash":
+                            prior_refusal
+                            if kind == "refusal" else None,
+                        "line": cleaned,
+                        "line_digest": hashlib.sha256(
+                            cleaned.encode("utf-8")).hexdigest(),
+                        "newness": assess["newness"],
+                        "fall_events": assess["fall_events"],
+                        "successors": assess["successors"]}
+                    if kind == "withdrawal" or (
+                            kind == "mooting"
+                            and prior_cand["moot"]["relation"]
+                            == "for"):
+                        # The lighter roads (design sections
+                        # 5-6): a withdrawal answered, and a
+                        # mooting-for whose settler fell or
+                        # whose packet grew, re-present as
+                        # ordinary candidacies -- no
+                        # materiality seat stands over them.
+                        materiality_value = None
+                    else:
+                        materiality_value = "exempt" \
+                            if assess["exempt"] else "pending"
+        elif declaring:
+            raise ValueError(
+                "a re-filing declaration rides an opening "
+                "presentation, not a merge into a live "
+                "candidacy (design section 5)")
+        self._presentations[actor_keys[1]] = \
+            self._presentations.get(actor_keys[1], 0) + 1
+        self.events.append(("present", claim_key, actor_keys[1],
+                            actor_keys[0]))
+        target_claim = claim_key
+        target = self._live_candidacy(claim_key)
+        if target is None:
+            birth = self._birth_record(claim_key)
+            if birth is not None:
+                for other in self._candidacies:
+                    if other == claim_key:
+                        continue
+                    live = self._live_candidacy(other)
+                    if live is not None and _birth_match(
+                            birth, self._birth_record(other)):
+                        if claim_key in live.get("exited", []):
+                            # The re-merge bar (design
+                            # section 2): a duplicate that
+                            # took the exit may not merge
+                            # into the same candidacy again.
+                            raise ValueError(
+                                "this duplicate took the "
+                                "exit from that candidacy "
+                                "and may not re-merge into "
+                                "it (design section 2)")
+                        target_claim, target = other, live
+                        if claim_key not in target["duplicates"]:
+                            target["duplicates"].append(claim_key)
+                        break
+        if target is None:
+            target = {
+                "number": len(self._candidacies.get(
+                    claim_key, [])) + 1,
+                "filer": [actor_keys[0], actor_keys[1]],
+                "packet": {"sources": packet_sources,
+                           "associations": packet_assocs,
+                           "mechanics": [],
+                           "source_flags": []},
+                "contributors": [], "duplicates": [],
+                "outcome": None}
+            if refiling_record is not None:
+                target["refiling"] = refiling_record
+                if materiality_value is not None:
+                    target["materiality"] = materiality_value
+            self._candidacies.setdefault(claim_key, []).append(
+                target)
+            assoc.stage = 2
+            return {"candidacy": target["number"],
+                    "merged": False, "candidate": claim_key}
+        for pair in packet_sources:
+            if pair not in target["packet"]["sources"]:
+                target["packet"]["sources"].append(pair)
+        for a in packet_assocs:
+            if a not in target["packet"]["associations"]:
+                target["packet"]["associations"].append(a)
+        target["packet"]["associations"].sort()
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        if actor_pair != target["filer"] and \
+                actor_pair not in target["contributors"]:
+            target["contributors"].append(actor_pair)
+        return {"candidacy": target["number"], "merged": True,
+                "candidate": target_claim}
 
     def contradict(self, claim_key, contradiction_id, reason, *,
                    source_id):
@@ -2324,6 +5572,12 @@ class Nursery:
         holding its content inherit its spent roots and open
         disputes. There is no resurrection path in this joint.
         """
+        if self._closed_by_live_candidacy(
+                _label(claim_key, "claim_key")) is not None:
+            raise ValueError(
+                "a live candidacy closes every other road: a "
+                "candidate leaves quarantine only through the "
+                "door, on a verdict (joint 3, section 1)")
         claim_key = _label(claim_key, "claim_key")
         source_label = source_id
         source_keys = _label_keys(source_id, "source_id")
@@ -2591,7 +5845,8 @@ class Nursery:
         or deletes a claim. Rate is bounded in [0, 1]; edges that
         decay below 1e-12 are pruned and the event is logged.
         """
-        source_id = _label(source_id, "source_id")
+        source_keys = _label_keys(source_id, "source_id")
+        source_id = source_keys[1]
         rate = _bounded(rate, 0.0, 1.0, "rate")
         kept = {}
         for key, weight in self.edges.items():
@@ -2601,7 +5856,8 @@ class Nursery:
         self.edges = kept
         # Decay is a new epoch: sources may push again after it.
         self.edge_sources = {}
-        self.events.append(("decay_edges", str(rate), source_id))
+        self.events.append(("decay_edges", str(rate), source_keys[1],
+                            source_keys[0]))
         return dict(self.edges)
 
     # -- snapshot / rollback ---------------------------------------------
@@ -2616,6 +5872,7 @@ class Nursery:
     def _canonical_state(self):
         return {
             "version": SNAPSHOT_VERSION,
+            "mark": self._mark,
             "config": self._config(),
             "observations": {
                 obs_id: {
@@ -2645,13 +5902,16 @@ class Nursery:
                           a.consumed_roots)],
                       "disputed_from": a.disputed_from,
                       "margin_demoted": a.margin_demoted,
+                      "stage": a.stage,
                       # Joint 2: the reason key exists ONLY on a
                       # retired claim, so a pre-joint association
                       # shape is untouched for every other status
                       # and a retired claim without one is a shape
                       # rollback refuses outright.
                       **({"retired_reason": a.retired_reason}
-                         if a.status == "retired" else {})}
+                         if a.status == "retired" else {}),
+                      **({"gate_flag": a.gate_flag}
+                         if a.gate_flag else {})}
                 for key, a in sorted(self.associations.items())},
             "rests": [[dep, base] for dep in sorted(self.rests)
                       for base in sorted(self.rests[dep])],
@@ -2661,6 +5921,50 @@ class Nursery:
                              sorted(self.edge_sources.items()) if srcs],
             "events": [list(e) for e in self.events],
             "retrievals": self.retrievals,
+            "candidacies": {
+                key: [{"number": c["number"],
+                       "filer": list(c["filer"]),
+                       "packet": {
+                           "sources": [[list(s[0]), s[1]]
+                                       for s in
+                                       c["packet"]["sources"]],
+                           "associations": list(
+                               c["packet"]["associations"]),
+                           "mechanics": copy.deepcopy(
+                               c["packet"]["mechanics"]),
+                           "source_flags": copy.deepcopy(
+                               c["packet"]["source_flags"])},
+                       "contributors": [list(p) for p in
+                                        c["contributors"]],
+                       "duplicates": list(c["duplicates"]),
+                       "outcome": c["outcome"],
+                       **({"moot": copy.deepcopy(c["moot"])}
+                          if "moot" in c else {}),
+                       **({"withdrawals": copy.deepcopy(
+                           c["withdrawals"])}
+                          if "withdrawals" in c else {}),
+                       **({"exits": copy.deepcopy(c["exits"])}
+                          if "exits" in c else {}),
+                       **({"exited": list(c["exited"])}
+                          if "exited" in c else {}),
+                       **({"notes": copy.deepcopy(c["notes"])}
+                          if "notes" in c else {}),
+                       **({"refusal": copy.deepcopy(
+                           c["refusal"])}
+                          if "refusal" in c else {}),
+                       **({"not_reopened": copy.deepcopy(
+                           c["not_reopened"])}
+                          if "not_reopened" in c else {}),
+                       **({"refiling": copy.deepcopy(
+                           c["refiling"])}
+                          if "refiling" in c else {}),
+                       **({"materiality": c["materiality"]}
+                          if "materiality" in c else {})}
+                      for c in cands]
+                for key, cands in sorted(self._candidacies.items())
+                if cands},
+            "presentations": dict(sorted(self._presentations.items())),
+            "verdicts": copy.deepcopy(self._verdicts),
         }
 
     def canonical_hash(self):
@@ -2674,6 +5978,7 @@ class Nursery:
         state = self._canonical_state()
         state.pop("events")
         state.pop("retrievals")
+        state.pop("mark")
         blob = json.dumps(state, sort_keys=True, allow_nan=False).encode()
         return hashlib.sha256(blob).hexdigest()
 
@@ -2699,6 +6004,13 @@ class Nursery:
         replay = {}
         seen_obs = set()
         retrieve_events = 0
+        # Gate flags derived by this replay (F1): claim ->
+        # the dot crossing's packet hash, for every v10 dot
+        # promotion the attached gate state cannot verify
+        # because it is absent. Read by rollback() after
+        # the load; the derivation is authoritative over
+        # any flag a snapshot records.
+        self._replay_gate_flags = {}
         edges, edge_sources = {}, {}
         # Joint 2 replay state: promotion-time roots per claim,
         # standing requests, declared rests -- all re-derived from
@@ -2820,6 +6132,288 @@ class Nursery:
             return self_score - rival < self.margin_threshold
 
         pending_bridges = {}
+        first_oid = {}
+        first_obs_index = {}
+        replay_open_index = {}
+        replay_candidacies = {}
+        replay_verdicts = {}
+        replay_presentations = {}
+        replay_stage = {}
+        verdict_event_counts = {}
+        verdict_event_at = {}
+        # The working intervals of every claim a candidacy
+        # packet names as an association, tracked across
+        # the walk: the refusal-attempt notes' empty-shelf
+        # condition is temporal, and only the replayed
+        # history can prove a moment it held (slice D fix
+        # round 2, Grok's break 1).
+        note_shelf_claims = set()
+        for _lst in state["candidacies"].values():
+            for _c in _lst:
+                note_shelf_claims.update(
+                    _c["packet"]["associations"])
+        shelf_transitions = {a: [] for a in note_shelf_claims}
+        shelf_working = {a: False for a in note_shelf_claims}
+        # Present events by claim, and the birth-twin
+        # groups: a candidacy's packet changes only at a
+        # present on its own claim or a birth-twin's, so
+        # the last such present before a verdict is what
+        # makes the final packet the window's packet.
+        present_indices_by_claim = {}
+        for _i, _e in enumerate(state["events"]):
+            if _e[0] == "present":
+                present_indices_by_claim.setdefault(
+                    _e[1], []).append(_i)
+
+        def birth_pair(key):
+            oid = first_oid.get(key)
+            if oid is None:
+                return None
+            return (frozenset(obs[oid]["source_keys"]),
+                    _content_key(obs[oid]["content"]))
+
+        def state_candidacy(claim, number):
+            """The candidacy record state carries for this
+            claim and number: the packet and the moot record
+            ride state (the packet precedent), and replay
+            reads them to enforce the live rules on the
+            events that claim them."""
+            for c in state["candidacies"].get(claim, []):
+                if c["number"] == number:
+                    return c
+            return None
+
+        def replay_addressee(claim, before=None):
+            """_addressee_of over the STATE candidacies:
+            the latest ended candidacy a re-filing answers,
+            (record, kind), or None. The walk stops at a
+            promotion, as live's does (slice D fix round
+            1, Grok's break 4)."""
+            for c in reversed(
+                    state["candidacies"].get(claim, [])):
+                if before is not None and \
+                        c["number"] >= before:
+                    continue
+                if c["outcome"] == "promoted":
+                    return None
+                if c["outcome"] == "refused":
+                    return c, "refusal"
+                if c["outcome"] == "mooted":
+                    return c, "mooting"
+                if c["outcome"] == "withdrawn":
+                    return c, "withdrawal"
+            return None
+
+        def replay_time_addressee(claim):
+            """_addressee_of over the candidacies replayed
+            so far, the full record read from state:
+            (record, kind), or None. The state candidacies
+            carry futures replay has not reached -- a
+            birth-twin presented later and mooted there
+            must not stand as the addressee of an earlier
+            presentation, nor a twin's later re-filing
+            (slice D fix round 1, Grok's break 3). The
+            walk is live's: not-reopened candidacies are
+            skipped, a promotion stops it."""
+            for rc in reversed(
+                    replay_candidacies.get(claim, [])):
+                if rc["outcome"] == "promoted":
+                    return None
+                if rc["outcome"] in (
+                        "refused", "mooted", "withdrawn"):
+                    kind = {"refused": "refusal",
+                            "mooted": "mooting",
+                            "withdrawn": "withdrawal"}[
+                                rc["outcome"]]
+                    return state_candidacy(
+                        claim, rc["number"]), kind
+            return None
+
+        def replay_keeper_only_roots(claim):
+            """_keeper_only_roots, replayed from the first
+            observation's roots and source keys."""
+            if claim not in first_oid:
+                return False
+            roots = obs[first_oid[claim]]["roots"]
+            if roots:
+                return all(tuple(p) == KEEPER_KEYS
+                           for p in roots)
+            return tuple(obs[first_oid[claim]][
+                "source_keys"]) == KEEPER_KEYS
+
+        def replay_root_groups(claim):
+            """_root_groups, replayed: the first
+            observation's roots grouped by key
+            equivalence, or the keeper alone for a
+            keeper-born claim that minted no roots."""
+            if claim not in first_oid:
+                return []
+            roots = {tuple(p) for p in
+                     obs[first_oid[claim]]["roots"]}
+            if roots:
+                _names, groups = _group_pairs(roots)
+                return [set(members)
+                        for members in groups.values()]
+            if replay_keeper_only_roots(claim):
+                return [{KEEPER_KEYS}]
+            return []
+
+        def replay_withdrawal_closed(claim, cand):
+            """_withdrawal_closed over the state records,
+            replayed: a decision verdict signed on the
+            withdrawn candidacy, or an outcome beneath it
+            -- read off its re-filing record -- that had
+            closed the road itself."""
+            for rec in state["verdicts"].get(claim, []):
+                if rec["candidacy"] == cand["number"] \
+                        and rec["value"] in ("promote",
+                                             "refuse"):
+                    return True
+            ref = cand.get("refiling")
+            if ref is not None:
+                prior = state_candidacy(
+                    ref["prior_claim"],
+                    ref["prior_candidacy"])
+                if prior is not None:
+                    if prior["outcome"] in ("refused",
+                                            "mooted"):
+                        return True
+                    if prior["outcome"] == "withdrawn":
+                        return replay_withdrawal_closed(
+                            ref["prior_claim"], prior)
+            return False
+
+        def replay_source_wait(claim, cand, full_rec):
+            """_source_wait, replayed: the full verdict
+            record rides state, and the packet state
+            carries for the candidacy is the packet the
+            execution faced -- a packet changes only
+            while its candidacy is live, and execution
+            ends it. The computation is _wait_over_gone's,
+            shared with live, so the two sides read the
+            flag state the same way."""
+            if full_rec is None:
+                return False
+            sc = state_candidacy(claim, cand["number"])
+            if sc is None:
+                return False
+            return _wait_over_gone(sc["packet"], full_rec)
+
+        def conflict_closed(claim, cand):
+            """The pairs the conflict line closes out of
+            this candidacy, replayed (live _conflict_reason):
+            the filer, the contributors, the claim's birth
+            roots, and every recorded duplicate's birth
+            roots."""
+            closed = [cand["filer"]] + list(cand["contributors"])
+            if claim in first_oid:
+                closed += [list(p) for p in
+                           obs[first_oid[claim]]["roots"]]
+            for dup in cand["duplicates"]:
+                if dup in first_oid:
+                    closed += [list(p) for p in
+                               obs[first_oid[dup]]["roots"]]
+            return closed
+
+        def replay_closed(claim):
+            """The live-path road closure, replayed: the
+            claim's own live candidacy, a recorded duplicate's,
+            or a birth-twin's -- the duplicate and twin
+            closures guarding the quarantined road only
+            (live _closed_by_live_candidacy)."""
+            own = replay_candidacies.get(claim) or []
+            if own and own[-1]["outcome"] is None:
+                return True
+            if replay[claim]["status"] != "quarantine":
+                return False
+            for other, oc in replay_candidacies.items():
+                if other == claim or not oc \
+                        or oc[-1]["outcome"] is not None:
+                    continue
+                if claim in oc[-1]["duplicates"]:
+                    return True
+                if _birth_match(birth_pair(claim),
+                                birth_pair(other)):
+                    return True
+            return False
+
+        def replay_verdict_stale(claim, cand, rec):
+            """_verdict_stale(), replayed for a decision
+            verdict: the full record rides state (the packet
+            precedent), and its relied-upon material is
+            recomputed against the history replayed so far --
+            a named source must still ride the packet, and a
+            named claim must still stand working, not merely
+            still be named (slice C fix round 2, Grok's
+            break 4; the live rule is break 7's). The record
+            read is the verdict's OWN occurrence -- the state
+            record at the index the verdict event counted to,
+            the same binding the verdict branch keeps for the
+            packet-presence check -- never the first record
+            whose key matches: a grader who signs the same
+            value on the same reason twice (the claim
+            rejected, then promoted again on a fresh record)
+            leaves two records under one key, and the
+            earliest one's material judges neither (slice C
+            fix round 3, Grok's remaining break)."""
+            recs = state["verdicts"].get(claim, [])
+            at = rec.get("at")
+            full = recs[at] if isinstance(at, int) \
+                and 0 <= at < len(recs) else None
+            if full is None:
+                return False
+            sc = state_candidacy(claim, cand["number"])
+            srcs = {s[0][1] for s in sc["packet"]["sources"]} \
+                if sc is not None else set()
+            assocs_p = set(sc["packet"]["associations"]) \
+                if sc is not None else set()
+            for kind_r, key in full["relied_upon"]:
+                if kind_r == "src" and key not in srcs:
+                    return True
+                if kind_r == "assoc" and (
+                        key not in assocs_p
+                        or key not in replay
+                        or replay[key]["status"] != "working"):
+                    return True
+            return False
+
+        def replay_governing_decisions(claim, cand):
+            """governing()'s decision side, replayed: each
+            grader's latest verdict on this candidacy, stale
+            verdicts set aside, returned as (promote
+            records, refuse records) (slice C fix round 2,
+            Grok's breaks 2-4)."""
+            latest = []
+            for r in replay_verdicts.get(claim, []):
+                if r["candidacy"] != cand["number"]:
+                    continue
+                for i, old in enumerate(latest):
+                    if _pair_overlap(old["grader"],
+                                     r["grader"]):
+                        latest[i] = r
+                        break
+                else:
+                    latest.append(r)
+            live_recs = [r for r in latest
+                         if r["value"] in ("promote", "refuse")
+                         and not replay_verdict_stale(
+                             claim, cand, r)]
+            return ([r for r in live_recs
+                     if r["value"] == "promote"],
+                    [r for r in live_recs
+                     if r["value"] == "refuse"])
+
+        birth_groups = {}
+        for _k in state["candidacies"]:
+            _bp = birth_pair(_k)
+            if _bp is not None:
+                # Keyed on the canonical text alone (RULE
+                # A, slice F): a present on any same-text
+                # claim merges into the one live candidacy
+                # of the group and grows its packet, so
+                # the note proof's window reads them all.
+                birth_groups.setdefault(_bp[1], set()).add(_k)
+
         for index, e in enumerate(state["events"]):
             kind = e[0]
             if kind != "bridge_merge" \
@@ -2827,7 +6421,9 @@ class Nursery:
                 bad("bridge merge missing from history: root groups "
                     "merged without a bridge_merge event")
             if kind == "observe":
-                _, oid, claim, _source = e
+                _, oid, claim = e[:3]
+                first_oid.setdefault(claim, oid)
+                first_obs_index.setdefault(claim, index)
                 if oid in seen_obs:
                     bad("observe event replayed twice")
                 if any(p not in seen_obs for p in obs[oid]["parents"] or []):
@@ -2861,6 +6457,293 @@ class Nursery:
                 a = assoc(e[1])
                 if a["status"] == "retired":
                     bad("promote event on a retired claim in replay")
+                own = replay_candidacies.get(e[1]) or []
+                _had_live = bool(own and own[-1]["outcome"]
+                                 is None)
+                if own and own[-1]["outcome"] in (
+                        "refused", "mooted"):
+                    # The claim's own refusal or mooting
+                    # closed the direct road (live
+                    # _own_outcome_fate): the road back is a
+                    # re-presentation, never this event.
+                    bad("promote event on a claim its own "
+                        "candidacy closed by refusal or "
+                        "mooting")
+                if own and own[-1]["outcome"] is not None:
+                    # The addressee walk, replayed (live
+                    # _own_outcome_fate via _addressee_of):
+                    # the last candidacy's outcome is not
+                    # the whole record -- a not-reopened
+                    # candidacy is walked past, and the
+                    # refusal or mooting beneath it still
+                    # closes the direct road (slice D fix
+                    # round 1, Grok's break 1).
+                    addr = replay_addressee(e[1])
+                    if addr is not None and addr[1] in (
+                            "refusal", "mooting"):
+                        bad("promote event on a claim a "
+                            "standing refusal or mooting "
+                            "closes: the re-filing beneath "
+                            "the not-reopened candidacy "
+                            "was never reopened")
+                    # A withdrawal closes the road where
+                    # it left it closed (live
+                    # _withdrawal_closed): a decision
+                    # verdict stood signed on the withdrawn
+                    # candidacy, or an outcome it answered
+                    # had closed the road itself (slice E).
+                    taddr = replay_time_addressee(e[1])
+                    if taddr is not None and taddr[1] \
+                            == "withdrawal" \
+                            and replay_withdrawal_closed(
+                                e[1], taddr[0]):
+                        bad("promote event on a claim "
+                            "whose withdrawal left the "
+                            "direct road closed")
+                if own and own[-1]["outcome"] is None:
+                    # Execution on a verdict (design sections
+                    # 2-3), replayed: a governing promote
+                    # verdict must stand, its grader is not
+                    # the executor, and where a refuse verdict
+                    # also stands the executor is the decider
+                    # -- neither signer, never a root of the
+                    # claim, never its filer or a contributor.
+                    # A decision verdict's staleness IS
+                    # recomputed here: a verdict whose
+                    # relied-upon claim no longer stands
+                    # working governs nothing, in replay as
+                    # live (slice C fix round 2, Grok's
+                    # break 4).
+                    actor_pair = [e[4], e[3]]
+                    promote_recs, refuse_recs = \
+                        replay_governing_decisions(
+                            e[1], own[-1])
+                    gov_p = promote_recs[0] if promote_recs \
+                        else None
+                    gov_r = refuse_recs[0] if refuse_recs \
+                        else None
+                    if gov_p is None:
+                        bad("promote event on a live candidate "
+                            "with no governing verdict")
+                    # The source-gone wait, replayed (live
+                    # _source_wait): it reads EVERY
+                    # governing promote verdict, as live
+                    # does -- each verdict's full record
+                    # rides state, bound by its occurrence,
+                    # as the staleness check binds it
+                    # (slice E; the every-verdict reading
+                    # is slice E fix round 1, Grok's
+                    # critical: replay read the first
+                    # signer where live read the last, and
+                    # the sides diverged in both
+                    # directions).
+                    recs_p = state["verdicts"].get(e[1], [])
+                    for rec_p in promote_recs:
+                        full_p = None
+                        at_p = rec_p.get("at")
+                        if isinstance(at_p, int) \
+                                and 0 <= at_p < len(recs_p):
+                            full_p = recs_p[at_p]
+                        if replay_source_wait(
+                                e[1], own[-1], full_p):
+                            bad("promote event executed "
+                                "over a source-gone wait: "
+                                "a source a governing "
+                                "verdict relied upon stood "
+                                "flagged gone, unre-signed "
+                                "and unre-checked")
+                            break
+                    if gov_r is not None:
+                        # EVERY signer stands on the record,
+                        # not only the first per value (live
+                        # governing()): no signer of either
+                        # verdict executes a conflict
+                        # (slice C fix round 1, break 3).
+                        if any(_pair_overlap(
+                                actor_pair, r["grader"])
+                                for r in promote_recs
+                                + refuse_recs):
+                            bad("conflicted execution by a "
+                                "verdict's own signer")
+                        if actor_pair[1] != KEEPER:
+                            closed = conflict_closed(
+                                e[1], own[-1])
+                            if any(_pair_overlap(actor_pair, pr)
+                                   for pr in closed):
+                                bad("conflicted execution by "
+                                    "a hand the line closes "
+                                    "out")
+                    else:
+                        if any(_pair_overlap(
+                                actor_pair, r["grader"])
+                                for r in promote_recs):
+                            bad("promote event executed by a "
+                                "grader of the governing "
+                                "verdict")
+                        # Standing (live promote()): the
+                        # keeper, or a birth root of the
+                        # claim; a keeper-born claim is the
+                        # keeper's alone (break 4).
+                        exec_pair = [e[3], e[2]]
+                        if exec_pair[1] != KEEPER:
+                            birth = obs[first_oid[e[1]]][
+                                "roots"] if e[1] in first_oid \
+                                else set()
+                            keeper_born = (
+                                bool(birth) and all(
+                                    tuple(p) == KEEPER_KEYS
+                                    for p in birth)) or (
+                                not birth and e[1] in first_oid
+                                and tuple(obs[first_oid[e[1]]][
+                                    "source_keys"])
+                                == KEEPER_KEYS)
+                            if keeper_born:
+                                bad("promotion of a keeper-born "
+                                    "claim executed by another "
+                                    "hand")
+                            if not any(
+                                    exec_pair[0] == p[0]
+                                    or exec_pair[1] == p[1]
+                                    for p in birth):
+                                bad("promote event executed by "
+                                    "a hand with no standing")
+                    own[-1]["outcome"] = "promoted"
+                # The three duplicate-fate checks
+                # below are the DIRECT road's, replayed
+                # (live promote() consults _duplicate_fate
+                # only when no candidacy of the claim's own
+                # stands live): a claim executing through
+                # the door on a governing verdict of its
+                # OWN live candidacy is not judged by them
+                # -- a duplicate another candidacy closed
+                # may lawfully re-file, win a promote
+                # verdict, and execute, and replay must
+                # not brick it (slice F fix round 1,
+                # Grok's seed-32 break).
+                if not _had_live:
+                    if any(other != e[1] and cands
+                           and cands[-1]["outcome"] is None
+                           and e[1] not in cands[-1].get(
+                               "exited", [])
+                           and (e[1] in cands[-1]["duplicates"]
+                                or _birth_match(birth_pair(other),
+                                                birth_pair(e[1])))
+                           for other, cands in
+                           replay_candidacies.items()):
+                        bad("promote event on a live candidate's "
+                            "duplicate")
+                    if any(other != e[1] and cands
+                           and cands[-1]["outcome"] is None
+                           and e[1] in cands[-1].get("exited", [])
+                           and any(
+                               rec["candidacy"]
+                               == cands[-1]["number"]
+                               and rec["value"] == "refuse"
+                               for rec in replay_verdicts.get(
+                                   other, []))
+                           for other, cands in
+                           replay_candidacies.items()):
+                        # The fate table, replayed (live
+                        # _duplicate_fate): a refusal signed on
+                        # the candidacy after this claim's exit
+                        # closes its road at the signing, not
+                        # at execution (design section 2).
+                        bad("promote event on a duplicate "
+                            "whose road a refusal signed on the "
+                            "candidacy it exited closed")
+                    # The duplicate's fate, replayed (live
+                    # _duplicate_fate): a claim another candidacy
+                    # already closed -- as its recorded duplicate
+                    # or its birth-twin -- does not promote
+                    # (slice C fix round 1, Grok's break 4). A
+                    # withdrawn candidacy closes its duplicate's
+                    # road only where the withdrawal left it
+                    # closed (slice E): the fate table's
+                    # withdrawal row stands as the withdrawal
+                    # left it.
+                    def _dup_closed(other, c):
+                        if c["outcome"] is None:
+                            return False
+                        if e[1] not in c["duplicates"] and not \
+                                _birth_match(birth_pair(other),
+                                             birth_pair(e[1])):
+                            return False
+                        if c["outcome"] == "withdrawn":
+                            sc = state_candidacy(
+                                other, c["number"])
+                            return sc is not None and \
+                                replay_withdrawal_closed(other, sc)
+                        return True
+                    if any(other != e[1] and any(
+                            _dup_closed(other, c) for c in cands)
+                           for other, cands in
+                           replay_candidacies.items()):
+                        bad("promote event on a claim another "
+                            "candidacy already closed as its "
+                            "duplicate")
+                if not _had_live and len(e) == 5 \
+                        and e[2] == "dot":
+                    # A gate crossing, judged (F1, design
+                    # sections 3 and 9): the packet hash
+                    # must be well-formed; with Dot's
+                    # state attached, the crossing must
+                    # stand in the admission record -- no
+                    # record, reject; without the state,
+                    # the crossing stands flagged, not
+                    # settled (pin 32).
+                    if not _is_packet_hash(e[4]):
+                        bad("dot promote event without a "
+                            "packet hash")
+                    if self.gate_state is None:
+                        self._replay_gate_flags[e[1]] = e[4]
+                    elif not self.gate_state \
+                            .gate_crossing_recorded(
+                                e[1], e[4]):
+                        bad("dot promote event with no "
+                            "matching record in Dot's "
+                            "admission state (design "
+                            "section 9: state present, no "
+                            "matching record -- reject)")
+                if not _had_live and len(e) == 5 \
+                        and e[2] != "dot":
+                    # The direct-road standing gate,
+                    # replayed for a v10-shaped event
+                    # (design sections 1 and 3; baseline
+                    # pin 3's substance, slice F): the
+                    # signer is the keeper or a birth
+                    # root of the claim, and a
+                    # keeper-born claim answers to the
+                    # keeper alone. (Execution on a
+                    # verdict carries its own standing
+                    # checks above; legacy events keep
+                    # their historical shape.)
+                    _actor = [e[3], e[2]]
+                    _roots = set()
+                    if e[1] in first_oid:
+                        _roots = {tuple(p) for p in
+                                  obs[first_oid[e[1]]]
+                                  ["roots"]}
+                    _kborn = bool(_roots) and all(
+                        _pair_overlap(list(p), KEEPER_KEYS)
+                        for p in _roots)
+                    if not _kborn and e[1] in first_oid:
+                        _sb = obs[first_oid[e[1]]] \
+                            ["source_keys"]
+                        _kborn = _sb is not None and \
+                            _pair_overlap(list(_sb),
+                                          KEEPER_KEYS) \
+                            and not _roots
+                    _is_root = any(
+                        _pair_overlap(_actor, list(p))
+                        for p in _roots)
+                    if _actor != list(KEEPER_KEYS) and (
+                            (_kborn and not _pair_overlap(
+                                _actor, list(KEEPER_KEYS)))
+                            or (not _kborn and not _is_root)):
+                        bad("promote event signed by a "
+                            "hand with no standing on the "
+                            "direct road (design sections "
+                            "1 and 3)")
                 if e[1] not in promo_pairs:
                     promo_pairs[e[1]] = roots_seen(e[1])
                 roots = roots_seen(e[1])
@@ -2991,6 +6874,9 @@ class Nursery:
                 _, old_key, new_key, source, source_bare, _reason = e
                 if old_key not in replay or new_key not in replay:
                     bad("supersede event before claims exist")
+                if replay_closed(old_key):
+                    bad("supersede event on a claim closed by "
+                        "a live candidacy")
                 old, new = replay[old_key], replay[new_key]
                 if old["status"] == "superseded" \
                         or new["status"] == "superseded" \
@@ -3132,6 +7018,878 @@ class Nursery:
                     pushed.add((source_bare, source, sign))
                 if not pushed:
                     edge_sources.pop(key, None)
+            elif kind == "present":
+                claim = e[1]
+                pair = [e[3], e[2]]
+                if claim not in first_oid:
+                    bad("present event before the claim was "
+                        "observed")
+                if e[2] == "dot":
+                    bad("present event signed by the reserved "
+                        "name")
+                if assoc(claim)["status"] != "quarantine":
+                    bad("present event on a claim not in "
+                        "quarantine")
+                replay_presentations[e[2]] = \
+                    replay_presentations.get(e[2], 0) + 1
+                target = None
+                own = replay_candidacies.get(claim) or []
+                if own and own[-1]["outcome"] is None:
+                    target = own[-1]
+                else:
+                    for other, cands in \
+                            replay_candidacies.items():
+                        if other == claim or not cands or \
+                                cands[-1]["outcome"] is not None:
+                            continue
+                        if _birth_match(birth_pair(claim),
+                                        birth_pair(other)):
+                            if claim in cands[-1].get(
+                                    "exited", []):
+                                # The re-merge bar,
+                                # replayed (live
+                                # present()): a duplicate
+                                # that took the exit does
+                                # not merge into the same
+                                # candidacy twice.
+                                bad("present event re-merges "
+                                    "a duplicate that took "
+                                    "the exit from that "
+                                    "candidacy")
+                            target = cands[-1]
+                            if claim not in target["duplicates"]:
+                                target["duplicates"].append(claim)
+                            break
+                if target is None:
+                    number = len(replay_candidacies.get(
+                        claim, [])) + 1
+                    replay_candidacies.setdefault(
+                        claim, []).append(
+                        {"number": number,
+                         "filer": pair, "contributors": [],
+                         "duplicates": [], "outcome": None})
+                    replay_stage[claim] = 2
+                    replay_open_index[(claim, number)] = index
+                    # The re-filing discipline, replayed
+                    # (live present()): an opening over a
+                    # road a refusal, a mooting or a
+                    # withdrawal closed declares itself on
+                    # the state record -- the refusal named
+                    # by its hash, the newness real against
+                    # the road's baseline packets, the falls
+                    # and their successors exactly the log's,
+                    # and the materiality state the one the
+                    # falls compute. A prior duplicate of
+                    # the refused candidacy, observed before
+                    # it opened, opens as of right instead.
+                    sc = state_candidacy(claim, number)
+                    own_addr = replay_time_addressee(claim)
+                    twin_addr = None
+                    if own_addr is None:
+                        for other in replay_candidacies:
+                            if other == claim or not \
+                                    _birth_match(
+                                        birth_pair(claim),
+                                        birth_pair(other)):
+                                continue
+                            a2 = replay_time_addressee(
+                                other)
+                            if a2 is not None:
+                                twin_addr = (other, a2[0],
+                                             a2[1])
+                                break
+                    addr = (claim, own_addr[0], own_addr[1]) \
+                        if own_addr is not None else twin_addr
+                    sc_ref = (sc or {}).get("refiling")
+                    if addr is None:
+                        if sc_ref is not None:
+                            bad("re-filing record on a "
+                                "candidacy with nothing to "
+                                "answer")
+                    else:
+                        prior_claim, prior_cand, akind = addr
+                        if sc_ref is None:
+                            as_of_right = (
+                                twin_addr is not None
+                                and claim in prior_cand[
+                                    "duplicates"]
+                                and first_obs_index.get(
+                                    claim, index)
+                                < replay_open_index.get(
+                                    (prior_claim,
+                                     prior_cand["number"]),
+                                    index))
+                            if not as_of_right:
+                                bad("presentation opens over "
+                                    "a closed road with no "
+                                    "re-filing record")
+                        else:
+                            if sc_ref["prior_claim"] \
+                                    != prior_claim or \
+                                    sc_ref["prior_candidacy"] \
+                                    != prior_cand["number"] or \
+                                    sc_ref["addressee"] != akind:
+                                bad("re-filing record "
+                                    "answers a different "
+                                    "candidacy than the "
+                                    "road's addressee")
+                            if akind == "refusal" and (
+                                    "refusal" not in prior_cand
+                                    or _packet_version(
+                                        prior_cand["refusal"])
+                                    != sc_ref[
+                                        "prior_refusal_hash"]):
+                                bad("re-filing hash does "
+                                    "not name the standing "
+                                    "refusal")
+                            if akind == "refusal":
+                                cited = [x["claim"] for x in
+                                         prior_cand["refusal"]
+                                         ["citations"]]
+                            elif akind == "mooting":
+                                cited = list(prior_cand[
+                                    "moot"]["citations"])
+                            else:
+                                cited = []
+                            packets = [prior_cand["packet"]]
+                            judged = set()
+                            for owner in {prior_claim,
+                                          claim}:
+                                for c2 in state[
+                                        "candidacies"].get(
+                                        owner, []):
+                                    if "refiling" not in c2:
+                                        continue
+                                    if owner == prior_claim \
+                                            and c2["number"] \
+                                            <= prior_cand[
+                                                "number"]:
+                                        continue
+                                    # Only candidacies
+                                    # already replayed at
+                                    # this index join the
+                                    # baseline: a later
+                                    # re-filing's packet
+                                    # (and its judged
+                                    # falls) is a future
+                                    # this presentation
+                                    # has not seen (slice
+                                    # D fix round 1,
+                                    # Grok's break 2).
+                                    if replay_open_index.get(
+                                            (owner,
+                                             c2["number"]),
+                                            index) >= index:
+                                        continue
+                                    packets.append(
+                                        c2["packet"])
+                                    judged |= set(
+                                        c2["refiling"]
+                                        ["fall_events"])
+                            out_idx = -1
+                            for j in range(index - 1, -1, -1):
+                                ej = state["events"][j]
+                                if ej[0] in (
+                                        "refuse", "moot",
+                                        "withdraw") and \
+                                        ej[1] == prior_claim:
+                                    out_idx = j
+                                    break
+                            falls = [j for j in range(
+                                out_idx + 1, index)
+                                if state["events"][j][0] in (
+                                    "retire", "supersede",
+                                    "contradict")
+                                and state["events"][j][1]
+                                in cited and j not in judged]
+                            if sc_ref["fall_events"] != falls:
+                                bad("re-filing fall events "
+                                    "are not the log's")
+                            succ = sorted({
+                                state["events"][j][2]
+                                for j in falls
+                                if state["events"][j][0]
+                                == "supersede"})
+                            if sc_ref["successors"] != succ:
+                                bad("re-filing successors "
+                                    "are not the falls'")
+                            base_src_pairs = [
+                                tuple(s[0])
+                                for p in packets
+                                for s in p["sources"]]
+                            base_q = {_content_key(s[1])
+                                      for p in packets
+                                      for s in p["sources"]}
+                            base_a = {a for p in packets
+                                      for a in
+                                      p["associations"]}
+                            newness = set()
+                            for s in sc["packet"]["sources"]:
+                                if not any(_pair_overlap(
+                                        tuple(s[0]),
+                                        base)
+                                        for base in
+                                        base_src_pairs):
+                                    newness.add("source")
+                                if _content_key(s[1]) \
+                                        not in base_q:
+                                    newness.add("quote")
+                            for a in sc["packet"][
+                                    "associations"]:
+                                if a not in base_a:
+                                    newness.add("witness")
+                            if falls:
+                                newness.add("standing")
+                            if not set(
+                                    sc_ref["newness"]) \
+                                    <= newness or (
+                                    "standing" in
+                                    sc_ref["newness"]) != bool(
+                                        falls):
+                                bad("re-filing newness the "
+                                    "record does not support")
+                            fell = {state["events"][j][1]
+                                    for j in range(
+                                        out_idx + 1, index)
+                                    if state["events"][j][0]
+                                    in ("retire", "supersede",
+                                        "contradict")
+                                    and state["events"][j][1]
+                                    in cited}
+                            exempt = bool(cited) and bool(
+                                falls) and all(
+                                x in fell for x in cited)
+                            if akind == "withdrawal" or (
+                                    akind == "mooting"
+                                    and prior_cand["moot"][
+                                        "relation"] == "for"):
+                                expected_mat = None
+                            else:
+                                expected_mat = "exempt" \
+                                    if exempt else "pending"
+                            # The state record carries the
+                            # materiality's FINAL value; what
+                            # recomputes here is its value at
+                            # opening -- pending, unless the
+                            # total fall exempted it -- from
+                            # which a reopened verdict or a
+                            # not-reopened ruling may since
+                            # have moved it.
+                            final_mat = sc.get("materiality")
+                            if expected_mat is None:
+                                if final_mat is not None:
+                                    bad("materiality state "
+                                        "does not recompute "
+                                        "from the falls")
+                            elif expected_mat == "exempt":
+                                if final_mat != "exempt":
+                                    bad("materiality state "
+                                        "does not recompute "
+                                        "from the falls")
+                            elif final_mat not in (
+                                    "pending", "reopened",
+                                    "closed"):
+                                bad("materiality state "
+                                    "does not recompute "
+                                    "from the falls")
+                            replay_candidacies[claim][-1][
+                                "materiality"] = expected_mat
+                elif pair != target["filer"] and \
+                        pair not in target["contributors"]:
+                    target["contributors"].append(pair)
+            elif kind == "verdict":
+                claim = e[1]
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    bad("verdict event with no live candidacy")
+                cand = own[-1]
+                grader = [e[4], e[3]]
+                # The live rules, replayed (verdict()): the
+                # reserved name signs nothing, the re-filing
+                # value stands only on a re-filing, an empty
+                # reason digests to nothing, and the conflict
+                # line closes the filer, the roots, the
+                # contributors and the duplicates' roots out
+                # of the grader's chair (slice C fix round 1,
+                # Grok's break 1).
+                if e[3] == "dot" or e[4] == "dot":
+                    bad("verdict event signed by the reserved "
+                        "name")
+                # The materiality discipline, replayed
+                # (live verdict()): while a re-filing's
+                # materiality stands open, the reopened
+                # verdict is the candidacy's only verdict,
+                # its seat barred to the hand that signed
+                # the refusal (or the mooting) it answers;
+                # a reopened verdict anywhere else stands
+                # on nothing (slice D).
+                if cand.get("materiality") == "pending":
+                    if e[2] != "reopened":
+                        bad("verdict event on a candidacy "
+                            "whose materiality stands open")
+                    else:
+                        sc_v = state_candidacy(
+                            claim, cand["number"])
+                        ref_v = (sc_v or {}).get("refiling")
+                        prior_v = state_candidacy(
+                            ref_v["prior_claim"],
+                            ref_v["prior_candidacy"]) \
+                            if ref_v else None
+                        if prior_v is None:
+                            bad("reopened verdict with no "
+                                "re-filing behind it")
+                        barred_v = prior_v["refusal"][
+                            "grader"] if ref_v[
+                                "addressee"] == "refusal" \
+                            else prior_v["moot"]["actor"]
+                        if _pair_overlap(grader, barred_v):
+                            bad("reopened verdict signed "
+                                "by the hand that refused "
+                                "it")
+                        cand["materiality"] = "reopened"
+                elif e[2] == "reopened":
+                    bad("verdict event carries the re-filing "
+                        "value with no materiality standing "
+                        "open")
+                if e[5] == _EMPTY_REASON_DIGEST:
+                    bad("verdict event carries the digest of "
+                        "an empty reason")
+                if any(_pair_overlap(grader, pr)
+                       for pr in conflict_closed(claim, cand)):
+                    bad("verdict event signed by a hand the "
+                        "conflict line closes out")
+                if e[3] == KEEPER:
+                    # The keeper's sole-root recusal, as
+                    # verdict() computes it: one root group,
+                    # and the filer inside it.
+                    groups = []
+                    if claim in first_oid:
+                        for pair in obs[first_oid[claim]][
+                                "roots"]:
+                            pair = list(pair)
+                            if not any(_pair_overlap(
+                                    pair, g) for g in groups):
+                                groups.append(pair)
+                    if len(groups) == 1 and _pair_overlap(
+                            cand["filer"], groups[0]):
+                        bad("verdict event signed by the "
+                            "keeper on a claim filed by its "
+                            "sole root")
+                    if e[2] in ("promote", "refuse"):
+                        # The keeper may not sign a verdict
+                        # that creates a conflict the keeper
+                        # would then judge (live verdict()):
+                        # where the other value already
+                        # governs on this candidacy, the
+                        # keeper's hand stays off (slice C
+                        # fix round 2, Grok's break 2).
+                        proms, refs = \
+                            replay_governing_decisions(
+                                claim, cand)
+                        if (e[2] == "promote" and refs) or (
+                                e[2] == "refuse" and proms):
+                            bad("verdict event signed by "
+                                "the keeper creating a "
+                                "conflict")
+                # The record the event supports carries the
+                # relied-upon refs: each must name material
+                # the packet carries (verdict() validates
+                # them live; the packet only grows, so a ref
+                # honest at signing is present at replay).
+                seen = verdict_event_counts.get(claim, 0)
+                verdict_event_counts[claim] = seen + 1
+                verdict_event_at[(claim, seen)] = index
+                recs = state["verdicts"].get(claim, [])
+                if seen < len(recs):
+                    sc = state_candidacy(claim, cand["number"])
+                    if sc is not None:
+                        srcs = {s[0][1] for s in
+                                sc["packet"]["sources"]}
+                        assocs_p = set(
+                            sc["packet"]["associations"])
+                        for rk, rkey in recs[seen][
+                                "relied_upon"]:
+                            if (rk == "src"
+                                    and rkey not in srcs) or (
+                                    rk == "assoc"
+                                    and rkey not in assocs_p):
+                                bad("verdict record relies "
+                                    "on material the packet "
+                                    "does not carry")
+                replay_verdicts.setdefault(claim, []).append({
+                    "candidacy": cand["number"],
+                    "value": e[2], "grader": grader,
+                    "reason_digest": e[5], "at": seen})
+            elif kind == "moot":
+                claim = e[1]
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    bad("moot event with no live candidacy")
+                cand = own[-1]
+                if cand.get("materiality") == "pending":
+                    bad("moot event on a candidacy whose "
+                        "materiality stands open")
+                settler, relation = e[2], e[3]
+                actor = [e[5], e[4]]
+                if relation not in ("for", "against"):
+                    bad("moot event with an unknown relation")
+                # The live rules, replayed (moot()): the
+                # reserved name signs nothing, an empty reason
+                # digests to nothing, the settler must be a
+                # standing working claim the packet carries,
+                # and the signer stands clear of the filer
+                # (slice C fix round 1, Grok's break 1).
+                if e[4] == "dot" or e[5] == "dot":
+                    bad("moot event signed by the reserved "
+                        "name")
+                if e[6] == _EMPTY_REASON_DIGEST:
+                    bad("moot event carries the digest of an "
+                        "empty reason")
+                if replay[settler]["status"] != "working":
+                    bad("moot event settles on a claim that "
+                        "does not stand working")
+                sc = state_candidacy(claim, cand["number"])
+                if sc is not None and settler not in \
+                        sc["packet"]["associations"]:
+                    bad("moot event settles on a claim the "
+                        "packet does not carry")
+                if _pair_overlap(actor, cand["filer"]):
+                    bad("moot event signed by the filer")
+                state_moot = (sc or {}).get("moot")
+                claim_roots = [list(p) for p in
+                               obs[first_oid[claim]]["roots"]] \
+                    if claim in first_oid else []
+                if relation == "for":
+                    # A root of the claim, a CURRENT decision
+                    # grader on the candidacy, or the keeper
+                    # -- and the executor on the record is
+                    # the signer. The grader's chair is live
+                    # governing()'s (promote_all/refuse_all):
+                    # per-grader latest, stale set aside. A
+                    # grader who replaced their decision
+                    # with a hold no longer stands in it
+                    # (slice C fix round 2, Grok's break 3).
+                    proms, refs = \
+                        replay_governing_decisions(claim, cand)
+                    allowed = actor[1] == KEEPER or any(
+                        _pair_overlap(actor, pr)
+                        for pr in claim_roots) or any(
+                        _pair_overlap(actor, rec["grader"])
+                        for rec in proms + refs)
+                    if not allowed:
+                        bad("moot-for event signed by a hand "
+                            "with no standing to moot it")
+                    executor = actor
+                    if state_moot is not None and not \
+                            _pair_overlap(
+                                state_moot["executor"], actor):
+                        bad("moot-for record names an executor "
+                            "other than its signer")
+                    citations, one_claim = [settler], False
+                else:
+                    # Against: the signer stands clear of the
+                    # whole conflict line, and the executor
+                    # and citations are recomputed as moot()
+                    # computes them -- a birth root of the
+                    # claim or the keeper executes, never the
+                    # signer or the filer, and the citations
+                    # are the settler and the first bearing
+                    # claim.
+                    if any(_pair_overlap(actor, pr)
+                           for pr in conflict_closed(
+                               claim, cand)):
+                        bad("moot-against event signed by a "
+                            "hand the conflict line closes "
+                            "out")
+                    executor = None
+                    if state_moot is not None:
+                        executor = state_moot["executor"]
+                    if executor is None or "dot" in executor \
+                            or _pair_overlap(executor, actor) \
+                            or _pair_overlap(
+                                executor, cand["filer"]):
+                        bad("moot-against record names no "
+                            "lawful executor")
+                    # Standing, as live moot() names it: any
+                    # birth root or the keeper may execute --
+                    # replay accepts the lawful hand the
+                    # record names, never one hand it would
+                    # choose in their place (slice C fix
+                    # round 2, Grok's break 1).
+                    if executor[1] != KEEPER and not any(
+                            _pair_overlap(executor, pr)
+                            for pr in claim_roots):
+                        bad("moot-against executor is not "
+                            "a standing holder")
+                    # Citations, rebuilt as live moot()
+                    # builds them: the settler, then the
+                    # first bearing claim -- the packet's
+                    # working claims less the settler,
+                    # best-proven first; one_claim says the
+                    # settler stands alone (break 1).
+                    pool = []
+                    if sc is not None:
+                        pool = [k for k in
+                                sc["packet"]["associations"]
+                                if k != settler
+                                and k in replay
+                                and replay[k]["status"]
+                                == "working"]
+                    pool.sort(key=lambda k: (
+                        -replay[k]["promotions"], k))
+                    citations = [settler] + pool[:1]
+                    one_claim = len(citations) == 1
+                own[-1]["outcome"] = "mooted"
+                own[-1]["moot"] = {
+                    "settler": settler, "relation": relation,
+                    "actor": actor, "executor": executor,
+                    "citations": citations,
+                    "one_claim": one_claim,
+                    "reason_digest": e[6]}
+            elif kind == "withdraw":
+                claim = e[1]
+                actor = [e[3], e[2]]
+                if e[2] == "dot" or e[3] == "dot":
+                    bad("withdraw event signed by the "
+                        "reserved name")
+                if e[4] == _EMPTY_REASON_DIGEST:
+                    bad("withdraw event carries the digest "
+                        "of an empty reason")
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    # No candidacy of its own: the event may
+                    # be a DUPLICATE EXIT (design section 2,
+                    # slice F) -- the duplicate's root
+                    # withdrawing it from another claim's
+                    # live candidacy, whose records the exit
+                    # rides. The live rules, replayed
+                    # (withdraw_duplicate()): prior only,
+                    # no promote or refuse verdict signed
+                    # yet, the materiality not pending, the
+                    # signer a birth root of the duplicate,
+                    # no root twice, and the proviso -- no
+                    # root of the duplicate is a root or
+                    # the filer of the live candidacy.
+                    host = None
+                    for other, cands in \
+                            replay_candidacies.items():
+                        if other == claim or not cands or \
+                                cands[-1]["outcome"] is not None:
+                            continue
+                        if claim in cands[-1]["duplicates"]:
+                            host = (other, cands[-1])
+                            break
+                    if host is None:
+                        bad("withdraw event with no live "
+                            "candidacy")
+                    other, cand = host
+                    if cand.get("materiality") == "pending":
+                        bad("duplicate-exit event on a "
+                            "candidacy whose materiality "
+                            "stands open")
+                    opened = replay_open_index.get(
+                        (other, cand["number"]))
+                    if claim not in first_obs_index or \
+                            opened is None or \
+                            first_obs_index[claim] >= opened:
+                        bad("duplicate-exit event for a "
+                            "late copy: the exit belongs to "
+                            "a prior duplicate")
+                    if any(rec["candidacy"] == cand["number"]
+                           and rec["value"] in ("promote",
+                                                "refuse")
+                           for rec in replay_verdicts.get(
+                               other, [])):
+                        bad("duplicate-exit event after a "
+                            "promote or refuse verdict was "
+                            "signed on the candidacy")
+                    groups = replay_root_groups(claim)
+                    mine = None
+                    for members in groups:
+                        if any(_pair_overlap(actor, list(p))
+                               for p in members):
+                            mine = members
+                            break
+                    if mine is None:
+                        bad("duplicate-exit event by a "
+                            "hand that is not a birth root "
+                            "of the duplicate")
+                    shared = [tuple(cand["filer"])]
+                    for members in replay_root_groups(other):
+                        shared.extend(tuple(p)
+                                      for p in members)
+                    if any(_pair_overlap(list(p), list(s))
+                           for members in groups
+                           for p in members for s in shared):
+                        bad("duplicate-exit event for a "
+                            "duplicate whose root is a root "
+                            "or the filer of the live "
+                            "candidacy: the proviso (design "
+                            "sections 1 and 2)")
+                    done = [x for x in cand.get("exits", [])
+                            if x["duplicate"] == claim]
+                    if any(any(_pair_overlap(w["actor"],
+                                             list(p))
+                               for p in mine) for w in done):
+                        bad("duplicate-exit event repeats a "
+                            "root's withdrawal")
+                    cand.setdefault("exits", []).append(
+                        {"duplicate": claim,
+                         "actor": actor,
+                         "reason_digest": e[4]})
+                    done = [x for x in cand["exits"]
+                            if x["duplicate"] == claim]
+                    if groups and all(
+                            any(any(_pair_overlap(
+                                        w["actor"], list(p))
+                                    for p in members)
+                                for w in done)
+                            for members in groups):
+                        cand["duplicates"].remove(claim)
+                        cand.setdefault("exited", []).append(
+                            claim)
+                    continue
+                cand = own[-1]
+                # The live rules, replayed (withdraw()):
+                # the reserved name signs nothing, an empty
+                # reason digests to nothing, the signer is
+                # a birth root of the claim, no root
+                # withdraws twice, and the candidacy ends
+                # only when every root group has withdrawn
+                # (slice E).
+                if cand.get("materiality") == "pending":
+                    bad("withdraw event on a candidacy "
+                        "whose materiality stands open")
+                groups = replay_root_groups(claim)
+                mine = None
+                for members in groups:
+                    if any(_pair_overlap(actor, list(p))
+                           for p in members):
+                        mine = members
+                        break
+                if mine is None:
+                    bad("withdraw event by a hand that is "
+                        "not a birth root of the claim")
+                done = cand.setdefault("withdrawals", [])
+                if any(any(_pair_overlap(
+                        w["actor"], list(p)) for p in mine)
+                        for w in done):
+                    bad("withdraw event repeats a root's "
+                        "withdrawal")
+                done.append({"actor": actor,
+                             "reason_digest": e[4]})
+                if groups and all(
+                        any(any(_pair_overlap(
+                            w["actor"], list(p))
+                            for p in members)
+                            for w in done)
+                        for members in groups):
+                    cand["outcome"] = "withdrawn"
+            elif kind == "refuse":
+                claim = e[1]
+                ground = e[2]
+                executor = [e[4], e[3]]
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    bad("refuse event with no live candidacy")
+                cand = own[-1]
+                # The live rules, replayed (refuse()): the
+                # reserved name executes nothing, no refusal
+                # lands while a materiality stands open, the
+                # record in state carries the governing
+                # verdict's grader and digest, and the
+                # grounds -- citations or mechanics --
+                # recompute from the packet and the standing
+                # of the moment (slice D).
+                if e[3] == "dot" or e[4] == "dot":
+                    bad("refuse event signed by the reserved "
+                        "name")
+                if cand.get("materiality") == "pending":
+                    bad("refuse event on a candidacy whose "
+                        "materiality stands open")
+                sc = state_candidacy(claim, cand["number"])
+                srec = (sc or {}).get("refusal")
+                if srec is None:
+                    bad("refuse event with no refusal "
+                        "record in state")
+                if srec["ground"] != ground or \
+                        srec["executor"] != executor or \
+                        srec["reason_digest"] != e[5]:
+                    bad("refusal record does not match its "
+                        "event")
+                proms, refs = replay_governing_decisions(
+                    claim, cand)
+                if not refs:
+                    bad("refuse event with no governing "
+                        "refuse verdict")
+                gov_r = refs[-1]
+                full_v = state["verdicts"].get(claim, [])
+                at = gov_r.get("at")
+                full_rec = full_v[at] if isinstance(
+                    at, int) and 0 <= at < len(full_v) else None
+                if full_rec is None or full_rec["ground"] \
+                        != ground or srec["grader"] \
+                        != full_rec["grader"] or \
+                        srec["reason_digest"] \
+                        != full_rec["reason_digest"]:
+                    bad("refusal record does not carry the "
+                        "governing verdict")
+                claim_roots = [list(p) for p in
+                               obs[first_oid[claim]]["roots"]] \
+                    if claim in first_oid else []
+                if proms:
+                    if any(_pair_overlap(
+                            executor, r["grader"])
+                            for r in proms + refs):
+                        bad("conflicted refusal executed "
+                            "by a verdict's own signer")
+                    if executor[1] != KEEPER and any(
+                            _pair_overlap(executor, pr)
+                            for pr in conflict_closed(
+                                claim, cand)):
+                        bad("conflicted refusal executed "
+                            "by a hand the line closes out")
+                else:
+                    if any(_pair_overlap(
+                            executor, r["grader"])
+                            for r in refs):
+                        bad("refusal executed by its "
+                            "grader")
+                    if executor[1] != KEEPER:
+                        if not any(
+                                executor[0] == p[0]
+                                or executor[1] == p[1]
+                                for p in claim_roots):
+                            bad("refusal executed by a "
+                                "hand with no standing")
+                        if _pair_overlap(
+                                executor, cand["filer"]):
+                            bad("refusal executed by the "
+                                "filer")
+                    elif _pair_overlap(
+                            executor, cand["filer"]) and \
+                            not replay_keeper_only_roots(
+                                claim):
+                        bad("refusal executed by the "
+                            "filer without the keeper-born "
+                            "exception")
+                for other in replay:
+                    if other != claim and replay[other][
+                            "status"] == "working" and \
+                            _birth_match(birth_pair(claim),
+                                         birth_pair(other)):
+                        bad("refuse event on an exact "
+                            "duplicate of a standing claim")
+                if ground == "merits":
+                    pool = [k for k in sc["packet"][
+                        "associations"]
+                        if k in replay and replay[k][
+                            "status"] == "working"]
+                    pool.sort(key=lambda k: (
+                        -replay[k]["promotions"], k))
+                    expected = [{
+                        "claim": k, "drawer": "working",
+                        "promotions": replay[k][
+                            "promotions"]}
+                        for k in pool[:2]]
+                    if not expected or srec["citations"] \
+                            != expected or srec["one_claim"] \
+                            != (len(expected) == 1) or \
+                            srec["mechanics"] != []:
+                        bad("refusal citations do not "
+                            "recompute from the shelf of "
+                            "the moment")
+                    for cited in expected:
+                        roots_c = [list(p) for p in obs[
+                            first_oid[cited["claim"]]][
+                                "roots"]] if cited["claim"] \
+                            in first_oid else []
+                        if any(_pair_overlap(executor, pr)
+                               for pr in roots_c):
+                            bad("refusal executed by a "
+                                "root of a claim it cites")
+                else:
+                    if srec["citations"] != [] or \
+                            srec["one_claim"]:
+                        bad("inadmissibility refusal "
+                            "carrying citations")
+                    latest_m = {}
+                    for line in sc["packet"]["mechanics"]:
+                        latest_m[line["check"]] = line
+                    fails = [latest_m[k] for k in (
+                        "containment", "fidelity")
+                        if latest_m.get(k, {}).get(
+                            "result") == "fail"]
+                    if srec["mechanics"] != fails:
+                        bad("refusal mechanics do not "
+                            "recompute from the packet's "
+                            "latest lines")
+                if srec["packet_version"] != _packet_version(
+                        sc["packet"]):
+                    bad("refusal record's packet version "
+                        "does not recompute")
+                # The source-gone wait, replayed (live
+                # _source_wait): the refusal may not
+                # execute over a relied-upon source that
+                # died after its verdict was signed (slice
+                # E).
+                if replay_source_wait(claim, cand, full_rec):
+                    bad("refuse event executed over a "
+                        "source-gone wait: a source the "
+                        "verdict relied upon stood flagged "
+                        "gone, unre-signed and unre-checked")
+                own[-1]["outcome"] = "refused"
+                own[-1]["refusal"] = srec
+            elif kind == "not_reopened":
+                claim = e[1]
+                actor = [e[3], e[2]]
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    bad("not_reopened event with no live "
+                        "candidacy")
+                cand = own[-1]
+                # The live rules, replayed (not_reopened()):
+                # the ruling stands only on a candidacy
+                # whose materiality is open, signed clear of
+                # the conflict line and of the hand that
+                # signed the refusal (or mooting) it answers
+                # (slice D).
+                if e[2] == "dot" or e[3] == "dot":
+                    bad("not_reopened event signed by the "
+                        "reserved name")
+                if e[4] == _EMPTY_REASON_DIGEST:
+                    bad("not_reopened event carries the "
+                        "digest of an empty reason")
+                if cand.get("materiality") != "pending":
+                    bad("not_reopened event on a candidacy "
+                        "whose materiality does not stand "
+                        "open")
+                if any(_pair_overlap(actor, pr)
+                       for pr in conflict_closed(claim, cand)):
+                    bad("not_reopened event signed by a "
+                        "hand the conflict line closes out")
+                sc = state_candidacy(claim, cand["number"])
+                srec = (sc or {}).get("not_reopened")
+                if srec is None or srec["actor"] != actor \
+                        or srec["reason_digest"] != e[4]:
+                    bad("not-reopened record does not "
+                        "match its event")
+                ref_n = (sc or {}).get("refiling")
+                prior_n = state_candidacy(
+                    ref_n["prior_claim"],
+                    ref_n["prior_candidacy"]) if ref_n else None
+                if prior_n is None:
+                    bad("not_reopened event with no "
+                        "re-filing behind it")
+                barred_n = prior_n["refusal"]["grader"] \
+                    if ref_n["addressee"] == "refusal" \
+                    else prior_n["moot"]["actor"]
+                if _pair_overlap(actor, barred_n):
+                    bad("not_reopened event signed by the "
+                        "hand that refused it")
+                own[-1]["outcome"] = "not_reopened"
+                own[-1]["not_reopened"] = srec
+                cand["materiality"] = "closed"
             elif kind == "decay_edges":
                 try:
                     rate = float(e[1])
@@ -3191,6 +7949,9 @@ class Nursery:
                 rests.setdefault(dep, set()).add(base)
             elif kind == "retire":
                 _, claim, source, source_bare, reason, deps_s = e
+                if replay_closed(claim):
+                    bad("retire event on a claim closed by a "
+                        "live candidacy")
                 a = assoc(claim)
                 if a["status"] in ("superseded", "retired"):
                     bad("retire event on a claim that cannot "
@@ -3250,6 +8011,12 @@ class Nursery:
                 retrieve_events += 1
             else:
                 bad(f"unknown event {kind!r} in replay")
+            for _a in note_shelf_claims:
+                _w = _a in replay \
+                    and replay[_a]["status"] == "working"
+                if _w != shelf_working[_a]:
+                    shelf_transitions[_a].append((index, _w))
+                    shelf_working[_a] = _w
         if any(pending_bridges.values()):
             bad("bridge merge missing from history at end of replay")
         if retrieve_events != state["retrievals"]:
@@ -3276,6 +8043,191 @@ class Nursery:
                     or r["retired_reason"] \
                     != a.get("retired_reason", ""):
                 bad(f"history does not replay to association {key!r}")
+        for key, a in assocs.items():
+            if replay_stage.get(key, 1) != a.get("stage", 1):
+                bad(f"history does not replay to the stage of "
+                    f"{key!r}")
+        def _candidacy_shape(c):
+            mo = c.get("moot")
+            return {"number": c["number"], "filer": c["filer"],
+                    "contributors": c["contributors"],
+                    "duplicates": c["duplicates"],
+                    "outcome": c["outcome"],
+                    "moot": None if mo is None else {
+                        "settler": mo["settler"],
+                        "relation": mo["relation"],
+                        "actor": mo["actor"],
+                        "executor": mo["executor"],
+                        "citations": mo["citations"],
+                        "one_claim": mo["one_claim"],
+                        "reason_digest": mo["reason_digest"]},
+                    # Refusal and the materiality ruling are
+                    # derived by their replay branches from
+                    # the events and compared whole, like the
+                    # moot record; the re-filing record,
+                    # materiality state and mechanics ride
+                    # state under the fault layer, as the
+                    # packet does. Notes ride state too --
+                    # bound by the fault layer to their
+                    # verdict, ground, actor and packet
+                    # version, and proven against the
+                    # replayed shelf window above (slice D
+                    # fix round 2). Withdrawals are derived
+                    # by their replay branch from the
+                    # withdraw events and compared on actor
+                    # and digest; the reason text rides
+                    # state, bound by the fault layer to its
+                    # digest (slice E).
+                    "refusal": c.get("refusal"),
+                    "not_reopened": c.get("not_reopened"),
+                    "withdrawals": [
+                        {"actor": w["actor"],
+                         "reason_digest": w["reason_digest"]}
+                        for w in c.get("withdrawals") or []],
+                    # Duplicate exits are derived by the
+                    # withdraw branch's exit path from the
+                    # withdraw events and compared on the
+                    # duplicate, the actor and the digest;
+                    # the reason text rides state, bound by
+                    # the fault layer to its digest, and
+                    # the exited list is derived whole
+                    # (slice F).
+                    "exits": [
+                        {"duplicate": x["duplicate"],
+                         "actor": x["actor"],
+                         "reason_digest": x["reason_digest"]}
+                        for x in c.get("exits") or []],
+                    "exited": list(c.get("exited") or [])}
+        if {k: [_candidacy_shape(c) for c in v]
+                for k, v in replay_candidacies.items() if v} != \
+                {k: [_candidacy_shape(c) for c in v]
+                 for k, v in state["candidacies"].items() if v}:
+            bad("history does not replay to candidacies")
+        if replay_presentations != state["presentations"]:
+            bad("presentations do not match present events")
+        for key, lst in state["verdicts"].items():
+            derived = replay_verdicts.get(key, [])
+            if len(derived) != len(lst) or any(
+                    (d["candidacy"], d["value"],
+                     tuple(d["grader"]), d["reason_digest"])
+                    != (r["candidacy"], r["value"],
+                        tuple(r["grader"]), r["reason_digest"])
+                    for d, r in zip(derived, lst)):
+                bad(f"verdicts of {key!r} do not match "
+                    f"verdict events")
+        for key in replay_verdicts:
+            if key not in state["verdicts"]:
+                bad(f"verdict events on {key!r} hold no "
+                    f"records in state")
+        # Refusal-attempt notes, replayed (slice D fix
+        # round 2, Grok's break 1): the fault layer binds
+        # each note to its verdict, its ground, its actor
+        # and its packet version; the empty shelf is
+        # temporal, and this walk is the only reader that
+        # can prove it. The note's verdict governed from
+        # its own event until a later verdict on the
+        # candidacy by an overlapping grader replaced
+        # it. The note is refused only when the record
+        # PROVES the shelf never stood empty in that
+        # window: every present on the claim or a
+        # birth-twin at or before the verdict (a packet
+        # changes only at a present, so the final packet
+        # is then the window's packet), and the packet's
+        # associations between them covering the whole
+        # window with working intervals. Where a present
+        # inside the window may have grown the packet
+        # past the note's own version, the shelf of the
+        # attempt's moment is not provable from the
+        # record, and the note stands; a note bound to
+        # the final packet is excused by no present,
+        # because the packet it names is the packet the
+        # proof reads (slice D fix round 3).
+        _n_events = len(state["events"])
+        for key, lst in state["candidacies"].items():
+            for c in lst:
+                for note in c.get("notes") or []:
+                    recs_n = state["verdicts"].get(key, [])
+                    ordinal = None
+                    for i, r in enumerate(recs_n):
+                        if r["candidacy"] == c["number"] \
+                                and r["value"] == "refuse" \
+                                and r["ground"] \
+                                == note["ground"] \
+                                and r["grader"] \
+                                == note["grader"] \
+                                and r["reason_digest"] \
+                                == note["reason_digest"]:
+                            ordinal = i
+                            break
+                    if ordinal is None:
+                        bad("refusal-attempt note names "
+                            "no refuse verdict")
+                    start = verdict_event_at.get(
+                        (key, ordinal))
+                    if start is None:
+                        bad("refusal-attempt note's "
+                            "verdict has no event")
+                    end = _n_events
+                    for j in range(ordinal + 1,
+                                   len(recs_n)):
+                        if recs_n[j]["candidacy"] \
+                                == c["number"] \
+                                and _pair_overlap(
+                                    recs_n[j]["grader"],
+                                    note["grader"]):
+                            nxt = verdict_event_at.get(
+                                (key, j))
+                            if nxt is not None:
+                                end = nxt
+                            break
+                    _bp = birth_pair(key)
+                    group = birth_groups.get(
+                        _bp[1], {key}) if _bp is not None \
+                        else {key}
+                    last_present = -1
+                    for g in group:
+                        for p in present_indices_by_claim \
+                                .get(g, []):
+                            if p > last_present:
+                                last_present = p
+                    # The skip is the proof's relaxation,
+                    # and it reaches only a note whose own
+                    # packet a later present may have grown
+                    # past: a note bound to the final
+                    # packet names the packet as it finally
+                    # stands, so every association the
+                    # proof reads was already in the packet
+                    # the note was written against, and a
+                    # post-verdict merge -- one that added
+                    # a source only, say -- excuses nothing
+                    # (slice D fix round 3, Grok's break).
+                    if last_present > start and \
+                            note["packet_version"] != \
+                            _packet_version(c["packet"]):
+                        continue
+                    ivs = []
+                    for a in c["packet"]["associations"]:
+                        cur = None
+                        for idx, w in shelf_transitions.get(
+                                a, []):
+                            if w and cur is None:
+                                cur = idx
+                            elif not w and cur is not None:
+                                ivs.append((cur, idx))
+                                cur = None
+                        if cur is not None:
+                            ivs.append((cur, _n_events))
+                    ivs.sort()
+                    covered = start
+                    for s_iv, e_iv in ivs:
+                        if s_iv > covered:
+                            break
+                        covered = max(covered, e_iv)
+                    if covered >= end:
+                        bad("refusal-attempt note on a "
+                            "candidacy whose shelf never "
+                            "stood empty under its "
+                            "verdict")
         if [[dep, base] for dep in sorted(rests)
                 for base in sorted(rests[dep])] != state["rests"]:
             bad("history does not replay to rests")
@@ -3332,11 +8284,36 @@ class Nursery:
             bad("state nested too deeply")
         if set(state) != {"version", "config", "observations",
                           "associations", "edges", "edge_sources",
-                          "events", "retrievals", "rests"}:
+                          "events", "retrievals", "rests", "mark",
+                          "candidacies", "presentations",
+                          "verdicts"}:
             bad("state keys")
         if type(state["version"]) is not int or \
                 state["version"] != SNAPSHOT_VERSION:
             raise ValueError("snapshot version mismatch: refusing")
+        # Joint 3 header mark (inside the hashed state): events
+        # before it keep their legacy shapes, events at or after
+        # it carry the v10 shapes. Two invariants, locked in the
+        # design (Grok, confirmation round): the mark sits inside
+        # its own log, and rollback never crosses it -- a marked
+        # nursery takes only its own mark's snapshots with at
+        # least the marked history, and a nursery holding mark-0
+        # events may not adopt a migrated snapshot at all:
+        # migration enters through a fresh Nursery.
+        if not isinstance(state["events"], list):
+            bad("events must be a list")
+        mark = state["mark"]
+        if type(mark) is not int or not 0 <= mark <= len(state["events"]):
+            bad("mark outside its log")
+        if self._mark > 0:
+            if mark != self._mark or len(state["events"]) < self._mark:
+                raise ValueError(
+                    "rollback across the migration mark: refusing")
+        elif self.events and mark != 0:
+            raise ValueError(
+                "a nursery holding mark-0 events may not adopt a "
+                "migrated snapshot: migration enters through a "
+                "fresh Nursery")
         if not isinstance(state["config"], dict) or \
                 state["config"] != self._config() or any(
                 type(state["config"][k]) is not type(v)
@@ -3358,6 +8335,19 @@ class Nursery:
         type_fault = _snapshot_type_fault(state)
         if type_fault is not None:
             bad(type_fault)
+        for key, lst in state["candidacies"].items():
+            if key not in assocs or not lst:
+                bad(f"candidacies of unknown or empty claim "
+                    f"{key!r}")
+        for key, lst in state["verdicts"].items():
+            if key not in assocs or not lst:
+                bad(f"verdicts of unknown or empty claim "
+                    f"{key!r}")
+            for r in lst:
+                if r["candidacy"] > len(
+                        state["candidacies"].get(key, [])):
+                    bad(f"a verdict on {key!r} names a "
+                        f"candidacy that does not stand")
         for key in assocs:
             if _label(key, "claim_key") != key:
                 bad("claim_key not canonical")
@@ -3495,15 +8485,29 @@ class Nursery:
                         and v.get("status") == "retired"}
         seen_obs = []
         for key, a in assocs.items():
+            # The gate flag (slice F) rides either shape while
+            # it stands, on the retired_reason precedent; its
+            # VALUE is not trusted from the record -- rollback
+            # derives the flags from the log and the gate
+            # state attached, and the derivation wins.
             if not isinstance(a, dict) or set(a) not in (
                     {"status", "observation_ids", "contradictions",
                      "promotions", "demotions", "superseded_by",
                      "supersedes", "consumed_roots", "disputed_from",
-                     "margin_demoted"},
+                     "margin_demoted", "stage"},
                     {"status", "observation_ids", "contradictions",
                      "promotions", "demotions", "superseded_by",
                      "supersedes", "consumed_roots", "disputed_from",
-                     "margin_demoted", "retired_reason"}):
+                     "margin_demoted", "stage", "gate_flag"},
+                    {"status", "observation_ids", "contradictions",
+                     "promotions", "demotions", "superseded_by",
+                     "supersedes", "consumed_roots", "disputed_from",
+                     "margin_demoted", "retired_reason", "stage"},
+                    {"status", "observation_ids", "contradictions",
+                     "promotions", "demotions", "superseded_by",
+                     "supersedes", "consumed_roots", "disputed_from",
+                     "margin_demoted", "retired_reason", "stage",
+                     "gate_flag"}):
                 bad(f"association {key!r} shape")
             if a["status"] not in STATUSES:
                 bad(f"unknown status {a['status']!r}")
@@ -3608,6 +8612,33 @@ class Nursery:
                         required |= anc_consumed
                         allowed |= anc_consumed
                     stack += assocs[anc]["supersedes"]
+            # Retirement inheritance is the second channel
+            # (live _inherit_retired, driven by retire() and
+            # by observe()): a claim sharing a content key
+            # with a retired claim carries the retired claim's
+            # spent roots in its own consumed set. The
+            # supersession recursion does not reach them, so
+            # without this credit every honest retirement
+            # beside a content-sharing claim failed this
+            # check -- a gap standing since joint 2, exposed
+            # when slice C fix round 1 (Grok's break 9) first
+            # let such a retirement happen live.
+            own_content = {_content_key(obs[i]["content"])
+                           for i in ids if i in obs}
+            for other_key, other_a in assocs.items():
+                if other_key == key or not isinstance(
+                        other_a, dict) or other_a.get(
+                        "status") != "retired" or not isinstance(
+                        other_a.get("consumed_roots"), list):
+                    continue
+                other_ids = other_a.get("observation_ids") or []
+                if own_content & {_content_key(
+                        obs[i]["content"]) for i in other_ids
+                        if i in obs}:
+                    allowed |= {tuple(p) for p in
+                                other_a["consumed_roots"]
+                                if isinstance(p, list)
+                                and len(p) == 2}
             consumed = a["consumed_roots"]
             if not isinstance(consumed, list) or \
                     [list(p) for p in sorted(consumed_pairs)] != consumed or \
@@ -3794,16 +8825,25 @@ class Nursery:
         demote_capacity = {key: 0 for key in assocs}
         supersede_events = {}
         retire_events = {}
-        for e in state["events"]:
+        for idx, e in enumerate(state["events"]):
             kind = e[0]
-            if kind == "observe" and len(e) == 4:
-                _, oid, claim, source = e
+            legacy = idx < mark
+            if kind == "observe" and len(e) == (4 if legacy else 5):
+                _, oid, claim, source = e[:4]
                 if oid not in obs or obs[oid]["claim_key"] != claim \
                         or obs[oid]["source_id"] != source \
-                        or oid in observe_events:
+                        or oid in observe_events \
+                        or (not legacy and e[4]
+                            != obs[oid]["source_keys"][0]):
                     bad("observe event does not match observation")
                 observe_events[oid] = e
-            elif kind == "promote" and len(e) == 2 and e[1] in assocs:
+            elif kind == "promote" and len(e) == (2 if legacy else 5) \
+                    and e[1] in assocs \
+                    and (legacy or (_key_pair_ok((e[3], e[2]))
+                                    and ((e[2] == "dot"
+                                          and _is_packet_hash(e[4]))
+                                         or (e[2] != "dot"
+                                             and e[4] == "")))):
                 promote_events[e[1]] = promote_events.get(e[1], 0) + 1
             elif kind == "bridge_merge" and len(e) == 3 \
                     and e[1] in assocs and _label(e[2], "root") == e[2]:
@@ -3878,8 +8918,50 @@ class Nursery:
                     bad("consolidate event strength")
             elif kind == "retrieve" and len(e) == 1:
                 pass
-            elif kind == "decay_edges" and len(e) == 3 \
-                    and _label(e[2], "source") == e[2]:
+            elif kind == "present" and len(e) == 4 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])):
+                pass
+            elif kind == "verdict" and len(e) == 6 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and e[2] in ("promote", "refuse", "hold",
+                                 "reopened") \
+                    and _key_pair_ok((e[4], e[3])) \
+                    and _is_packet_hash(e[5]):
+                pass
+            elif kind == "moot" and len(e) == 7 \
+                    and not legacy \
+                    and e[1] in assocs and e[2] in assocs \
+                    and e[3] in ("for", "against") \
+                    and _key_pair_ok((e[5], e[4])) \
+                    and _is_packet_hash(e[6]):
+                pass
+            elif kind == "refuse" and len(e) == 6 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and e[2] in ("merits", "inadmissibility") \
+                    and _key_pair_ok((e[4], e[3])) \
+                    and _is_packet_hash(e[5]):
+                pass
+            elif kind == "not_reopened" and len(e) == 5 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])) \
+                    and _is_packet_hash(e[4]):
+                pass
+            elif kind == "withdraw" and len(e) == 5 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])) \
+                    and _is_packet_hash(e[4]):
+                pass
+            elif kind == "decay_edges" \
+                    and len(e) == (3 if legacy else 4) \
+                    and ((legacy and _label(e[2], "source") == e[2])
+                         or (not legacy
+                             and _key_pair_ok((e[3], e[2])))):
                 try:
                     _bounded(float(e[1]), 0.0, 1.0, "rate")
                 except ValueError:
@@ -3947,7 +9029,9 @@ class Nursery:
                         tuple(p) for p in a["consumed_roots"]),
                     disputed_from=a["disputed_from"],
                     margin_demoted=a["margin_demoted"],
-                    retired_reason=a.get("retired_reason", ""))
+                    stage=a["stage"],
+                    retired_reason=a.get("retired_reason", ""),
+                    gate_flag=a.get("gate_flag", ""))
                 for key, a in assocs.items()}
             edges = {(a, b): float(w)
                      for a, b, w in state["edges"]}
@@ -3964,6 +9048,11 @@ class Nursery:
             target.edges = edges
             target.edge_sources = edge_sources
             target.events = events
+            target._candidacies = copy.deepcopy(
+                state["candidacies"])
+            target._presentations = dict(state["presentations"])
+            target._verdicts = copy.deepcopy(state["verdicts"])
+            target._mark = state["mark"]
             target.retrievals = retrievals
             target.rests = rests
 
@@ -3988,6 +9077,19 @@ class Nursery:
                 bad("working inside Hopfield margin of a rival "
                     "or degenerate (Invariant 7e, live veto)")
         _load(self)
+        # Gate flags are replay-derived, never snapshot-
+        # carried (F1, design section 9): replay judged
+        # every dot crossing in the log against the gate
+        # state attached HERE -- absent, and the crossing
+        # stands flagged; present with a matching record,
+        # and it settled; present without one, and the
+        # rollback already refused above. The loaded
+        # nursery's flags are the derivation's, so a
+        # snapshot's recorded flag can neither launder a
+        # crossing the record rejects nor hold a flag the
+        # verification clears.
+        for key, a in self.associations.items():
+            a.gate_flag = self._replay_gate_flags.get(key, "")
         # The transition log rides beside the hashed state (it is
         # audit, not state: replay cannot rebuild signatures the
         # events never carried). A snapshot that carries one
@@ -4024,7 +9126,7 @@ def migrate_legacy_snapshot(snapshot):
     left pointing at superseded tombstones, duplicate edge
     entries from a supersede migration that appended instead of
     merging -- is refused there forever unless someone chooses
-    to run it through here. There are six repairs, each logged
+    to run it through here. There are seven repairs, each logged
     in the returned action list, so an empty list means the
     migration changed nothing at all:
 
@@ -4061,6 +9163,37 @@ def migrate_legacy_snapshot(snapshot):
           label already canonical is left alone -- including an
           "α" the old fold produced from an iota-subscript
           spelling, which is not guessed back.
+    (vii) packet source pairs (version 10 only; slice D fix
+          round 2): a packet source entry written before fix
+          round 2 carries only the full key, [full, quote];
+          the v10 format carries the canonical (bare, full)
+          pair on the entry -- the pair is part of the same
+          v10 bump, not a new version, so a pre-fix v10
+          snapshot is repaired here rather than refused.
+          The pair is derived from the stored full key the
+          way every derivation in this helper is: (full,
+          full), exact for every key but one born of the
+          iota subscript, whose bare key the old shape
+          destroyed; such a key (it holds an iota) is logged
+          as untraceable_source_pair and keeps only its full
+          key, never a guessed bare key. Converting a packet
+          changes its version hash: a refusal record's
+          packet_version is recomputed exactly (a refused
+          candidacy's packet never grows again), and so is
+          any verdict's or note's that names the converted
+          packet whole; any other packet_version in the
+          candidacy's records names an earlier packet state
+          whose converted hash cannot be recomputed from
+          what the snapshot carries, and the migration
+          refuses rather than change its meaning.
+    (viii) packet source-flag lists (version 10 only;
+          slice E): slice E gave every packet a
+          "source_flags" list from birth, so a v10
+          snapshot written before the slice carries
+          packets without one. The repair gives the
+          packet its empty list and recomputes the
+          packet versions under (vii)'s discipline
+          exactly.
 
     A version-6, version-7 or version-8 snapshot is converted
     first, logged as migrate_version. Version 8 differs from the
@@ -4123,10 +9256,11 @@ def _migrate_legacy_snapshot(snapshot):
         refuse("snapshot hash mismatch: integrity failure, "
                "migration does not launder hashes")
     state = copy.deepcopy(snapshot["state"])
-    if state.get("version") not in (6, 7, 8, SNAPSHOT_VERSION):
+    if state.get("version") not in (6, 7, 8, 9, SNAPSHOT_VERSION):
         refuse(f"snapshot version {state.get('version')!r}: repairs "
                f"are state repairs at version {SNAPSHOT_VERSION}, "
-               "with conversion paths from versions 6, 7 and 8 only")
+               "with conversion paths from versions 6, 7, 8 "
+               "and 9 only")
     config = state.get("config")
     if not isinstance(config, dict):
         refuse("config missing")
@@ -4157,8 +9291,26 @@ def _migrate_legacy_snapshot(snapshot):
     # key. Events gain their actor bare keys the same derived way.
     pre_actions = []
     old_version = state.get("version")
-    if old_version != SNAPSHOT_VERSION:
-        flagged, ambiguous = set(), set()
+    if old_version != SNAPSHOT_VERSION and "mark" in state:
+        refuse("a legacy snapshot carries a mark: versions "
+               "before 10 never wrote one, and migration does "
+               "not launder it into the v10 stamp")
+    if old_version != SNAPSHOT_VERSION and (
+            "candidacies" in state or "presentations" in state
+            or "verdicts" in state
+            or any(isinstance(a, dict) and "stage" in a
+                   for a in assocs.values())):
+        refuse("a legacy snapshot carries joint 3 state: "
+               "versions before 10 never wrote candidacies, "
+               "presentations, verdicts or a stage, and "
+               "migration does not launder them into v10")
+    flagged, ambiguous = set(), set()
+    # Version 9 skips the conversion block entirely: its shapes
+    # ARE the legacy shapes v10 replay accepts before the mark,
+    # so nothing is derived and no event changes shape. The tail
+    # below stamps the version and the mark (and keeps its rests:
+    # v9 wrote them, the older versions never did).
+    if old_version != SNAPSHOT_VERSION and old_version != 9:
 
         def _derive(label):
             if isinstance(label, str):
@@ -4254,7 +9406,17 @@ def _migrate_legacy_snapshot(snapshot):
             state["events"] = converted
     if old_version != SNAPSHOT_VERSION:
         state["version"] = SNAPSHOT_VERSION
-        state["rests"] = []
+        if old_version != 9:
+            state["rests"] = []
+        if not isinstance(state.get("events"), list):
+            refuse("events must be a list")
+        state["mark"] = len(state["events"])
+        state.setdefault("candidacies", {})
+        state.setdefault("presentations", {})
+        state.setdefault("verdicts", {})
+        for _a in assocs.values():
+            if isinstance(_a, dict):
+                _a.setdefault("stage", 1)
         pre_actions = [
             ("migrate_version", old_version, SNAPSHOT_VERSION)] + [
             ("untraceable_label", label) for label in sorted(flagged)] + [
@@ -4432,12 +9594,19 @@ def _migrate_legacy_snapshot(snapshot):
     # reasons, consolidate strengths, decay rates, resolve
     # dispositions -- are not labels and are never rewritten.
     _EVENT_LABEL_FIELDS = {
-        "observe": (1, 2, 3), "promote": (1,),
+        "observe": (1, 2, 3, 4), "promote": (1, 2, 3),
+        "present": (1, 2, 3), "verdict": (1, 3, 4),
+        "moot": (1, 2, 4, 5), "refuse": (1, 3, 4),
+        "not_reopened": (1, 2, 3),
+        # Slice E's withdraw kind: claim and the actor's
+        # two keys are labels; the reason digest (index
+        # 4) is not, like the digests above.
+        "withdraw": (1, 2, 3),
         "bridge_merge": (1, 2), "bridge_demote": (1,),
         "demote_margin": (1, 2), "restore_margin": (1,),
         "contradict": (1, 2, 3, 4), "resolve": (1, 2, 3, 4),
         "supersede": (1, 2, 3, 4), "consolidate": (1, 2, 3, 4),
-        "consolidate_echo": (1, 2, 3, 4), "decay_edges": (2,),
+        "consolidate_echo": (1, 2, 3, 4), "decay_edges": (2, 3),
         "retrieve": (),
         # Joint 2 kinds. The retire reason (index 4) and the
         # dependents element (index 5) are not labels and are
@@ -4544,6 +9713,149 @@ def _migrate_legacy_snapshot(snapshot):
             a["status"] = "quarantine"
             actions.append(("demote_unearned_working", key,
                             "working", "quarantine"))
+    # (vii): packet source pairs, v10 inputs only (see the
+    # docstring). Runs after the label refold, so the stored
+    # full keys it derives pairs from are canonical.
+    if old_version == SNAPSHOT_VERSION:
+        for claim, lst in (state.get("candidacies")
+                           or {}).items():
+            if not isinstance(lst, list):
+                continue
+            for c in lst:
+                if not isinstance(c, dict):
+                    continue
+                pkt = c.get("packet")
+                if not isinstance(pkt, dict) \
+                        or not isinstance(
+                            pkt.get("sources"), list):
+                    continue
+                srcs = pkt["sources"]
+                if not any(isinstance(s, list)
+                           and len(s) == 2
+                           and isinstance(s[0], str)
+                           for s in srcs):
+                    continue
+                old_pv = _packet_version(pkt)
+                converted = 0
+                new_srcs = []
+                for s in srcs:
+                    if isinstance(s, list) \
+                            and len(s) == 2 \
+                            and isinstance(s[0], str) \
+                            and isinstance(s[1], str):
+                        new_srcs.append([[s[0], s[0]],
+                                         s[1]])
+                        converted += 1
+                        if "ι" in s[0]:
+                            actions.append((
+                                "untraceable_source_pair",
+                                claim, s[0]))
+                    else:
+                        new_srcs.append(s)
+                if not converted:
+                    continue
+                pkt["sources"] = new_srcs
+                new_pv = _packet_version(pkt)
+                actions.append(("packet_source_pairs",
+                                claim, converted))
+
+                def _repv(have, what):
+                    if have == old_pv:
+                        return new_pv
+                    refuse(
+                        f"packet_source_pairs: {what} "
+                        f"of {claim!r} names an earlier "
+                        f"packet state the conversion "
+                        f"cannot recompute")
+                for r in state.get("verdicts", {}).get(
+                        claim, []):
+                    if isinstance(r, dict) \
+                            and r.get("candidacy") \
+                            == c.get("number") \
+                            and isinstance(
+                                r.get("packet_version"),
+                                str):
+                        r["packet_version"] = _repv(
+                            r["packet_version"],
+                            "a verdict's packet version")
+                rec = c.get("refusal")
+                if isinstance(rec, dict) \
+                        and isinstance(
+                            rec.get("packet_version"), str):
+                    rec["packet_version"] = _repv(
+                        rec["packet_version"],
+                        "the refusal's packet version")
+                for note in c.get("notes") or []:
+                    if isinstance(note, dict) \
+                            and isinstance(note.get(
+                                "packet_version"), str):
+                        note["packet_version"] = _repv(
+                            note["packet_version"],
+                            "a note's packet version")
+    # (viii): packet source-flag lists, v10 inputs only.
+    # Slice E gave every packet a "source_flags" list
+    # from birth; a v10 snapshot written before the slice
+    # carries packets without one. The repair gives the
+    # packet its (empty) flag list and recomputes the
+    # packet versions that named the packet without it,
+    # under (vii)'s discipline exactly: a version naming
+    # the converted packet whole is recomputed, and any
+    # other names an earlier packet state the conversion
+    # cannot recompute -- migration refuses rather than
+    # change its meaning.
+    if old_version == SNAPSHOT_VERSION:
+        for claim, lst in (state.get("candidacies")
+                           or {}).items():
+            if not isinstance(lst, list):
+                continue
+            for c in lst:
+                if not isinstance(c, dict):
+                    continue
+                pkt = c.get("packet")
+                if not isinstance(pkt, dict) \
+                        or "source_flags" in pkt \
+                        or not isinstance(
+                            pkt.get("sources"), list):
+                    continue
+                old_pv = _packet_version(pkt)
+                pkt["source_flags"] = []
+                new_pv = _packet_version(pkt)
+                actions.append(("packet_source_flags",
+                                claim, c.get("number")))
+
+                def _repv8(have, what):
+                    if have == old_pv:
+                        return new_pv
+                    refuse(
+                        f"packet_source_flags: {what} "
+                        f"of {claim!r} names an earlier "
+                        f"packet state the conversion "
+                        f"cannot recompute")
+                for r in state.get("verdicts", {}).get(
+                        claim, []):
+                    if isinstance(r, dict) \
+                            and r.get("candidacy") \
+                            == c.get("number") \
+                            and isinstance(
+                                r.get("packet_version"),
+                                str):
+                        r["packet_version"] = _repv8(
+                            r["packet_version"],
+                            "a verdict's packet version")
+                rec = c.get("refusal")
+                if isinstance(rec, dict) \
+                        and isinstance(
+                            rec.get("packet_version"), str):
+                    rec["packet_version"] = _repv8(
+                        rec["packet_version"],
+                        "the refusal's packet version")
+                for note in c.get("notes") or []:
+                    if isinstance(note, dict) \
+                            and isinstance(note.get(
+                                "packet_version"), str):
+                        note["packet_version"] = _repv8(
+                            note["packet_version"],
+                            "a note's packet version")
     blob = json.dumps(state, sort_keys=True,
                       allow_nan=False).encode()
     migrated = {"sha256": hashlib.sha256(blob).hexdigest(),

@@ -735,6 +735,23 @@ class DotRanker:
         self._token = hashlib.sha256(os.urandom(32)).hexdigest()
         self._writer = GradeLedgerWriter(ledger_path, self._token,
                                          hmac_key=hmac_key)
+        # Joint 3, slice F (F1): Dot's state is the gate's
+        # state. Attaching it to the nursery is what makes
+        # this Dot the gate's holder: a dot crossing is
+        # judged -- live at the promote boundary, and in
+        # replay at rollback -- against the admission
+        # record kept here, in the grade ledger beside the
+        # admissions themselves. The crossings table
+        # records each gate crossing BEFORE it is signed,
+        # so the record the nursery checks already stands
+        # when the check runs.
+        self.nursery.gate_state = self
+        self._writer.db.execute(
+            "CREATE TABLE IF NOT EXISTS gate_crossings ("
+            "claim_key TEXT NOT NULL, "
+            "packet_hash TEXT NOT NULL, "
+            "PRIMARY KEY (claim_key, packet_hash))")
+        self._writer.db.commit()
         self._pending = {}       # finding_id -> Finding
         self._admitted = {}      # finding_id -> receipt row
         self._echo_seen = set()  # echo keys already admitted/pending
@@ -1245,25 +1262,101 @@ class DotRanker:
         row["corroboration_exact"] = _exact
         return row
 
-    def promote(self, claim_key):
-        """Nursery provenance gate alone. Ranking never calls this.
+    # -- the gate (joint 3, slice F: F1) ---------------------------------
 
-        Promotion requires standing (supersede fence, fix round
-        4): the gate executes the act on the claim's birth
-        root's standing -- the first observation's source, when
-        that birth minted a root -- and the nursery's log signs
-        that root, as a creator graduating their claim on the
-        gate's verdict. A claim born without roots (a
-        parents=None first observation) is the keeper's to
-        promote, and the gate names her."""
+    def gate_packet_hash(self, claim_key):
+        """The gate packet's hash for a claim: the sha256 of
+        the canonical JSON of the claim's admission rows'
+        entry hashes, in ledger order -- the hash of the
+        gate-checked packet this claim crossed on. None
+        when Dot's ledger holds no admission for the claim:
+        a claim Dot never admitted has no gate packet, and
+        no crossing may sign for it."""
+        rows = self._writer.db.execute(
+            "SELECT entry_hash FROM grade_ledger "
+            "WHERE claim_id = ? AND rubric LIKE "
+            "'dot-choke-v1:%' ORDER BY seq",
+            (claim_key,)).fetchall()
+        if not rows:
+            return None
+        return hashlib.sha256(json.dumps(
+            [r[0] for r in rows]).encode("utf-8")).hexdigest()
+
+    def gate_crossing_recorded(self, claim_key, packet_hash):
+        """Whether Dot's admission record holds this
+        crossing: the claim crossed on this packet hash,
+        recorded in Dot's state before the signing. The
+        nursery's gate judgement -- live and in replay --
+        reads exactly this."""
+        row = self._writer.db.execute(
+            "SELECT 1 FROM gate_crossings WHERE "
+            "claim_key = ? AND packet_hash = ?",
+            (claim_key, packet_hash)).fetchone()
+        return row is not None
+
+    def promote(self, claim_key):
+        """The gate crossing (joint 3, slice F: F1).
+        Ranking never calls this.
+
+        The gate signs as dot -- a third standing holder,
+        bounded to gate-checked claims: the claim must
+        stand in Dot's admission record, the crossing is
+        written into Dot's state under the gate packet's
+        hash so the nursery's own gate check can read it
+        while the crossing is judged, and the nursery's
+        log carries the event under dot's name with that
+        hash on it. The gate borrows no hand's standing:
+        the birth-root borrowing of the earlier joints
+        is over. Road closures still bind the crossing --
+        a live candidacy, a standing refusal, the claim's
+        own outcomes -- exactly as they bind any key.
+
+        The record stands only for a crossing that
+        EXECUTES (slice F fix round 1, Grok's gate
+        break): a crossing the road refuses, or whose
+        call raises, leaves no row behind -- a standing
+        record of an unexecuted crossing would let a
+        later direct promote signing as dot pass the
+        gate check on a crossing the gate never carried
+        through, and would settle a replayed snapshot
+        against a crossing that never happened. A row
+        an earlier executed crossing already recorded
+        under the same hash is that crossing's own
+        record and is never deleted by a later attempt."""
         claim_key = _label(claim_key, "claim_key")
-        actor = KEEPER
-        for obs in self.nursery.observations.values():
-            if obs.claim_key == claim_key:
-                if obs.roots:
-                    actor = obs.source_keys[1]
-                break
-        return self.nursery.promote(claim_key, actor=actor)
+        packet_hash = self.gate_packet_hash(claim_key)
+        if packet_hash is None:
+            raise ValueError(
+                "no admission record in Dot's state for "
+                "this claim: the gate signs only crossings "
+                "it has checked (design section 3)")
+        existed = self.gate_crossing_recorded(
+            claim_key, packet_hash)
+        self._writer.db.execute(
+            "INSERT OR IGNORE INTO gate_crossings "
+            "(claim_key, packet_hash) VALUES (?, ?)",
+            (claim_key, packet_hash))
+        self._writer.db.commit()
+
+        def _unrecord():
+            if not existed:
+                self._writer.db.execute(
+                    "DELETE FROM gate_crossings WHERE "
+                    "claim_key = ? AND packet_hash = ?",
+                    (claim_key, packet_hash))
+                self._writer.db.commit()
+
+        try:
+            result = self.nursery.promote(
+                claim_key, actor="dot",
+                packet_hash=packet_hash)
+        except Exception:
+            _unrecord()
+            raise
+        if not (isinstance(result, dict)
+                and result.get("eligible")):
+            _unrecord()
+        return result
 
     # -- Dot ranking: read-only salience, decomposition visible ----------
     def rank(self, cue_elements=(), *, now=0.0, seed_claims=(), limit=None):
