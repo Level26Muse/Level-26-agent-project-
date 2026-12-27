@@ -456,6 +456,7 @@ def _snapshot_type_fault(state):
                     or not all(
                         isinstance(s, list) and len(s) == 2
                         and _pair_of_str(s[0])
+                        and "dot" not in s[0]
                         and isinstance(s[1], str) and s[1].strip()
                         for s in packet["sources"]) \
                     or not all(isinstance(a, str)
@@ -498,6 +499,15 @@ def _snapshot_type_fault(state):
             elif c.get("outcome") == "mooted":
                 return (f"candidacy of {key!r} is malformed: "
                         f"a mooted outcome without a moot record")
+
+            # The packet's own (identity pair, quote)
+            # entries, for the membership half of the
+            # round-8 hardening in _mech_line_ok below:
+            # the packet's sources stood their own
+            # structural check above, so each entry is
+            # a [pair, quote] list here.
+            _packet_entries = {
+                (tuple(s[0]), s[1]) for s in packet["sources"]}
 
             def _mech_line_ok(line):
                 if not isinstance(line, dict):
@@ -550,6 +560,22 @@ def _snapshot_type_fault(state):
                 # (_pass_line_counts), so an old
                 # snapshot replays without crashing and
                 # its discharges are re-judged.
+                # Fix round 8 (Grok's break 2) hardens
+                # the identity's shape and reach: the
+                # pair must be a canonical key pair
+                # (_key_pair_ok), not any two strings;
+                # and a line that is not a pass must
+                # name an (identity, quote) entry the
+                # packet itself carries, so a forged
+                # off-packet identity on a fail or a
+                # could-not-run line -- the lines no
+                # discharge judge ever re-reads -- is
+                # refused here, at the fault layer. A
+                # pass line's membership keeps its
+                # round-7 proof at the judges
+                # (_joint_pass_at), where a discharge
+                # claimed on a forged identity already
+                # fails the recompute (pin FG41).
                 if keys in ({
                         "check", "result", "checker", "code",
                         "canon", "source_id", "quote"},
@@ -558,11 +584,15 @@ def _snapshot_type_fault(state):
                          "location", "source_id", "quote"}):
                     receipt = line["check"] in (
                         "containment", "fidelity") \
-                        and _pair_of_str(line["source_id"]) \
+                        and _key_pair_ok(line["source_id"]) \
                         and "dot" not in line["source_id"] \
                         and isinstance(line["quote"], str) \
                         and bool(line["quote"].strip()) \
-                        and len(line["quote"]) <= 10000
+                        and len(line["quote"]) <= 10000 \
+                        and (line["result"] == "pass"
+                             or (tuple(line["source_id"]),
+                                 line["quote"])
+                             in _packet_entries)
                     if receipt and "source_version" in keys:
                         receipt = _identity_has_substance(
                             line["source_version"]) \
@@ -5634,6 +5664,24 @@ class Nursery:
                     "packet sources are (source_id, quote) pairs")
             sid, quote = entry
             skeys = _label_keys(sid, "source_id")
+            if "dot" in skeys:
+                # The reserved name stands on no packet
+                # as a source (fix round 8, Grok's break
+                # 1): F1 ruled the gate signs as dot, a
+                # third standing holder, bounded, and
+                # baseline pin 21 (section 10) stands --
+                # dot never appears as root, filer or
+                # grader. A source folding to dot would
+                # put the reserved name inside the very
+                # evidence the gate itself judges, so
+                # the door refuses it here, fail-closed
+                # under the key equivalence, and
+                # _snapshot_type_fault refuses it in a
+                # stored packet the same way.
+                raise ValueError(
+                    "'dot' is reserved: the gate signs "
+                    "under that name, and no packet "
+                    "carries it as a source (slice F)")
             if not isinstance(quote, str) or not quote.strip() \
                     or len(quote) > 10000:
                 raise ValueError(

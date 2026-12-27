@@ -6724,6 +6724,169 @@ def pin_fg42_honest_pair_source_spelled_two_ways():
           m._own_pass_on_record("twin-h"))
 
 
+def pin_fg43_dot_never_a_packet_source():
+    # Grok's break 1 on fix round 7, closed in fix
+    # round 8: the "dot" divergence. On 0ab2aab,
+    # present() and record_mechanics accepted "dot"
+    # as a packet source and copied ["dot", "dot"]
+    # onto the line's identity, while _mech_line_ok
+    # refused "dot" in a stored identity -- so an
+    # honest nursery's own snapshot failed rollback.
+    # Two directions were open; the house took the
+    # reservation's. F1 was ruled Dec 25, 2026: the
+    # gate signs as dot, a third standing holder,
+    # bounded -- "dot" is RESERVED with all case and
+    # Unicode folds -- and baseline pin 21 (section
+    # 10) stands: dot never appears as root, filer,
+    # or grader. A source named dot would put the
+    # reserved name inside the very evidence the
+    # gate itself judges, so the name is barred as
+    # a packet source, at the door and in a stored
+    # packet alike; the other arm (letting a stored
+    # identity carry it) was NOT taken, and the
+    # record says why. FAILS on 0ab2aab at the
+    # first check: the door there let Grok's repro
+    # filing through, and only rollback objected.
+    for spelling in ("dot", "Dot", "ｄｏｔ"):
+        n = Nursery()
+        n.observe("a1", "alpha", "fire is hot", "src-1",
+                  parents=(), observed_at=1.0)
+        check(f"pinFG43: present() refuses a packet "
+              f"source folding to the reserved name "
+              f"({spelling!r}): the gate's name stands "
+              f"on no packet as a source",
+              _raises(lambda: n.present(
+                  "alpha", actor="filer-1",
+                  sources=[(spelling, "fire is hot")]),
+                  "reserved"))
+    # The honest round-trip that broke, with a
+    # lawful source standing where Grok's repro put
+    # the reserved one: observe, present, one
+    # passing source check carrying its whole
+    # receipt, snapshot, rollback -- clean.
+    n = Nursery()
+    n.observe("a1", "alpha", "fire is hot", "src-1",
+              parents=(), observed_at=1.0)
+    n.present("alpha", actor="filer-1",
+              sources=[("src-1", "fire is hot")])
+    n.record_mechanics(
+        "alpha", check="containment", result="pass",
+        actor="checker-1", code="m1", canon="c1",
+        source="src-1", source_version="v1",
+        location="p.1")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFG43: the honest round-trip that "
+          "broke on 0ab2aab round-trips clean with "
+          "a lawful source in the repro's place",
+          m.candidacies("alpha")[-1]["packet"]
+          ["mechanics"][0]["source_id"]
+          == ["src-1", "src-1"])
+    # Replay arm: a stored packet carrying a
+    # dot-folding source is refused at rollback --
+    # the fault layer and the door now read the
+    # reservation the same way.
+    def dot_source(state):
+        for c in state["candidacies"]["alpha"]:
+            c["packet"]["sources"][0][0] = ["dot", "dot"]
+    snap = _forge_snap(n, dot_source)
+    check("pinFG43: replay: a stored packet "
+          "carrying the reserved name as a source "
+          "is refused at rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "malformed"))
+
+
+def _fg44_scene(result):
+    """One lawful source on the packet, one
+    identity-bearing source-check line of the
+    given result standing on it, its whole
+    receipt recorded."""
+    n = Nursery()
+    n.observe("a1", "alpha", "fire is hot", "src-1",
+              parents=(), observed_at=1.0)
+    n.present("alpha", actor="filer-1",
+              sources=[("src-1", "fire is hot")])
+    n.record_mechanics(
+        "alpha", check="containment", result=result,
+        actor="checker-1", code="m1", canon="c1",
+        source="src-1", source_version="v1",
+        location="p.1")
+    return n
+
+
+def pin_fg44_source_id_canonical_and_on_packet():
+    # Grok's break 2 on fix round 7, closed in fix
+    # round 8: the validation hole. _mech_line_ok
+    # read a stored identity with _pair_of_str --
+    # any two strings -- so a snapshot whose hash
+    # was honestly recomputed could carry a
+    # malformed or non-canonical source_id on a
+    # line no discharge judge ever re-reads (a fail
+    # line, or a pass standing alone with no
+    # discharge claimed), and rollback accepted
+    # all six of his mutations. The fault layer now
+    # requires the canonical key-pair shape
+    # (_key_pair_ok) on every identity, and packet
+    # membership for the lines the judges do not
+    # re-read. FAILS on 0ab2aab at the first
+    # mutation: every one of the six was accepted
+    # there.
+    mutations = [
+        ("an empty pair", ["", ""]),
+        ("a pair of spaces", [" ", " "]),
+        ("an unfolded pair", ["UPPER", "UPPER"]),
+        ("an over-long pair", ["a" * 200, "a" * 200]),
+        ("a mismatched pair", ["src-a", "src-b"]),
+        ("a pair with a newline", ["a\nb", "a\nb"]),
+    ]
+    # (scene label, the line's result): a fail line,
+    # and a pass line standing alone on a candidacy
+    # claiming no discharge -- Grok's "pending"
+    # line. No judge re-reads either at rollback;
+    # the fault layer is their only reader, on both
+    # heads.
+    for scene, result in (("fail", "fail"),
+                          ("pending", "pass")):
+        for tag, mut in mutations:
+            def edit(state, mut=mut):
+                for c in state["candidacies"]["alpha"]:
+                    c["packet"]["mechanics"][0][
+                        "source_id"] = list(mut)
+            snap = _forge_snap(_fg44_scene(result), edit)
+            check(f"pinFG44: a {scene} line carrying "
+                  f"{tag} as its source_id, the hash "
+                  f"honestly recomputed, is refused "
+                  f"at rollback",
+                  _raises(lambda: Nursery().rollback(snap),
+                          "malformed"))
+    # The membership half: a canonical pair that
+    # names no source the packet carries, forged
+    # onto a fail line, is refused at the fault
+    # layer too -- not only inside _joint_pass_at,
+    # which a fail line never reaches.
+    def off_packet(state):
+        for c in state["candidacies"]["alpha"]:
+            c["packet"]["mechanics"][0]["source_id"] = [
+                "ghost-src", "ghost-src"]
+    snap = _forge_snap(_fg44_scene("fail"), off_packet)
+    check("pinFG44: a fail line carrying a "
+          "canonical identity the packet does not "
+          "carry is refused at rollback by the "
+          "membership check",
+          _raises(lambda: Nursery().rollback(snap),
+                  "malformed"))
+    # Controls: both scenes, unmutated, round-trip.
+    for result in ("fail", "pass"):
+        m = Nursery()
+        m.rollback(_fg44_scene(result).snapshot())
+        check(f"pinFG44: control: the unmutated "
+              f"{result} scene round-trips clean",
+              m.candidacies("alpha")[-1]["packet"]
+              ["mechanics"][0]["source_id"]
+              == ["src-1", "src-1"])
+
+
 def _fh_refused_c1():
     """Grok's repro base (fix round 3): a working
     shelf, and c1 -- 'sky is blue' filed from src1 --
@@ -7864,6 +8027,8 @@ if __name__ == "__main__":
     pin_fg40_two_quotes_one_source_no_discharge()
     pin_fg41_line_naming_a_source_not_on_the_packet()
     pin_fg42_honest_pair_source_spelled_two_ways()
+    pin_fg43_dot_never_a_packet_source()
+    pin_fg44_source_id_canonical_and_on_packet()
     pin_fh1_third_twin_direct_road()
     pin_fh2_third_twin_replay_agrees()
     pin_fh3_forged_discharge_post_present_root()
