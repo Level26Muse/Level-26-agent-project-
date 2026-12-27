@@ -5171,6 +5171,1777 @@ def pin_fx4_retired_dot_claim_keeps_its_flag():
           and not home.gate_flagged("alpha"))
 
 
+# --- Slice F fix round 2 pins (FG): two settled items,
+# Dec 27, 2026. Item 1 is a defect repair under design
+# section 3 and baseline pin 21: the reserved name "dot"
+# was barred at most signing doors but not at observe()
+# (which let it mint a fence root), retire(), or a sweep
+# of further doors (Claude's settlement reply; the probes
+# on c82212f). Item 2 builds Amendment 8 (Claude's
+# sentence, adopted by Patrick's ruling, Dec 27, 2026):
+# a duplicate does not inherit an inadmissibility refusal
+# if its own quote passes containment and fidelity in its
+# own source -- judged, as the refusal's own grounds are,
+# from the latest mechanics lines on the duplicate's OWN
+# candidacies' packets. The pins that price new behaviour
+# FAIL on c82212f, each for the reason it names; the guard
+# pins (inheritance standing where the amendment does not
+# reach) hold on both heads. ------
+
+
+def _forge_snap(n, edit):
+    """A snapshot of n with state's records rewritten by
+    edit(state) and the hash honestly recomputed: the
+    forged-state idiom of the earlier pins."""
+    import copy, hashlib, json
+    snap = copy.deepcopy(n.snapshot())
+    edit(snap["state"])
+    blob = json.dumps(snap["state"], sort_keys=True,
+                      allow_nan=False).encode()
+    snap["sha256"] = hashlib.sha256(blob).hexdigest()
+    return snap
+
+
+def pin_fg1_observe_dot_root_barred():
+    for spelling in ("dot", "Dot", "ｄｏｔ", "doţ"):
+        n = Nursery()
+        check(f"pinFG1: observe(source_id={spelling!r}, "
+              "parents=()) is refused at the boundary: "
+              "the reserved name mints no fence root "
+              "(design section 3, baseline pin 21)",
+              _raises(lambda: n.observe(
+                  "o1", "alpha", "the sky is blue", spelling,
+                  parents=(), observed_at=1.0), "reserved"))
+
+
+def pin_fg15_observe_dot_independent_child():
+    # Split out of FG1 in fix round 2b, at Claude's ask:
+    # the second root-minting position gets its own
+    # number, and its own fail-on-c82212f record (the
+    # independent child succeeded there; see BUILD.md).
+    n = born(Nursery())
+    check("pinFG15: an independent child observed under "
+          "the reserved name adds no root of it either: "
+          "observe()'s parents+independent minting "
+          "position is barred like parents=()",
+          _raises(lambda: n.observe(
+              "o2", "alpha", "the sky is blue", "dot",
+              parents=("o1",), independent=True,
+              observed_at=2.0), "reserved"))
+
+
+def pin_fg2_observe_dot_label_unruled():
+    # UNRULED, pending Patrick: the parents=None position
+    # is a provenance label, not a signature -- the text
+    # reserves the name from all callers and states no
+    # exception, so keeping the label needs his ruling.
+    # This pin prices TODAY'S behaviour (the label rides,
+    # no root is minted) as it stands; a passing pin here
+    # is not his answer.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "dot",
+              parents=None, observed_at=1.0)
+    check("pinFG2 (unruled, pending Patrick): a "
+          "parents=None observation under the reserved "
+          "name rides as a provenance label and mints no "
+          "root -- today's behaviour, pinned as it stands",
+          n.roots_for("alpha") == frozenset()
+          and n.observations["o1"].source_id == "dot"
+          and n.observations["o1"].roots == frozenset())
+
+
+def pin_fg3_retire_dot_reserved():
+    n = born(Nursery())
+    check("pinFG3: retire(source_id='dot') meets the "
+          "reservation itself, not an authority error: "
+          "its source_id is the signing actor",
+          _raises(lambda: n.retire(
+              "alpha", source_id="dot", reason="clearing"),
+              "reserved"))
+    check("pinFG3: request_retirement(source_id='dot') "
+          "meets the reservation itself",
+          _raises(lambda: n.request_retirement(
+              "alpha", source_id="dot", reason="clearing"),
+              "reserved"))
+
+
+def pin_fg4a_contradict_dot():
+    n = born(Nursery())
+    check("pinFG4a: contradict(source_id='dot') is "
+          "refused at the boundary: dot's only act is "
+          "the gate-checked promote crossing (design "
+          "section 3)",
+          _raises(lambda: n.contradict(
+              "alpha", "x1", "I doubt it", source_id="dot"),
+              "reserved"))
+
+
+def pin_fg4b_consolidate_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4b: consolidate(source_id='dot') is "
+          "refused at the boundary",
+          _raises(lambda: n.consolidate(
+              "alpha", "beta", source_id="dot",
+              strength=0.5), "reserved"))
+
+
+def pin_fg4c_decay_edges_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    n.consolidate("alpha", "beta", source_id="root-a",
+                  strength=0.5)
+    check("pinFG4c: decay_edges(source_id='dot') is "
+          "refused at the boundary",
+          _raises(lambda: n.decay_edges(
+              0.5, source_id="dot"), "reserved"))
+
+
+def pin_fg4d_resolve_dot():
+    n = born(Nursery())
+    n.contradict("alpha", "x1", "doubt", source_id="root-a")
+    check("pinFG4d: resolve(source_id='dot') meets the "
+          "reservation itself, not an authority error",
+          _raises(lambda: n.resolve(
+              "alpha", "x1", source_id="dot",
+              disposition="false_alarm"), "reserved"))
+
+
+def pin_fg4e_rest_on_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4e: rest_on(source_id='dot') meets the "
+          "reservation itself, not an authority error",
+          _raises(lambda: n.rest_on(
+              "alpha", "beta", source_id="dot"),
+              "reserved"))
+
+
+def pin_fg4f_request_resolution_dot():
+    n = born(Nursery())
+    n.contradict("alpha", "x1", "doubt", source_id="root-a")
+    check("pinFG4f: request_resolution(source_id='dot') "
+          "meets the reservation itself, not an authority "
+          "error",
+          _raises(lambda: n.request_resolution(
+              "alpha", "x1", source_id="dot",
+              reason="please answer it"), "reserved"))
+
+
+def pin_fg4g_request_supersession_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4g: request_supersession(source_id="
+          "'dot') meets the reservation itself, not a "
+          "standing error",
+          _raises(lambda: n.request_supersession(
+              "alpha", "beta", source_id="dot",
+              reason="replace it"), "reserved"))
+
+
+def pin_fg4h_supersede_dot():
+    n = born(Nursery())
+    n.observe("o2", "beta", "the grass is green", "root-b",
+              parents=(), observed_at=1.0)
+    check("pinFG4h: supersede(source_id='dot') meets "
+          "the reservation itself, not a fence error",
+          _raises(lambda: n.supersede(
+              "alpha", "beta", source_id="dot",
+              reason="replace it"), "reserved"))
+
+
+def _fg_dot_root_edit(state):
+    o = state["observations"]["o1"]
+    o["source_id"] = "dot"
+    o["source_keys"] = ["dot", "dot"]
+    o["roots"] = [["dot", "dot"]]
+    for e in state["events"]:
+        if e[0] == "observe":
+            e[3] = "dot"
+            e[4] = "dot"
+
+
+def pin_fg5_replay_observe_dot_root():
+    snap = _forge_snap(born(Nursery()), _fg_dot_root_edit)
+    check("pinFG5: a snapshot whose birth observation "
+          "mints a root under the reserved name refuses "
+          "rollback: no dot root stands in replay either "
+          "(design section 3; the house's snapshots hold "
+          "no dot root -- fix round 2's scan)",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg6_replay_retire_request_dot():
+    def edit(state):
+        _fg_dot_root_edit(state)
+        state["events"].append(
+            ["retire_request", "alpha", "dot", "dot",
+             "clearing"])
+    snap = _forge_snap(born(Nursery()), edit)
+    check("pinFG6: a retirement request signed by the "
+          "reserved name, standing on a forged dot root, "
+          "refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+    def edit2(state):
+        state["events"].append(
+            ["retire_request", "alpha", "dot", "dot",
+             "clearing"])
+    snap2 = _forge_snap(born(Nursery()), edit2)
+    check("pinFG6: a retirement request signed by the "
+          "reserved name refuses rollback on an honest "
+          "state too, by the reservation, not by "
+          "authority",
+          _raises(lambda: Nursery().rollback(snap2),
+                  "reserved"))
+
+
+def pin_fg7_replay_contradict_dot():
+    def edit(state):
+        a = state["associations"]["alpha"]
+        a["status"] = "disputed"
+        a["disputed_from"] = "quarantine"
+        a["contradictions"] = {"x1": {
+            "reason": "doubt", "source_id": "dot",
+            "source_keys": ["dot", "dot"]}}
+        state["events"].append(
+            ["contradict", "alpha", "x1", "dot", "dot"])
+    snap = _forge_snap(born(Nursery()), edit)
+    check("pinFG7: a contradiction signed by the "
+          "reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def _fg_refused_twin(ground):
+    """The stranger's filing: claim text filed under
+    wrong-src and refused on the given ground. A working
+    shelf stands for the merits arm's citations.
+    Returns (nursery, refusal_record)."""
+    n = Nursery()
+    n.observe("s0", "shelf", "water is wet", "eve",
+              parents=(), observed_at=0.1)
+    n.observe("s0b", "shelf", "water is wet", "frank",
+              parents=(), observed_at=0.2)
+    n.promote("shelf", actor="eve")
+    n.observe("s1", "twin-s", "fire is hot", "wrong-src",
+              parents=(), observed_at=1.0)
+    n.present("twin-s", actor="stranger",
+              sources=[("wrong-src", "fire is hot")],
+              associations=["shelf"]
+              if ground == "merits" else ())
+    if ground == "inadmissibility":
+        n.record_mechanics(
+            "twin-s", check="containment", result="fail",
+            actor="checker-1", code="mech-v1",
+            canon="fold-v1")
+    n.verdict("twin-s", value="refuse", actor="grader-a",
+              ground=ground, reason="it does not stand")
+    ref = n.refuse("twin-s", actor="keeper")["refusal"]
+    return n, ref
+
+
+def _fg_honest_copy(n, ref, mechanics, actor="checker-1"):
+    """The honest copy H: observed after the twin's
+    refusal, presented as a section-5 re-filing (the
+    only road the unamended code leaves it), carrying
+    the given mechanics lines on its own packet, then
+    ENDED, so H's own packet stands as H's own record
+    for the exemption's judgment. The ending follows
+    the record (fix round 2b): where the lines
+    complete an independent pass against an
+    inadmissibility refusal, the discharge has already
+    answered the materiality and not-reopened has
+    nothing to rule on, so the candidacy ends by its
+    birth root's withdrawal; where they do not, it
+    ends ruled not-reopened -- the ended outcome the
+    addressee walk skips, so the twin's refusal is
+    the addressee again for H's next road. The
+    mechanics lines are recorded by `actor` (whose
+    hand records the pass is the condition-2
+    question)."""
+    from nursery import _packet_version
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot", "real-src-2",
+              parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the same words, from the source "
+                   "that holds them")
+    for check_name, result in mechanics:
+        n.record_mechanics(
+            "twin-h", check=check_name, result=result,
+            actor=actor, code="mech-v1",
+            canon="fold-v1")
+    cand = n.candidacies("twin-h")[-1]
+    if cand.get("materiality") == "discharged":
+        n.withdraw("twin-h", actor="real-src",
+                   reason="the source speaks for itself "
+                          "now")
+    else:
+        n.not_reopened("twin-h", actor="grader-b",
+                       reason="not material as filed")
+    return n
+
+
+_PASS = (("containment", "pass"), ("fidelity", "pass"))
+
+
+def pin_fg8_amendment8_direct_road():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS)
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG8: Amendment 8 on the direct road: the "
+          "duplicate whose own packet carries containment "
+          "and fidelity pass does not inherit the twin's "
+          "inadmissibility refusal",
+          r["eligible"] and n.status("twin-h") == "working")
+
+
+def _fg_split_pass_copy(n, ref):
+    """The honest copy whose pass stands SPLIT across
+    two re-filings: containment passed on the first,
+    fidelity on the second, each ruled not-reopened.
+    The exemption reads the pass across the claim's
+    candidacies (reading 1), so the record carries
+    the pass whole; but no single packet carries it,
+    so the section-5 discharge -- which reads the
+    re-filing's OWN packet -- never fires, and both
+    candidacies end by the materiality seat as
+    re-filings did before the ruling. This is the
+    posture the exemption's presentation arm is
+    reached in, after the ruling (fix round 2b)."""
+    from nursery import _packet_version
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot", "real-src-2",
+              parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the same words, from the source "
+                   "that holds them")
+    n.record_mechanics(
+        "twin-h", check="containment", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1")
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src-2", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the second source, unjudged")
+    n.record_mechanics(
+        "twin-h", check="fidelity", result="pass",
+        actor="checker-1", code="mech-v1",
+        canon="fold-v1")
+    n.not_reopened("twin-h", actor="grader-b",
+                   reason="not material as filed")
+    return n
+
+
+def pin_fg9_amendment8_bare_presentation():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_split_pass_copy(n, ref)
+    r = n.present("twin-h", actor="filer-h",
+                  sources=[("real-src", "fire is hot")])
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG9: Amendment 8 at the door: the "
+          "duplicate presents bare, no section-5 "
+          "declaration, and its candidacy answers "
+          "nothing",
+          r["merged"] is False and "refiling" not in cand
+          and "materiality" not in cand)
+
+
+def pin_fg10_amendment8_replay_agrees():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_split_pass_copy(n, ref)
+    snap = n.snapshot()
+    m = Nursery()
+    m.rollback(snap)
+    r = m.present("twin-h", actor="filer-h",
+                  sources=[("real-src", "fire is hot")])
+    cand = m.candidacies("twin-h")[-1]
+    check("pinFG10: replay agrees: the exemption the "
+          "live road grants stands in rollback, and the "
+          "rolled-back nursery's bare presentation "
+          "opens an ordinary candidacy",
+          r["merged"] is False and "refiling" not in cand)
+    m2 = Nursery()
+    m2.rollback(snap)
+    r2 = m2.promote("twin-h", actor="real-src")
+    check("pinFG10: replay agrees on the direct road "
+          "too: the rolled-back duplicate promotes",
+          r2["eligible"]
+          and m2.status("twin-h") == "working")
+
+
+def pin_fg11_amendment8_partial_record_inherits():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, (("containment", "pass"),
+                             ("fidelity", "fail")))
+    check("pinFG11: Amendment 8 fails closed: a "
+          "fidelity fail on the duplicate's own record "
+          "leaves the inheritance standing -- the bare "
+          "presentation still names the refusal",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG11: and the direct road stays closed "
+          "by the inherited refusal",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg12_amendment8_no_record_inherits():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, ())
+    check("pinFG12: Amendment 8 fails closed: no "
+          "mechanics on the duplicate's own record "
+          "leaves the inheritance standing",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+
+
+def pin_fg13_amendment8_merits_still_inherits():
+    n, ref = _fg_refused_twin("merits")
+    _fg_honest_copy(n, ref, _PASS)
+    check("pinFG13: a merits refusal is about the "
+          "claim and still carries across: the "
+          "duplicate's own mechanics pass does not lift "
+          "it",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG13: and the direct road stays closed "
+          "by the inherited merits refusal",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg14_gap_never_presented_copy():
+    # The stopping-rule point, as RULED (Patrick,
+    # ruling (ii) with Claude's condition 1, Dec 27,
+    # 2026; fix round 2b): the gap is closed for the
+    # section-5 road -- the copy re-files naming the
+    # refusal, earns the pass on its re-filing packet,
+    # and the pass discharges the inheritance there
+    # (FG30-FG34). What this pin now guards is the
+    # ruled boundary itself: no discharge and no
+    # exemption without presentation. A copy observed
+    # but never presented has no candidacy, and
+    # mechanics lines live only on a candidacy's
+    # packet (record_mechanics refuses without one),
+    # so it has no recorded pass of its own and the
+    # exemption cannot be judged for it. It inherits.
+    # Earning a pass without a candidacy would still
+    # need machinery the text does not contemplate
+    # (design section 1: stage 1 carries its birth
+    # record and nothing else; section 2: mechanics
+    # results are written on the packet, and the
+    # packet is filed at presentation) -- candidate
+    # ruling (i), not chosen.
+    n, ref = _fg_refused_twin("inadmissibility")
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    check("pinFG14 (the unruled gap): a never-presented "
+          "copy cannot record mechanics: no live "
+          "candidacy stands on it",
+          _raises(lambda: n.record_mechanics(
+              "twin-h", check="containment", result="pass",
+              actor="checker-1", code="mech-v1",
+              canon="fold-v1"), "no live candidacy"))
+    check("pinFG14 (the unruled gap): with no pass on "
+          "record, the never-presented copy inherits "
+          "the inadmissibility refusal like any other",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+
+
+# --- Slice F fix round 2b pins (FG15-FG29), Dec 27,
+# 2026: Claude's three pin points on fix round 2 and
+# her condition 2. FG15 is FG1's independent-position
+# check under its own number. FG16-FG20 price
+# condition 2: a mechanics pass ends inheritance only
+# when it was recorded by a hand independent of the
+# copy -- neither a birth root of the copy nor the
+# filer of any of its candidacies (her sentence: the
+# pass carries the checker's identity and the anchor
+# receipt, and was recorded by a key that is neither
+# a root nor a filer of the copy). FG21 settles the
+# decay_edges replay branch, which carried no
+# reservation check at all. FG22-FG28 give every
+# swept door its replay pin. FG29 is the enumeration
+# tripwire over the signing doors themselves. ------
+
+
+def pin_fg16_condition2_root_recorded_pass():
+    for root in ("real-src", "real-src-2"):
+        n, ref = _fg_refused_twin("inadmissibility")
+        _fg_honest_copy(n, ref, _PASS, actor=root)
+        check(f"pinFG16: condition 2: a pass recorded "
+              f"by the copy's own root ({root}) does not "
+              "end the inheritance: the bare presentation "
+              "still names the refusal",
+              _raises(lambda: n.present(
+                  "twin-h", actor="filer-h",
+                  sources=[("real-src", "fire is hot")]),
+                  "re-filing names the refusal"))
+        r = n.promote("twin-h", actor="real-src")
+        check(f"pinFG16: and the direct road stays "
+              f"closed to the root-recorded pass ({root})",
+              not r["eligible"]
+              and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg17_condition2_filer_recorded_pass():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS, actor="filer-h")
+    check("pinFG17: condition 2: a pass recorded by "
+          "the copy's own filer does not end the "
+          "inheritance: the bare presentation still "
+          "names the refusal",
+          _raises(lambda: n.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG17: and the direct road stays closed "
+          "to the filer-recorded pass",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+
+
+def pin_fg18_condition2_independent_control():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS, actor="checker-1")
+    r = n.promote("twin-h", actor="real-src")
+    check("pinFG18: condition 2 control: a pass "
+          "recorded by an independent checker -- "
+          "neither a root nor a filer of the copy -- "
+          "still ends the inheritance on the direct "
+          "road",
+          r["eligible"] and n.status("twin-h") == "working")
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_split_pass_copy(n, ref)
+    r = n.present("twin-h", actor="filer-h",
+                  sources=[("real-src", "fire is hot")])
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG18: and the independent pass still "
+          "opens the bare presentation, no section-5 "
+          "declaration",
+          r["merged"] is False and "refiling" not in cand
+          and "materiality" not in cand)
+
+
+def pin_fg19_condition2_replay_root_recorded():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS, actor="real-src")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    r = m.promote("twin-h", actor="real-src")
+    check("pinFG19: replay agrees on condition 2: "
+          "the rolled-back nursery's direct road stays "
+          "closed to the root-recorded pass",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+    check("pinFG19: and the rolled-back duplicate's "
+          "bare presentation still names the refusal",
+          _raises(lambda: m.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+    # The replay-internal arm: a history in which the
+    # duplicate DID promote on the strength of its
+    # root-recorded pass (the pre-fix code wrote exactly
+    # this) refuses rollback at the promote event --
+    # replay's own judge reads the checker pair too.
+    def edit(state):
+        state["events"].append(
+            ["promote", "twin-h", "real-src", "real-src",
+             ""])
+        a = state["associations"]["twin-h"]
+        a["status"] = "working"
+        a["promotions"] = 1
+        a["consumed_roots"] = [["real-src", "real-src"],
+                               ["real-src-2", "real-src-2"]]
+    snap = _forge_snap(n, edit)
+    check("pinFG19: a promote carried by a "
+          "root-recorded pass refuses rollback: replay "
+          "judges the pass's recorder, not only its "
+          "result",
+          _raises(lambda: Nursery().rollback(snap),
+                  "already closed as its duplicate"))
+
+
+def pin_fg20_condition2_replay_filer_recorded():
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS, actor="filer-h")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    r = m.promote("twin-h", actor="real-src")
+    check("pinFG20: replay agrees on condition 2: "
+          "the rolled-back nursery's direct road stays "
+          "closed to the filer-recorded pass",
+          not r["eligible"]
+          and any("refused" in x for x in r["reasons"]))
+    check("pinFG20: and the rolled-back duplicate's "
+          "bare presentation still names the refusal",
+          _raises(lambda: m.present(
+              "twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")]),
+              "re-filing names the refusal"))
+
+
+def _fg_refiling_live(n, ref, mechanics, actor="checker-1"):
+    """The honest copy H on the section-5 road, LEFT
+    LIVE: observed after the twin's refusal, presented
+    as a re-filing naming it, carrying the given
+    mechanics lines (recorded by `actor`) on its own
+    packet. No materiality ruling has been sought:
+    the candidacy stands live, its materiality
+    recorded 'pending', for the discharge pins."""
+    from nursery import _packet_version
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot", "real-src-2",
+              parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the same words, from the source "
+                   "that holds them")
+    for check_name, result in mechanics:
+        n.record_mechanics(
+            "twin-h", check=check_name, result=result,
+            actor=actor, code="mech-v1",
+            canon="fold-v1")
+    return n
+
+
+def pin_fg30_ruling2_discharge_on_the_refiling():
+    # Patrick's ruling (ii) with Claude's condition 1
+    # (Dec 27, 2026): the re-filing's own independent
+    # pass discharges its materiality -- the refusal
+    # is no longer inherited, and the candidacy
+    # proceeds to examination with no grader's
+    # reopened verdict.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG30: ruling (ii): a section-5 re-filing "
+          "against an inadmissibility refusal, its own "
+          "packet carrying an independent checker's "
+          "pass, stands discharged: the materiality is "
+          "answered by the pass itself",
+          cand["materiality"] == "discharged")
+    check("pinFG30: no reopened verdict stands on a "
+          "discharged candidacy: the materiality seat "
+          "is closed",
+          _raises(lambda: n.verdict(
+              "twin-h", value="reopened", actor="grader-b",
+              reason="let me reopen it")))
+    check("pinFG30: and not-reopened has nothing to "
+          "rule on",
+          _raises(lambda: n.not_reopened(
+              "twin-h", actor="grader-b",
+              reason="not material"), "no materiality"))
+    n.verdict("twin-h", value="promote", actor="grader-b",
+              reason="its own source carries it")
+    check("pinFG30: the discharged candidacy is "
+          "examinable as an ordinary candidacy: a "
+          "promote verdict executes with no reopened "
+          "before it",
+          n.promote("twin-h", actor=KEEPER)["eligible"]
+          and n.status("twin-h") == "working")
+
+
+def pin_fg31_ruling2_self_recorded_pass_no_discharge():
+    # Condition 2 on the section-5 road: the pass that
+    # discharges must be an independent hand's. This
+    # pin holds on c82212f and on 5e69281 alike -- no
+    # discharge exists there at all -- and stands as
+    # the guard against a discharge built without it.
+    for actor in ("real-src", "filer-h"):
+        n, ref = _fg_refused_twin("inadmissibility")
+        _fg_refiling_live(n, ref, _PASS, actor=actor)
+        cand = n.candidacies("twin-h")[-1]
+        check(f"pinFG31: a pass recorded by the "
+              f"copy's own hand ({actor}) does not "
+              "discharge the re-filing: its materiality "
+              "still pends for a grader",
+              cand["materiality"] == "pending")
+        check(f"pinFG31: and the materiality verdict "
+              f"is still its first act ({actor})",
+              _raises(lambda: n.verdict(
+                  "twin-h", value="promote",
+                  actor="grader-b", reason="too soon")))
+
+
+def pin_fg32_ruling2_withdrawal_after_discharge():
+    # Claude's condition-1 sentence, verbatim in her
+    # filed reading: "Once the pass is recorded, the
+    # refusal is no longer inherited. If the copy's
+    # last root then withdraws before any promote or
+    # refuse verdict, its direct road is open, subject
+    # to its own earlier closures."
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+    out = n.withdraw("twin-h", actor="real-src",
+                     reason="the source speaks for "
+                            "itself now")
+    check("pinFG32: the discharged candidacy may be "
+          "withdrawn: materiality no longer makes the "
+          "withdrawal wait",
+          out["ended"] is True)
+    check("pinFG32: after the last root's withdrawal, "
+          "the copy's direct road is open: the refusal "
+          "it answered is no longer inherited",
+          n.promote("twin-h", actor="real-src")["eligible"]
+          and n.status("twin-h") == "working")
+    # The control: a decision verdict signed on the
+    # discharged candidacy before the withdrawal is
+    # the copy's own closure, and it survives.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+    n.verdict("twin-h", value="promote", actor="grader-b",
+              reason="it carries")
+    n.withdraw("twin-h", actor="real-src",
+               reason="withdrawing under a signed "
+                      "verdict")
+    check("pinFG32: subject to its own earlier "
+          "closures: a promote verdict signed before "
+          "the withdrawal still closes the direct "
+          "road",
+          not n.promote("twin-h",
+                        actor="real-src")["eligible"])
+
+
+def pin_fg33_ruling2_merits_refiling_unchanged():
+    n, ref = _fg_refused_twin("merits")
+    _fg_refiling_live(n, ref, _PASS)
+    cand = n.candidacies("twin-h")[-1]
+    check("pinFG33: a merits re-filing is unchanged "
+          "by the ruling: an independent pass on its "
+          "packet discharges nothing, and its "
+          "materiality still pends",
+          cand["materiality"] == "pending")
+    check("pinFG33: the materiality verdict is still "
+          "its first act",
+          _raises(lambda: n.verdict(
+              "twin-h", value="promote", actor="grader-b",
+              reason="too soon")))
+    n.verdict("twin-h", value="reopened", actor="grader-b",
+              reason="the new source bears on the point")
+    n.verdict("twin-h", value="promote", actor="grader-b",
+              reason="now it carries")
+    check("pinFG33: the grader's reopened still "
+          "governs it, and the ordinary door works "
+          "behind it",
+          n.promote("twin-h", actor=KEEPER)["eligible"]
+          and n.status("twin-h") == "working")
+
+
+def pin_fg34_ruling2_replay_agrees():
+    # R1 in replay: the discharged candidacy rolls
+    # back, and the rolled-back nursery examines it
+    # identically.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+    m = Nursery()
+    m.rollback(n.snapshot())
+    cand = m.candidacies("twin-h")[-1]
+    check("pinFG34: replay agrees: the rolled-back "
+          "re-filing stands discharged",
+          cand["materiality"] == "discharged")
+    m.verdict("twin-h", value="promote", actor="grader-b",
+              reason="its own source carries it")
+    check("pinFG34: and the rolled-back candidacy is "
+          "examinable with no reopened before it",
+          m.promote("twin-h", actor=KEEPER)["eligible"]
+          and m.status("twin-h") == "working")
+    # The replay-internal arm: a history in which the
+    # discharge, the verdict and the execution all
+    # happened rolls back clean.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+    n.verdict("twin-h", value="promote", actor="grader-b",
+              reason="its own source carries it")
+    n.promote("twin-h", actor=KEEPER)
+    m2 = Nursery()
+    m2.rollback(n.snapshot())
+    check("pinFG34: a history carried through the "
+          "discharge to a promotion rolls back clean",
+          m2.status("twin-h") == "working")
+    # R3 in replay: discharged, withdrawn, road open.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_refiling_live(n, ref, _PASS)
+    n.withdraw("twin-h", actor="real-src",
+               reason="the source speaks for itself now")
+    m3 = Nursery()
+    m3.rollback(n.snapshot())
+    check("pinFG34: replay agrees on the withdrawal: "
+          "the rolled-back copy's direct road is open",
+          m3.promote("twin-h",
+                     actor="real-src")["eligible"])
+    # R4 in replay: the merits re-filing still pends.
+    n, ref = _fg_refused_twin("merits")
+    _fg_refiling_live(n, ref, _PASS)
+    m4 = Nursery()
+    m4.rollback(n.snapshot())
+    check("pinFG34: replay agrees on merits: the "
+          "rolled-back re-filing's materiality still "
+          "pends for its grader",
+          m4.candidacies("twin-h")[-1]["materiality"]
+          == "pending"
+          and _raises(lambda: m4.verdict(
+              "twin-h", value="promote", actor="grader-b",
+              reason="too soon")))
+
+
+def _fh_refused_c1():
+    """Grok's repro base (fix round 3): a working
+    shelf, and c1 -- 'sky is blue' filed from src1 --
+    refused on inadmissibility, both mechanics checks
+    failed on its own packet. Returns (nursery,
+    refusal_hash)."""
+    from nursery import _packet_version
+    n = Nursery()
+    n.observe("os1", "shelf", "water is wet", "eve",
+              parents=(), observed_at=0.1)
+    n.observe("os2", "shelf", "water is wet", "frank",
+              parents=(), observed_at=0.2)
+    n.promote("shelf", actor="eve")
+    n.observe("o1", "c1", "sky is blue", "alice",
+              parents=(), observed_at=1.0)
+    n.present("c1", actor="alice",
+              sources=[("src1", "sky is blue quote")],
+              associations=("shelf",))
+    n.record_mechanics("c1", check="containment",
+                       result="fail", actor="mech1",
+                       code="m1", canon="c")
+    n.record_mechanics("c1", check="fidelity",
+                       result="fail", actor="mech1",
+                       code="m2", canon="c")
+    n.verdict("c1", value="refuse", actor="carol",
+              reason="bad quote", ground="inadmissibility")
+    return n, _packet_version(
+        n.refuse("c1", actor="keeper")["refusal"])
+
+
+def _fh_refiling_c2(n, ref_hash, roots=("bob",)):
+    """c2, the second twin, observed by its roots and
+    presented as a section-5 re-filing answering
+    c1's refusal."""
+    for i, root in enumerate(roots):
+        n.observe(f"o2_{root}", "c2", "sky is blue",
+                  root, parents=(),
+                  observed_at=2.0 + 0.1 * i)
+    n.present("c2", actor="bob",
+              sources=[("src2", "sky is blue quote")],
+              associations=(), prior_refusal=ref_hash,
+              line="material_new_evidence")
+    return n
+
+
+def _fh_pass(n, claim, actor="x_checker"):
+    n.record_mechanics(claim, check="containment",
+                       result="pass", actor=actor,
+                       code="c1", canon="c")
+    n.record_mechanics(claim, check="fidelity",
+                       result="pass", actor=actor,
+                       code="c2", canon="c")
+    return n
+
+
+def pin_fh1_third_twin_direct_road():
+    # Grok's break 1 (High), his repro in substance:
+    # c2 re-files answering c1's inadmissibility
+    # refusal and ends not_reopened; c3, a third
+    # twin, earns its own independent pass, is
+    # discharged and withdrawn -- yet the closure
+    # lookup searched C2's candidacies for the
+    # answered refusal (they hold none refused) and
+    # c3's direct road stayed closed forever.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash)
+    n.not_reopened("c2", actor="dave", reason="no")
+    n.observe("o3", "c3", "sky is blue", "gina",
+              parents=(), observed_at=3.0)
+    n.observe("o3b", "c3", "sky is blue", "hank",
+              parents=(), observed_at=3.1)
+    n.present("c3", actor="gina",
+              sources=[("src3", "sky is blue quote")],
+              associations=(), prior_refusal=ref_hash,
+              line="try 2")
+    _fh_pass(n, "c3")
+    n.withdraw("c3", actor="gina", reason="w1")
+    if n.live("c3"):
+        n.withdraw("c3", actor="hank", reason="w2")
+    check("pinFH1: the third twin's own record "
+          "carries its independent pass",
+          n._own_pass_on_record("c3") is True)
+    check("pinFH1: and its direct road is open: the "
+          "answered refusal is read on the claim the "
+          "not-reopened re-filing NAMED (c1), not on "
+          "the twin that carried it (c2)",
+          n.promote("c3", actor="gina")["eligible"])
+
+
+def pin_fh2_third_twin_replay_agrees():
+    # Break 1 in replay: _dup_closed made the same
+    # wrong lookup, so a history in which c3 promoted
+    # on its open road refused rollback at the promote
+    # event, the closure standing as if the answered
+    # refusal had never been discharged.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash)
+    n.not_reopened("c2", actor="dave", reason="no")
+    n.observe("o3", "c3", "sky is blue", "gina",
+              parents=(), observed_at=3.0)
+    n.observe("o3b", "c3", "sky is blue", "hank",
+              parents=(), observed_at=3.1)
+    n.present("c3", actor="gina",
+              sources=[("src3", "sky is blue quote")],
+              associations=(), prior_refusal=ref_hash,
+              line="try 2")
+    _fh_pass(n, "c3")
+    n.withdraw("c3", actor="gina", reason="w1")
+    if n.live("c3"):
+        n.withdraw("c3", actor="hank", reason="w2")
+
+    def edit(state):
+        state["events"].append(
+            ["promote", "c3", "gina", "gina", ""])
+        a = state["associations"]["c3"]
+        a["status"] = "working"
+        a["promotions"] = 1
+        a["consumed_roots"] = [["gina", "gina"],
+                               ["hank", "hank"]]
+    snap = _forge_snap(n, edit)
+    m = Nursery()
+    m.rollback(snap)
+    check("pinFH2: replay agrees: the third twin's "
+          "promoted history rolls back clean -- the "
+          "not-reopened closure is discharged by the "
+          "answered refusal's ground, read on the "
+          "named claim",
+          m.status("c3") == "working")
+
+
+def pin_fh3_forged_discharge_post_present_root():
+    # Grok's break 2 (High), his repro in substance:
+    # x_checker attaches a root to c2 AFTER its
+    # presentation and then records the pass himself.
+    # Live refuses the discharge -- the checker is a
+    # root when the lines land. The old replay judge
+    # read the roots as they stood at the PRESENT
+    # event, before the attachment was replayed, so a
+    # forged materiality="discharged" verified,
+    # rolled back, and promoted with no reopened.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash)
+    n.observe("o2_x", "c2", "sky is blue", "x_checker",
+              parents=(), observed_at=3.0)
+    _fh_pass(n, "c2")
+    check("pinFH3: the premise, live: a root attached "
+          "after presentation who records the pass "
+          "himself earns no discharge -- the "
+          "materiality still pends",
+          n.candidacies("c2")[-1]["materiality"]
+          == "pending")
+
+    def edit(state):
+        state["candidacies"]["c2"][0]["materiality"] \
+            = "discharged"
+    snap = _forge_snap(n, edit)
+    check("pinFH3: the forged discharge refuses "
+          "rollback: replay judges the pass against "
+          "the roots of the candidacy's lifetime, not "
+          "the roots at its presentation",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+
+def pin_fh4_forged_suppression_of_discharge():
+    # Grok's break 3 (Medium): the mirror forge. An
+    # honestly discharged re-filing's materiality is
+    # rewritten to "pending", its independent pass
+    # lines left intact on the packet. The old replay
+    # verified a discharge only when the state
+    # CLAIMED one, so the suppression was silently
+    # accepted and the candidacy re-locked --
+    # withdrawal and examination both barred again.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash)
+    _fh_pass(n, "c2")
+    check("pinFH4: the premise, live: the honest "
+          "re-filing stands discharged on its own "
+          "independent pass",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+
+    def edit(state):
+        state["candidacies"]["c2"][0]["materiality"] \
+            = "pending"
+    snap = _forge_snap(n, edit)
+    check("pinFH4: the suppressed discharge refuses "
+          "rollback: a materiality the record earns "
+          "cannot be rewritten back to pending -- the "
+          "same lifetime judge that verifies a claimed "
+          "discharge also refuses its absence",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+
+def pin_fh5_honest_discharge_verifies():
+    # The guard on the other side of breaks 2 and 3:
+    # an honest discharged re-filing -- independent
+    # checker, no attachment games -- verifies under
+    # the lifetime judge, and the withdrawal posture
+    # of FG30-FG34 is unchanged in the new dress.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fh_pass(n, "c2")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFH5: replay verifies the honest "
+          "discharge: the rolled-back re-filing stands "
+          "discharged",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+    n.withdraw("c2", actor="bob", reason="w1")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth", reason="w2")
+    m2 = Nursery()
+    m2.rollback(n.snapshot())
+    check("pinFH5: and the withdrawal posture is "
+          "unchanged: discharged, withdrawn by its "
+          "last root, the copy's direct road is open "
+          "in the rolled-back nursery too",
+          m2.promote("c2", actor="bob")["eligible"])
+
+
+def pin_fh6_attachment_after_close_keeps_discharge():
+    # The other-direction guard: the pass completes,
+    # the candidacy is withdrawn by its last root,
+    # and only THEN does the checker attach as a
+    # root. The discharge is a fact of its moment,
+    # inside the candidacy's lifetime; an attachment
+    # after the candidacy closed stands outside that
+    # lifetime and does not reach back into the
+    # replay judge.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fh_pass(n, "c2")
+    n.withdraw("c2", actor="bob", reason="w1")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth", reason="w2")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFH6: the premise, live: the discharge "
+          "stands and the candidacy is ended",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "withdrawn")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFH6: replay keeps it: a root attached "
+          "after the completing line AND after the "
+          "candidacy closed does not retroactively "
+          "invalidate the honestly earned discharge",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+
+
+def pin_fh7_priced_divergence_inside_lifetime():
+    # The named price of the lifetime judge (fix
+    # round 3; BUILD.md carries the principle): the
+    # checker records the completing pass while
+    # independent, the discharge fires live, and the
+    # checker then attaches as a root while the
+    # candidacy still lives. A mechanics line is
+    # packet material and carries no event position,
+    # so the snapshot cannot order the line against
+    # the attachment inside the window; the lifetime
+    # judge reads the attachment and refuses the
+    # snapshot. The refusal is the fail-closed side
+    # of that gap -- priced here, not silently
+    # widened toward the forge of FH3 nor narrowed
+    # toward accepting it. On d6c7e43 this pin fails
+    # the other way: the present-time judge accepted
+    # the snapshot whole.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash)
+    _fh_pass(n, "c2")
+    check("pinFH7: the premise, live: the discharge "
+          "fired while the checker stood independent",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFH7: the priced divergence: replay "
+          "refuses the snapshot the live nursery "
+          "honestly sealed, because the attachment "
+          "stands inside the candidacy's lifetime and "
+          "the line's moment inside it is not "
+          "recorded",
+          _raises(lambda: Nursery().rollback(
+              n.snapshot()),
+              "materiality state does not recompute"))
+
+
+# --- Fix round 4 (Dec 27, 2026): Grok's HOLD on 658d9cc. --
+# discharge_verified_state capped the candidacy's
+# lifetime at the first subsequent ("present", claim)
+# event -- but a contributor calling present() on an
+# already-LIVE candidacy appends exactly that event
+# without opening a candidacy, so the cap fell
+# mid-candidacy: the closing-event and withdrawn scans
+# were truncated with it, and break 2 of fix round 3
+# reopened whole behind one contributor call. The
+# lifetime ends where the candidacy ended -- its
+# closing execution event, or its own last withdrawal
+# (the len(withdrawals)-th withdraw event for the
+# claim after its opening), or the record's end for a
+# candidacy still open -- never at a contributor
+# present. FI1 is Grok's repro verbatim in substance;
+# FI8 is its honest mirror.
+
+
+def _fi_contributor_present(n, claim="c2"):
+    """A contributor's present() on the live
+    candidacy: sources fold into the packet, a
+    ("present", claim) event lands -- and no
+    candidacy opens or closes."""
+    n.present(claim, actor="contrib1",
+              sources=[("s2_contrib",
+                        "sky is blue quote")],
+              associations=())
+    return n
+
+
+def pin_fi1_contributor_present_forged_discharge():
+    # Grok's break (High), his repro verbatim in
+    # substance: after a contributor present() on the
+    # live re-filing, x_checker attaches a root while
+    # candidacy #1 is still open and self-records the
+    # pass. Live refuses the discharge; the old
+    # replay judge capped the lifetime at the
+    # contributor's present, never saw the
+    # attachment, and a forged "discharged" rolled
+    # back, promoted with no reopened, and kept
+    # rolling back clean.
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("s2", "sky is blue quote")],
+              associations=(), prior_refusal=ref_hash,
+              line="try 1")
+    _fi_contributor_present(n)
+    n.observe("o2_x", "c2", "sky is blue", "x_checker",
+              parents=(), observed_at=3.0)
+    _fh_pass(n, "c2")
+    check("pinFI1: the premise, live: a contributor "
+          "present opens no candidacy, and the "
+          "self-recorded pass of a root attached "
+          "while the candidacy lived earns no "
+          "discharge -- the materiality still pends",
+          len(n.candidacies("c2")) == 1
+          and n.candidacies("c2")[-1]["materiality"]
+          == "pending")
+
+    def edit(state):
+        state["candidacies"]["c2"][0]["materiality"] \
+            = "discharged"
+    snap = _forge_snap(n, edit)
+    check("pinFI1: the forged discharge refuses "
+          "rollback: a contributor present is not a "
+          "lifetime boundary, so the attachment "
+          "inside the still-open candidacy stands "
+          "inside its lifetime and the self-recorded "
+          "pass verifies for no one",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+
+def pin_fi2_contributor_present_honest_discharge():
+    # The honest mirror the same truncation put at
+    # risk: a contributor present on the live
+    # re-filing, then an INDEPENDENT checker -- one
+    # who never attaches -- records the pass. Live
+    # discharges; the honest history must roll back
+    # clean, in the open posture and in the
+    # withdrawn one. The fix must not over-refuse
+    # what the truncation merely failed to see.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    check("pinFI2: the premise, live: the "
+          "independent pass discharges the re-filing "
+          "despite the contributor present on it",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI2: the honest discharged history "
+          "rolls back clean, contributor present "
+          "and all",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+    n.withdraw("c2", actor="bob", reason="w1")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth", reason="w2")
+    m2 = Nursery()
+    m2.rollback(n.snapshot())
+    check("pinFI2: and in the withdrawn posture "
+          "too: discharged, withdrawn by its last "
+          "root, its direct road open in the "
+          "rolled-back nursery",
+          m2.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m2.promote("c2", actor="bob")["eligible"])
+
+
+def pin_fi3_contributor_present_promoted_guard():
+    # Outcome class: promoted. A discharged
+    # re-filing with a contributor present before
+    # its close is promoted on a grader's verdict;
+    # the pass's checker attaches as a root only
+    # AFTER the promote executed. The attachment
+    # stands outside the lifetime the closing event
+    # ends, and the honest history verifies.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.verdict("c2", value="promote", actor="dave",
+              reason="its own source carries it")
+    n.promote("c2", actor="bob")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI3: the premise, live: discharged, "
+          "promoted, and only then attached",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "promoted"
+          and n.status("c2") == "working")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI3: replay verifies it: the lifetime "
+          "ends at the promote event, and a root "
+          "attached after the true close does not "
+          "reach back into it",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m.status("c2") == "working")
+
+
+def pin_fi4_contributor_present_refused_guard():
+    # Outcome class: refused. The discharged
+    # re-filing is examined and refused on the
+    # MERITS by a fresh grader; the checker attaches
+    # only after the refusal executed. Honest
+    # history; the attachment stands outside the
+    # lifetime. (The packet carries the shelf
+    # association: a merits refusal cites a bearing
+    # claim, and the empty shelf refuses it.)
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("src2", "sky is blue quote")],
+              associations=("shelf",),
+              prior_refusal=ref_hash,
+              line="material_new_evidence")
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.verdict("c2", value="refuse", actor="dave",
+              reason="the claim itself does not "
+                     "carry", ground="merits")
+    n.refuse("c2", actor="keeper")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI4: the premise, live: discharged, "
+          "then refused on the merits, then "
+          "attached",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "refused")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI4: replay verifies it: the lifetime "
+          "ends at the refuse event, the late "
+          "attachment outside it",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m.candidacies("c2")[-1]["outcome"]
+          == "refused")
+
+
+def pin_fi5_contributor_present_mooted_not_reopened():
+    # Outcome classes: mooted, and not_reopened.
+    # The discharged re-filing (its packet linked
+    # to the standing shelf) is mooted-for by the
+    # keeper after a contributor present; the
+    # checker attaches after the moot. In the
+    # second arm a re-filing that never earned a
+    # pass is ruled not-reopened, a contributor
+    # present before the ruling, an attachment
+    # after it. Both honest histories verify.
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("src2", "sky is blue quote")],
+              associations=("shelf",),
+              prior_refusal=ref_hash,
+              line="material_new_evidence")
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.moot("c2", settler="shelf", relation="for",
+           actor=KEEPER, reason="the shelf settles "
+                                "the same point")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI5: the premise, live: discharged, "
+          "then mooted, then attached",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "mooted")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI5: replay verifies the mooted arm: "
+          "the lifetime ends at the moot event",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m.candidacies("c2")[-1]["outcome"]
+          == "mooted")
+    n2, ref2 = _fh_refused_c1()
+    _fh_refiling_c2(n2, ref2)
+    _fi_contributor_present(n2)
+    n2.not_reopened("c2", actor="dave", reason="no")
+    n2.observe("o_late", "c2", "sky is blue",
+               "x_checker", parents=(), observed_at=4.0)
+    m2 = Nursery()
+    m2.rollback(n2.snapshot())
+    check("pinFI5: and the not-reopened arm: a "
+          "contributor present before the ruling "
+          "and an attachment after the close leave "
+          "the honest history standing -- ruled "
+          "not-reopened, materiality closed",
+          m2.candidacies("c2")[-1]["outcome"]
+          == "not_reopened"
+          and m2.candidacies("c2")[-1]["materiality"]
+          == "closed")
+
+
+def pin_fi6_contributor_present_withdrawn_guard():
+    # Outcome class: withdrawn. FH6's posture with
+    # a contributor present before the withdrawals:
+    # the pass completes, both roots withdraw, and
+    # only then does the checker attach. The
+    # lifetime ends at the candidacy's OWN last
+    # withdrawal -- the second of its two withdraw
+    # events -- never at the contributor present
+    # that preceded them.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.withdraw("c2", actor="bob", reason="w1")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth", reason="w2")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI6: the premise, live: the discharge "
+          "stands and the candidacy ended withdrawn",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "withdrawn")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI6: replay keeps it: the counted "
+          "withdrawals end the lifetime, and the "
+          "root attached after them does not "
+          "retroactively invalidate the discharge",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+
+
+def pin_fi7_two_candidacies_contributor_present():
+    # Two-candidacy separation WITH a contributor
+    # present in candidacy 1 (Grok verified the
+    # separation clean only without one): cand1 is
+    # discharged on its independent pass and
+    # withdrawn by both roots under ONE shared
+    # reason; the checker attaches; cand2 opens
+    # answering cand1's withdrawal by its signed
+    # line (the lighter road -- no materiality seat
+    # stands over it), carries the checker's lines
+    # on its own packet, and is itself withdrawn
+    # by both roots under the SAME shared reason.
+    # The whole history rolls back clean. What the
+    # pin prices is cand1's boundary: the record
+    # holds FOUR withdraw events for the claim
+    # under one reason digest, and cand1's judge
+    # must stop at cand1's OWN second withdrawal --
+    # the count, not the digest, is the boundary.
+    # A last-match digest scan would run on into
+    # cand2's withdrawals and pull the
+    # between-candidacies attachment into cand1's
+    # lifetime, refusing an honest history; the
+    # old present-cap hid that by truncating the
+    # scan before any of it.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.withdraw("c2", actor="bob", reason="done here")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth",
+                   reason="done here")
+    n.observe("o_mid", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=3.5)
+    n.present("c2", actor="bob",
+              sources=[("src2b", "sky is blue quote")],
+              associations=(),
+              line="answering the withdrawal: the "
+                   "source speaks again")
+    _fh_pass(n, "c2")
+    n.withdraw("c2", actor="bob", reason="done here")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth",
+                   reason="done here")
+    check("pinFI7: the premises, live: cand1 "
+          "discharged and withdrawn; cand2 an "
+          "ordinary candidacy answering the "
+          "withdrawal, itself withdrawn",
+          n.candidacies("c2")[0]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[0]["outcome"]
+          == "withdrawn"
+          and n.candidacies("c2")[1]["refiling"]
+              ["addressee"] == "withdrawal"
+          and n.candidacies("c2")[1]["outcome"]
+          == "withdrawn")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI7: replay agrees whole: cand1 "
+          "stands discharged behind its own two "
+          "withdrawals, the attachment between the "
+          "candidacies outside its lifetime though "
+          "four like-reasoned withdrawals stand in "
+          "the record; cand2 stands withdrawn on "
+          "its own events",
+          m.candidacies("c2")[0]["materiality"]
+          == "discharged"
+          and m.candidacies("c2")[1]["outcome"]
+          == "withdrawn")
+
+
+def pin_fi8_contributor_present_honest_pending():
+    # FI1's honest mirror, and the truncation's
+    # second direction: the same history as FI1
+    # but UNFORGED -- the snapshot truthfully
+    # claims "pending". The old judge, its lifetime
+    # capped at the contributor present, never saw
+    # the attachment, verified a discharge the
+    # record never earned, and refused the honest
+    # snapshot as a suppression (FH4's door swung
+    # the wrong way). Replay must reproduce live's
+    # judgment: pending, because the checker was a
+    # root when the lines landed.
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("s2", "sky is blue quote")],
+              associations=(), prior_refusal=ref_hash,
+              line="try 1")
+    _fi_contributor_present(n)
+    n.observe("o2_x", "c2", "sky is blue", "x_checker",
+              parents=(), observed_at=3.0)
+    _fh_pass(n, "c2")
+    check("pinFI8: the premise, live: the "
+          "self-recorded pass earns no discharge",
+          n.candidacies("c2")[-1]["materiality"]
+          == "pending")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI8: the honest pending snapshot "
+          "rolls back clean: no discharge verifies "
+          "under the full lifetime, so none is "
+          "missing from the record",
+          m.candidacies("c2")[-1]["materiality"]
+          == "pending")
+
+
+def pin_fg21_replay_decay_edges_dot():
+    # The consistent forge: the stored state DOES
+    # reflect the decay the forged event claims (edges
+    # halved, edge sources cleared, exactly as a live
+    # decay_edges(0.5) would leave them), so no
+    # state-mismatch refusal can mask the missing
+    # reservation check. On the pre-fix code this
+    # snapshot rolled back clean and the decay stood.
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the grass is green",
+              "src-b", parents=(), observed_at=1.0)
+    n.consolidate("alpha", "beta", source_id="src-a",
+                  strength=0.5)
+
+    def edit(state):
+        state["events"].append(
+            ["decay_edges", "0.5", "dot", "dot"])
+        state["edges"] = [
+            [a, b, w * 0.5] for a, b, w in state["edges"]
+            if abs(w * 0.5) >= 1e-12]
+        state["edge_sources"] = []
+    snap = _forge_snap(n, edit)
+    check("pinFG21: a decay_edges event signed by the "
+          "reserved name refuses rollback, on a state "
+          "that honestly reflects the decay",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def _fg_forge_event_signer(n, kind, positions):
+    """Forge one event's signer to the reserved name:
+    an honest snapshot of n with the LAST event of
+    `kind` rewritten at `positions` to 'dot'. The
+    reservation check stands first in every replay
+    branch, so no later consistency check can mask
+    its absence."""
+    def edit(state):
+        evs = [e for e in state["events"] if e[0] == kind]
+        assert evs, kind
+        ev = evs[-1]
+        for i in positions:
+            ev[i] = "dot"
+    return _forge_snap(n, edit)
+
+
+def pin_fg22_replay_retire_dot():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.request_retirement("alpha", source_id="src-a",
+                         reason="clearing")
+    n.retire("alpha", source_id=KEEPER, reason="clearing")
+    snap = _fg_forge_event_signer(n, "retire", (2, 3))
+    check("pinFG22: a retire event signed by the "
+          "reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg23_replay_resolve_dot():
+    n = born(Nursery())
+    n.contradict("alpha", "x1", "I doubt it",
+                 source_id="src-a")
+    n.resolve("alpha", "x1", source_id="src-a",
+              disposition="false_alarm")
+    snap = _fg_forge_event_signer(n, "resolve", (3, 4))
+    check("pinFG23: a resolve event signed by the "
+          "reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg24_replay_rest_on_dot():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the grass is green",
+              "src-b", parents=(), observed_at=1.0)
+    n.rest_on("beta", "alpha", source_id="src-b")
+    snap = _fg_forge_event_signer(n, "rest_on", (3, 4))
+    check("pinFG24: a rest_on event signed by the "
+          "reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg25_replay_resolve_request_dot():
+    n = born(Nursery())
+    n.contradict("alpha", "x1", "I doubt it",
+                 source_id="src-a")
+    n.request_resolution("alpha", "x1",
+                         source_id="src-a",
+                         reason="please look")
+    snap = _fg_forge_event_signer(
+        n, "resolve_request", (3, 4))
+    check("pinFG25: a resolve_request event signed "
+          "by the reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg26_replay_supersede_request_dot():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is azure", "src-a",
+              parents=(), observed_at=2.0)
+    n.request_supersession("alpha", "beta",
+                           source_id="src-a",
+                           reason="a better statement")
+    snap = _fg_forge_event_signer(
+        n, "supersede_request", (3, 4))
+    check("pinFG26: a supersede_request event signed "
+          "by the reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg27_replay_supersede_dot():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is azure", "src-a",
+              parents=(), observed_at=2.0)
+    n.supersede("alpha", "beta", source_id="src-a",
+                reason="a better statement")
+    snap = _fg_forge_event_signer(n, "supersede", (3, 4))
+    check("pinFG27: a supersede event signed by the "
+          "reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg28_replay_consolidate_dot():
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the grass is green",
+              "src-b", parents=(), observed_at=1.0)
+    n.consolidate("alpha", "beta", source_id="src-a",
+                  strength=0.5)
+    snap = _fg_forge_event_signer(
+        n, "consolidate", (3, 4))
+    check("pinFG28: a consolidate event signed by "
+          "the reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+    n.consolidate("alpha", "beta", source_id="src-a",
+                  strength=0.5)
+    snap = _fg_forge_event_signer(
+        n, "consolidate_echo", (3, 4))
+    check("pinFG28: a consolidate_echo event signed "
+          "by the reserved name refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "reserved"))
+
+
+def pin_fg29_signing_door_tripwire():
+    # Claude's third pin point: a list of known doors
+    # cannot catch a new one. This pin enumerates
+    # every public Nursery method whose signature
+    # takes a source or actor and fails unless each
+    # stands on the swept list with its reservation
+    # status named -- a future signing door trips it
+    # until the door is swept and listed here.
+    import inspect
+    from dot_ranking import DotRanker
+    watch = {"actor", "source_id", "source", "executor"}
+    status = {
+        "consolidate": "barred",
+        "contradict": "barred",
+        "decay_edges": "barred (live FG4c; replay FG21)",
+        "flag_source": "actor barred; the `source` "
+                       "parameter is the flag's subject "
+                       "source, not a signing position",
+        "moot": "actor and executor barred; the "
+                "`settler` parameter is a claim key, "
+                "not a signing position",
+        "not_reopened": "barred",
+        "observe": "barred in both root-minting "
+                   "positions (FG1, FG15); the "
+                   "parents=None provenance label is "
+                   "unruled, pending Patrick (FG2)",
+        "present": "barred",
+        "promote": "gate-licensed: barred for every "
+                   "caller except dot's own crossing "
+                   "across DotRanker's recorded "
+                   "admission (F1)",
+        "record_mechanics": "barred for dot; a pass "
+                            "it records ends inheritance "
+                            "only from an independent "
+                            "hand (FG16-FG20), and "
+                            "discharges a section-5 "
+                            "re-filing's materiality on "
+                            "the same condition "
+                            "(FG30-FG34)",
+        "refuse": "barred",
+        "request_resolution": "barred",
+        "request_retirement": "barred",
+        "request_supersession": "barred",
+        "resolve": "barred",
+        "rest_on": "barred",
+        "retire": "barred",
+        "supersede": "barred",
+        "verdict": "barred",
+        "withdraw": "barred",
+        "withdraw_duplicate": "barred",
+    }
+    found = set()
+    for name in dir(Nursery):
+        if name.startswith("_"):
+            continue
+        fn = getattr(Nursery, name)
+        if not callable(fn):
+            continue
+        if set(inspect.signature(fn).parameters) & watch:
+            found.add(name)
+    check("pinFG29: every public Nursery method "
+          "taking a source or actor stands on the "
+          "swept list, its reservation status named: "
+          "a new signing door trips this pin until "
+          "it is swept and listed",
+          found == set(status))
+    ranker = set()
+    for name in dir(DotRanker):
+        if name.startswith("_"):
+            continue
+        fn = getattr(DotRanker, name)
+        if not callable(fn):
+            continue
+        if set(inspect.signature(fn).parameters) & watch:
+            ranker.add(name)
+    check("pinFG29: DotRanker takes no caller-"
+          "supplied source or actor at all: its "
+          "promote() is the gate-licensed door itself, "
+          "driven by the recorded crossing, never by "
+          "a caller's name",
+          ranker == set())
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -5326,6 +7097,62 @@ if __name__ == "__main__":
     pin_fx2_exit_proviso_keeper_born_host()
     pin_fx3_refused_crossing_leaves_no_record()
     pin_fx4_retired_dot_claim_keeps_its_flag()
+    pin_fg1_observe_dot_root_barred()
+    pin_fg15_observe_dot_independent_child()
+    pin_fg2_observe_dot_label_unruled()
+    pin_fg3_retire_dot_reserved()
+    pin_fg4a_contradict_dot()
+    pin_fg4b_consolidate_dot()
+    pin_fg4c_decay_edges_dot()
+    pin_fg4d_resolve_dot()
+    pin_fg4e_rest_on_dot()
+    pin_fg4f_request_resolution_dot()
+    pin_fg4g_request_supersession_dot()
+    pin_fg4h_supersede_dot()
+    pin_fg5_replay_observe_dot_root()
+    pin_fg6_replay_retire_request_dot()
+    pin_fg7_replay_contradict_dot()
+    pin_fg8_amendment8_direct_road()
+    pin_fg9_amendment8_bare_presentation()
+    pin_fg10_amendment8_replay_agrees()
+    pin_fg11_amendment8_partial_record_inherits()
+    pin_fg12_amendment8_no_record_inherits()
+    pin_fg13_amendment8_merits_still_inherits()
+    pin_fg14_gap_never_presented_copy()
+    pin_fg16_condition2_root_recorded_pass()
+    pin_fg17_condition2_filer_recorded_pass()
+    pin_fg18_condition2_independent_control()
+    pin_fg19_condition2_replay_root_recorded()
+    pin_fg20_condition2_replay_filer_recorded()
+    pin_fg21_replay_decay_edges_dot()
+    pin_fg22_replay_retire_dot()
+    pin_fg23_replay_resolve_dot()
+    pin_fg24_replay_rest_on_dot()
+    pin_fg25_replay_resolve_request_dot()
+    pin_fg26_replay_supersede_request_dot()
+    pin_fg27_replay_supersede_dot()
+    pin_fg28_replay_consolidate_dot()
+    pin_fg29_signing_door_tripwire()
+    pin_fg30_ruling2_discharge_on_the_refiling()
+    pin_fg31_ruling2_self_recorded_pass_no_discharge()
+    pin_fg32_ruling2_withdrawal_after_discharge()
+    pin_fg33_ruling2_merits_refiling_unchanged()
+    pin_fg34_ruling2_replay_agrees()
+    pin_fh1_third_twin_direct_road()
+    pin_fh2_third_twin_replay_agrees()
+    pin_fh3_forged_discharge_post_present_root()
+    pin_fh4_forged_suppression_of_discharge()
+    pin_fh5_honest_discharge_verifies()
+    pin_fh6_attachment_after_close_keeps_discharge()
+    pin_fh7_priced_divergence_inside_lifetime()
+    pin_fi1_contributor_present_forged_discharge()
+    pin_fi2_contributor_present_honest_discharge()
+    pin_fi3_contributor_present_promoted_guard()
+    pin_fi4_contributor_present_refused_guard()
+    pin_fi5_contributor_present_mooted_not_reopened()
+    pin_fi6_contributor_present_withdrawn_guard()
+    pin_fi7_two_candidacies_contributor_present()
+    pin_fi8_contributor_present_honest_pending()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
