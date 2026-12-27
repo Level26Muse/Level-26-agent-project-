@@ -448,7 +448,7 @@ def _snapshot_type_fault(state):
                     or not packet["sources"] \
                     or not all(
                         isinstance(s, list) and len(s) == 2
-                        and isinstance(s[0], str)
+                        and _pair_of_str(s[0])
                         and isinstance(s[1], str) and s[1].strip()
                         for s in packet["sources"]) \
                     or not all(isinstance(a, str)
@@ -523,8 +523,7 @@ def _snapshot_type_fault(state):
                                 "grader", "reason_digest",
                                 "packet_version"}
                             and x["kind"] == "refusal_attempt"
-                            and x["ground"] in (
-                                "merits", "inadmissibility")
+                            and x["ground"] == "merits"
                             and _pair_of_str(x["actor"])
                             and _pair_of_str(x["grader"])
                             and "dot" not in x["actor"]
@@ -543,26 +542,232 @@ def _snapshot_type_fault(state):
                 # only behind the refuse verdict it names
                 # -- this candidacy, this ground, this
                 # grader, this reason (slice D fix round
-                # 1, Grok's break 5).
+                # 1, Grok's break 5) -- and only under
+                # the conditions live refuse() writes
+                # one: the ground is merits (an
+                # inadmissibility attempt leaves no
+                # note; its refusal carries the mechanics
+                # in its own record), no materiality
+                # stands open on the candidacy, the
+                # packet the note names is the
+                # candidacy's own packet or its
+                # verdict's, and the actor is a hand
+                # that could have executed -- the
+                # executor authority of refuse(),
+                # mirrored over the standing the
+                # snapshot carries (slice D fix round
+                # 2, Grok's break 1). The empty shelf
+                # itself is temporal and no final state
+                # proves it: replay proves a moment
+                # inside the verdict's governance when
+                # no packet association stood working,
+                # or refuses the note there. The
+                # cited-root bar binds nothing here:
+                # where the shelf stood empty there
+                # were no citations to be a root of.
                 verdicts_here = state.get(
                     "verdicts", {}).get(key, [])
+                packet_fulls = {s[0][1]
+                                for s in packet["sources"]}
+                packet_assocs = set(packet["associations"])
+
+                def _note_stale(r):
+                    if r["value"] == "hold":
+                        return r["packet_version"] != \
+                            _packet_version(packet)
+                    if r["value"] in ("promote", "refuse"):
+                        for kind_r, key_r in \
+                                r["relied_upon"]:
+                            if kind_r == "src" and \
+                                    key_r not in \
+                                    packet_fulls:
+                                return True
+                            if kind_r == "assoc" and (
+                                    key_r not in
+                                    packet_assocs
+                                    or state[
+                                        "associations"
+                                    ].get(key_r, {}).get(
+                                        "status")
+                                    != "working"):
+                                return True
+                    return False
+
+                standing_here = []
+                refuse_all_here = []
+                for r in verdicts_here:
+                    if not isinstance(r, dict) \
+                            or r.get("candidacy") \
+                            != c["number"] \
+                            or r.get("value") not in (
+                                "promote", "refuse",
+                                "hold", "reopened") \
+                            or not _pair_of_str(
+                                r.get("grader")) \
+                            or not _is_packet_hash(
+                                r.get("packet_version")) \
+                            or not isinstance(
+                                r.get("relied_upon"),
+                                list):
+                        continue
+                    try:
+                        if _note_stale(r):
+                            continue
+                    except (TypeError, KeyError,
+                            IndexError):
+                        continue
+                    if r["value"] == "refuse":
+                        refuse_all_here.append(r)
+                    standing_here = [
+                        s for s in standing_here
+                        if not _pair_overlap(
+                            s["grader"], r["grader"])]
+                    standing_here.append(r)
+                creation = None
+                for o in state["observations"].values():
+                    if o["claim_key"] == key:
+                        creation = o
+                        break
+                creation_roots = [list(p) for p in
+                                  creation["roots"]] \
+                    if creation else []
+
+                def _first_roots(claim):
+                    for o in state[
+                            "observations"].values():
+                        if o["claim_key"] == claim:
+                            return [list(p) for p in
+                                    o["roots"]]
+                    return []
+
                 for x in notes:
-                    if not any(
-                            isinstance(r, dict)
-                            and r.get("candidacy")
-                            == c["number"]
-                            and r.get("value") == "refuse"
-                            and r.get("ground")
-                            == x["ground"]
-                            and r.get("grader") == x["grader"]
-                            and r.get("reason_digest")
-                            == x["reason_digest"]
-                            for r in verdicts_here):
+                    bound = None
+                    for r in verdicts_here:
+                        if isinstance(r, dict) \
+                                and r.get("candidacy") \
+                                == c["number"] \
+                                and r.get("value") \
+                                == "refuse" \
+                                and r.get("ground") \
+                                == x["ground"] \
+                                and r.get("grader") \
+                                == x["grader"] \
+                                and r.get(
+                                    "reason_digest") \
+                                == x["reason_digest"]:
+                            bound = r
+                            break
+                    if bound is None:
                         return (
                             f"candidacy of {key!r} is "
                             f"malformed: a refusal-attempt "
                             f"note no refuse verdict "
                             f"stands behind")
+                    if c.get("materiality") == "pending":
+                        return (
+                            f"candidacy of {key!r} is "
+                            f"malformed: a refusal-attempt "
+                            f"note on a candidacy whose "
+                            f"materiality stands open")
+                    if x["packet_version"] not in (
+                            _packet_version(packet),
+                            bound.get("packet_version")):
+                        return (
+                            f"candidacy of {key!r} is "
+                            f"malformed: a refusal-attempt "
+                            f"note whose packet version "
+                            f"is neither the candidacy's "
+                            f"nor its verdict's")
+                    actor = x["actor"]
+                    proms = [r for r in standing_here
+                             if r["value"] == "promote"]
+                    refs = [r for r in standing_here
+                            if r["value"] == "refuse"]
+                    if proms and refs:
+                        if any(_pair_overlap(
+                                actor, r["grader"])
+                                for r in standing_here):
+                            return (
+                                f"candidacy of {key!r} "
+                                f"is malformed: a "
+                                f"refusal-attempt note "
+                                f"whose actor signed one "
+                                f"of the conflicting "
+                                f"verdicts")
+                        closed = [c["filer"]] + [
+                            list(p) for p in
+                            c["contributors"]] \
+                            + creation_roots
+                        for dup in c["duplicates"]:
+                            closed += _first_roots(dup)
+                        if actor[1] != KEEPER and any(
+                                _pair_overlap(actor, p)
+                                for p in closed):
+                            return (
+                                f"candidacy of {key!r} "
+                                f"is malformed: a "
+                                f"refusal-attempt note "
+                                f"whose actor the "
+                                f"conflict line closes "
+                                f"out")
+                    else:
+                        if any(_pair_overlap(
+                                actor, r["grader"])
+                                for r in refuse_all_here):
+                            return (
+                                f"candidacy of {key!r} "
+                                f"is malformed: a "
+                                f"refusal-attempt note "
+                                f"whose actor signed the "
+                                f"verdict it would "
+                                f"execute")
+                        if actor[1] != KEEPER:
+                            if not any(
+                                    actor[0] == p[0]
+                                    or actor[1] == p[1]
+                                    for p in
+                                    creation_roots):
+                                return (
+                                    f"candidacy of "
+                                    f"{key!r} is "
+                                    f"malformed: a "
+                                    f"refusal-attempt "
+                                    f"note whose actor "
+                                    f"holds no standing")
+                            if _pair_overlap(
+                                    actor, c["filer"]):
+                                return (
+                                    f"candidacy of "
+                                    f"{key!r} is "
+                                    f"malformed: a "
+                                    f"refusal-attempt "
+                                    f"note whose actor "
+                                    f"is the filer")
+                        elif _pair_overlap(
+                                actor, c["filer"]):
+                            if creation_roots:
+                                keeper_only = all(
+                                    tuple(p)
+                                    == KEEPER_KEYS
+                                    for p in
+                                    creation_roots)
+                            elif creation is not None:
+                                keeper_only = tuple(
+                                    creation[
+                                        "source_keys"]
+                                ) == KEEPER_KEYS
+                            else:
+                                keeper_only = False
+                            if not keeper_only:
+                                return (
+                                    f"candidacy of "
+                                    f"{key!r} is "
+                                    f"malformed: a "
+                                    f"refusal-attempt "
+                                    f"note by the filer "
+                                    f"without the "
+                                    f"keeper-born "
+                                    f"exception")
             if "refusal" in c:
                 rec = c["refusal"]
                 if c.get("outcome") != "refused" \
@@ -724,9 +929,10 @@ def _snapshot_type_fault(state):
                             f"state is")
             srcs = packet["sources"]
             assocs_p = packet["associations"]
-            if any(not _canon(s[0], "source_id")
+            if any(not _pair_producible(s[0])
                    or len(s[1]) > 10000 for s in srcs) \
-                    or len({tuple(s) for s in srcs}) != len(srcs) \
+                    or len({(tuple(s[0]), s[1])
+                            for s in srcs}) != len(srcs) \
                     or assocs_p != sorted(set(assocs_p)) \
                     or any(not _canon(a, "claim_key")
                            for a in assocs_p):
@@ -894,6 +1100,28 @@ def _pair_overlap(p1, p2):
     (bare, full) pairs name the same identity when they share
     a key -- the same overlap the fold gives sources."""
     return bool(set(p1) & set(p2))
+
+
+def _pair_producible(pair):
+    """Whether some spelling folds to this (bare, full)
+    pair. The two keys are one fold apart: each must be a
+    fixed point of its own fold, and the bare key must be
+    the full key with only iota letters deleted -- the
+    fold's two readings of the iota subscript (dropped
+    for the bare key, rewritten to a standing iota for
+    the full) are the only daylight between them. A
+    stored pair no spelling produces is a forgery, not
+    an identity (slice D fix round 2)."""
+    if not _pair_of_str(pair):
+        return False
+    bare, full = pair
+    if _label(full, "source_id") != full \
+            or _bare_key(bare) != bare:
+        return False
+    if bare.replace("ι", "") != full.replace("ι", ""):
+        return False
+    it = iter(full)
+    return all(ch in it for ch in bare)
 
 
 def _identity_has_substance(value):
@@ -2606,7 +2834,7 @@ class Nursery:
         if record["value"] == "hold":
             return record["packet_version"] != _packet_version(
                 cand["packet"])
-        sources = {s[0] for s in cand["packet"]["sources"]}
+        sources = {s[0][1] for s in cand["packet"]["sources"]}
         assocs = set(cand["packet"]["associations"])
         for kind, key in record["relied_upon"]:
             if kind == "src" and key not in sources:
@@ -2778,7 +3006,7 @@ class Nursery:
                 "relied_upon names packet material by "
                 "('src', source) or ('assoc', claim) pairs")
         refs = []
-        packet_sources = {s[0]
+        packet_sources = {s[0][1]
                           for s in cand["packet"]["sources"]}
         packet_assocs = set(cand["packet"]["associations"])
         for ref in relied_upon:
@@ -3572,19 +3800,21 @@ class Nursery:
         # 5): the fold's key pairs, overlap-compared -- a
         # source respelled under the iota subscript is
         # the same source, not new evidence (slice D fix
-        # round 1, Grok's break 6). The new packet's
-        # pairs are its AS-FILED pairs, handed in by
-        # present(): the packet itself stores only the
-        # full key, and the bare key of an iota-subscript
-        # spelling -- the half that ties it to the plain
-        # spelling -- exists only at filing time. The
-        # baseline packets are stored records, read by
-        # the pairs their stored keys carry.
+        # round 1, Grok's break 6). The packet carries
+        # the pair on each source entry (slice D fix
+        # round 2, Grok's breaks 2 and 3): a stored full
+        # key alone cannot rebuild it -- re-folding
+        # "src-αι" yields (src-αι, src-αι), and the bare
+        # key that ties it to the plain spelling
+        # "src-α" exists only in the pair the spelling
+        # was filed under. The new packet's pairs are
+        # its as-filed pairs, handed in by present();
+        # the baseline packets are stored records, read
+        # by the pairs their entries carry.
         if packet_source_pairs is None:
             packet_source_pairs = [
-                _label_keys(s[0], "source_id")
-                for s in packet_sources]
-        base_source_pairs = [_label_keys(s[0], "source_id")
+                tuple(s[0]) for s in packet_sources]
+        base_source_pairs = [tuple(s[0])
                              for p in packets
                              for s in p["sources"]]
         base_quotes = {_content_key(s[1]) for p in packets
@@ -3697,14 +3927,20 @@ class Nursery:
                 raise ValueError(
                     "packet quotes must be non-empty strings "
                     "<= 10000 chars")
-            pair = [skeys[1], quote]
+            pair = [[skeys[0], skeys[1]], quote]
             if pair not in packet_sources:
                 packet_sources.append(pair)
                 # The as-filed key pair rides along for
-                # the re-filing assessment: the packet
-                # stores the full key alone, and source
-                # identity is the pair (slice D fix
-                # round 1, Grok's break 6).
+                # the re-filing assessment, and the
+                # packet itself carries the pair on the
+                # entry: source identity is the pair,
+                # and a stored full key alone cannot
+                # rebuild it -- the bare key of an
+                # iota-subscript spelling exists only
+                # at filing time (slice D fix round 1,
+                # Grok's break 6; the pair carried on
+                # the entry, slice D fix round 2,
+                # Grok's breaks 2 and 3).
                 packet_source_pairs.append(skeys)
         if not packet_sources:
             raise ValueError(
@@ -4604,7 +4840,8 @@ class Nursery:
                 key: [{"number": c["number"],
                        "filer": list(c["filer"]),
                        "packet": {
-                           "sources": [list(s) for s in
+                           "sources": [[list(s[0]), s[1]]
+                                       for s in
                                        c["packet"]["sources"]],
                            "associations": list(
                                c["packet"]["associations"]),
@@ -4802,6 +5039,30 @@ class Nursery:
         replay_presentations = {}
         replay_stage = {}
         verdict_event_counts = {}
+        verdict_event_at = {}
+        # The working intervals of every claim a candidacy
+        # packet names as an association, tracked across
+        # the walk: the refusal-attempt notes' empty-shelf
+        # condition is temporal, and only the replayed
+        # history can prove a moment it held (slice D fix
+        # round 2, Grok's break 1).
+        note_shelf_claims = set()
+        for _lst in state["candidacies"].values():
+            for _c in _lst:
+                note_shelf_claims.update(
+                    _c["packet"]["associations"])
+        shelf_transitions = {a: [] for a in note_shelf_claims}
+        shelf_working = {a: False for a in note_shelf_claims}
+        # Present events by claim, and the birth-twin
+        # groups: a candidacy's packet changes only at a
+        # present on its own claim or a birth-twin's, so
+        # the last such present before a verdict is what
+        # makes the final packet the window's packet.
+        present_indices_by_claim = {}
+        for _i, _e in enumerate(state["events"]):
+            if _e[0] == "present":
+                present_indices_by_claim.setdefault(
+                    _e[1], []).append(_i)
 
         def birth_pair(key):
             oid = first_oid.get(key)
@@ -4943,7 +5204,7 @@ class Nursery:
             if full is None:
                 return False
             sc = state_candidacy(claim, cand["number"])
-            srcs = {s[0] for s in sc["packet"]["sources"]} \
+            srcs = {s[0][1] for s in sc["packet"]["sources"]} \
                 if sc is not None else set()
             assocs_p = set(sc["packet"]["associations"]) \
                 if sc is not None else set()
@@ -4982,6 +5243,12 @@ class Nursery:
                      if r["value"] == "promote"],
                     [r for r in live_recs
                      if r["value"] == "refuse"])
+
+        birth_groups = {}
+        for _k in state["candidacies"]:
+            _bp = birth_pair(_k)
+            if _bp is not None:
+                birth_groups.setdefault(_bp, set()).add(_k)
 
         for index, e in enumerate(state["events"]):
             kind = e[0]
@@ -5617,8 +5884,7 @@ class Nursery:
                                 bad("re-filing successors "
                                     "are not the falls'")
                             base_src_pairs = [
-                                _label_keys(s[0],
-                                            "source_id")
+                                tuple(s[0])
                                 for p in packets
                                 for s in p["sources"]]
                             base_q = {_content_key(s[1])
@@ -5630,9 +5896,7 @@ class Nursery:
                             newness = set()
                             for s in sc["packet"]["sources"]:
                                 if not any(_pair_overlap(
-                                        _label_keys(
-                                            s[0],
-                                            "source_id"),
+                                        tuple(s[0]),
                                         base)
                                         for base in
                                         base_src_pairs):
@@ -5804,11 +6068,12 @@ class Nursery:
                 # honest at signing is present at replay).
                 seen = verdict_event_counts.get(claim, 0)
                 verdict_event_counts[claim] = seen + 1
+                verdict_event_at[(claim, seen)] = index
                 recs = state["verdicts"].get(claim, [])
                 if seen < len(recs):
                     sc = state_candidacy(claim, cand["number"])
                     if sc is not None:
-                        srcs = {s[0] for s in
+                        srcs = {s[0][1] for s in
                                 sc["packet"]["sources"]}
                         assocs_p = set(
                             sc["packet"]["associations"])
@@ -6267,6 +6532,12 @@ class Nursery:
                 retrieve_events += 1
             else:
                 bad(f"unknown event {kind!r} in replay")
+            for _a in note_shelf_claims:
+                _w = _a in replay \
+                    and replay[_a]["status"] == "working"
+                if _w != shelf_working[_a]:
+                    shelf_transitions[_a].append((index, _w))
+                    shelf_working[_a] = _w
         if any(pending_bridges.values()):
             bad("bridge merge missing from history at end of replay")
         if retrieve_events != state["retrievals"]:
@@ -6315,9 +6586,14 @@ class Nursery:
                     # derived by their replay branches from
                     # the events and compared whole, like the
                     # moot record; the re-filing record,
-                    # materiality state, notes and mechanics
-                    # ride state under the fault layer, as
-                    # the packet does.
+                    # materiality state and mechanics ride
+                    # state under the fault layer, as the
+                    # packet does. Notes ride state too --
+                    # bound by the fault layer to their
+                    # verdict, ground, actor and packet
+                    # version, and proven against the
+                    # replayed shelf window above (slice D
+                    # fix round 2).
                     "refusal": c.get("refusal"),
                     "not_reopened": c.get("not_reopened")}
         if {k: [_candidacy_shape(c) for c in v]
@@ -6341,6 +6617,96 @@ class Nursery:
             if key not in state["verdicts"]:
                 bad(f"verdict events on {key!r} hold no "
                     f"records in state")
+        # Refusal-attempt notes, replayed (slice D fix
+        # round 2, Grok's break 1): the fault layer binds
+        # each note to its verdict, its ground, its actor
+        # and its packet version; the empty shelf is
+        # temporal, and this walk is the only reader that
+        # can prove it. The note's verdict governed from
+        # its own event until a later verdict on the
+        # candidacy by an overlapping grader replaced
+        # it. The note is refused only when the record
+        # PROVES the shelf never stood empty in that
+        # window: every present on the claim or a
+        # birth-twin at or before the verdict (a packet
+        # changes only at a present, so the final packet
+        # is then the window's packet), and the packet's
+        # associations between them covering the whole
+        # window with working intervals. Where a present
+        # inside the window may have grown the packet,
+        # the shelf of the attempt's moment is not
+        # provable from the record, and the note stands.
+        _n_events = len(state["events"])
+        for key, lst in state["candidacies"].items():
+            for c in lst:
+                for note in c.get("notes") or []:
+                    recs_n = state["verdicts"].get(key, [])
+                    ordinal = None
+                    for i, r in enumerate(recs_n):
+                        if r["candidacy"] == c["number"] \
+                                and r["value"] == "refuse" \
+                                and r["ground"] \
+                                == note["ground"] \
+                                and r["grader"] \
+                                == note["grader"] \
+                                and r["reason_digest"] \
+                                == note["reason_digest"]:
+                            ordinal = i
+                            break
+                    if ordinal is None:
+                        bad("refusal-attempt note names "
+                            "no refuse verdict")
+                    start = verdict_event_at.get(
+                        (key, ordinal))
+                    if start is None:
+                        bad("refusal-attempt note's "
+                            "verdict has no event")
+                    end = _n_events
+                    for j in range(ordinal + 1,
+                                   len(recs_n)):
+                        if recs_n[j]["candidacy"] \
+                                == c["number"] \
+                                and _pair_overlap(
+                                    recs_n[j]["grader"],
+                                    note["grader"]):
+                            nxt = verdict_event_at.get(
+                                (key, j))
+                            if nxt is not None:
+                                end = nxt
+                            break
+                    group = birth_groups.get(
+                        birth_pair(key), {key})
+                    last_present = -1
+                    for g in group:
+                        for p in present_indices_by_claim \
+                                .get(g, []):
+                            if p > last_present:
+                                last_present = p
+                    if last_present > start:
+                        continue
+                    ivs = []
+                    for a in c["packet"]["associations"]:
+                        cur = None
+                        for idx, w in shelf_transitions.get(
+                                a, []):
+                            if w and cur is None:
+                                cur = idx
+                            elif not w and cur is not None:
+                                ivs.append((cur, idx))
+                                cur = None
+                        if cur is not None:
+                            ivs.append((cur, _n_events))
+                    ivs.sort()
+                    covered = start
+                    for s_iv, e_iv in ivs:
+                        if s_iv > covered:
+                            break
+                        covered = max(covered, e_iv)
+                    if covered >= end:
+                        bad("refusal-attempt note on a "
+                            "candidacy whose shelf never "
+                            "stood empty under its "
+                            "verdict")
         if [[dep, base] for dep in sorted(rests)
                 for base in sorted(rests[dep])] != state["rests"]:
             bad("history does not replay to rests")
@@ -7205,7 +7571,7 @@ def migrate_legacy_snapshot(snapshot):
     left pointing at superseded tombstones, duplicate edge
     entries from a supersede migration that appended instead of
     merging -- is refused there forever unless someone chooses
-    to run it through here. There are six repairs, each logged
+    to run it through here. There are seven repairs, each logged
     in the returned action list, so an empty list means the
     migration changed nothing at all:
 
@@ -7242,6 +7608,29 @@ def migrate_legacy_snapshot(snapshot):
           label already canonical is left alone -- including an
           "α" the old fold produced from an iota-subscript
           spelling, which is not guessed back.
+    (vii) packet source pairs (version 10 only; slice D fix
+          round 2): a packet source entry written before fix
+          round 2 carries only the full key, [full, quote];
+          the v10 format carries the canonical (bare, full)
+          pair on the entry -- the pair is part of the same
+          v10 bump, not a new version, so a pre-fix v10
+          snapshot is repaired here rather than refused.
+          The pair is derived from the stored full key the
+          way every derivation in this helper is: (full,
+          full), exact for every key but one born of the
+          iota subscript, whose bare key the old shape
+          destroyed; such a key (it holds an iota) is logged
+          as untraceable_source_pair and keeps only its full
+          key, never a guessed bare key. Converting a packet
+          changes its version hash: a refusal record's
+          packet_version is recomputed exactly (a refused
+          candidacy's packet never grows again), and so is
+          any verdict's or note's that names the converted
+          packet whole; any other packet_version in the
+          candidacy's records names an earlier packet state
+          whose converted hash cannot be recomputed from
+          what the snapshot carries, and the migration
+          refuses rather than change its meaning.
 
     A version-6, version-7 or version-8 snapshot is converted
     first, logged as migrate_version. Version 8 differs from the
@@ -7757,6 +8146,85 @@ def _migrate_legacy_snapshot(snapshot):
             a["status"] = "quarantine"
             actions.append(("demote_unearned_working", key,
                             "working", "quarantine"))
+    # (vii): packet source pairs, v10 inputs only (see the
+    # docstring). Runs after the label refold, so the stored
+    # full keys it derives pairs from are canonical.
+    if old_version == SNAPSHOT_VERSION:
+        for claim, lst in (state.get("candidacies")
+                           or {}).items():
+            if not isinstance(lst, list):
+                continue
+            for c in lst:
+                if not isinstance(c, dict):
+                    continue
+                pkt = c.get("packet")
+                if not isinstance(pkt, dict) \
+                        or not isinstance(
+                            pkt.get("sources"), list):
+                    continue
+                srcs = pkt["sources"]
+                if not any(isinstance(s, list)
+                           and len(s) == 2
+                           and isinstance(s[0], str)
+                           for s in srcs):
+                    continue
+                old_pv = _packet_version(pkt)
+                converted = 0
+                new_srcs = []
+                for s in srcs:
+                    if isinstance(s, list) \
+                            and len(s) == 2 \
+                            and isinstance(s[0], str) \
+                            and isinstance(s[1], str):
+                        new_srcs.append([[s[0], s[0]],
+                                         s[1]])
+                        converted += 1
+                        if "ι" in s[0]:
+                            actions.append((
+                                "untraceable_source_pair",
+                                claim, s[0]))
+                    else:
+                        new_srcs.append(s)
+                if not converted:
+                    continue
+                pkt["sources"] = new_srcs
+                new_pv = _packet_version(pkt)
+                actions.append(("packet_source_pairs",
+                                claim, converted))
+
+                def _repv(have, what):
+                    if have == old_pv:
+                        return new_pv
+                    refuse(
+                        f"packet_source_pairs: {what} "
+                        f"of {claim!r} names an earlier "
+                        f"packet state the conversion "
+                        f"cannot recompute")
+                for r in state.get("verdicts", {}).get(
+                        claim, []):
+                    if isinstance(r, dict) \
+                            and r.get("candidacy") \
+                            == c.get("number") \
+                            and isinstance(
+                                r.get("packet_version"),
+                                str):
+                        r["packet_version"] = _repv(
+                            r["packet_version"],
+                            "a verdict's packet version")
+                rec = c.get("refusal")
+                if isinstance(rec, dict) \
+                        and isinstance(
+                            rec.get("packet_version"), str):
+                    rec["packet_version"] = _repv(
+                        rec["packet_version"],
+                        "the refusal's packet version")
+                for note in c.get("notes") or []:
+                    if isinstance(note, dict) \
+                            and isinstance(note.get(
+                                "packet_version"), str):
+                        note["packet_version"] = _repv(
+                            note["packet_version"],
+                            "a note's packet version")
     blob = json.dumps(state, sort_keys=True,
                       allow_nan=False).encode()
     migrated = {"sha256": hashlib.sha256(blob).hexdigest(),

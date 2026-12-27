@@ -2799,6 +2799,293 @@ def pin_d26_mechanics_identity_substance():
           _rollback_refused(snap))
 
 
+# --- Slice D fix round 2 pins (Grok's three remaining breaks
+# on df73338, Dec 26, 2026; each reproduced by the keeper
+# before the fix, in the order of his grading). The fix for
+# breaks 2 and 3 is his: packet source entries carry the
+# canonical (bare, full) source pair in v10 -- the pair is
+# part of the v10 format, the same bump, not a new version --
+# and live and replay compare pairs by overlap. Break 1's
+# fix is his four conditions: a refusal-attempt note stands
+# only for ground "merits", only when the shelf was empty,
+# only from an actor who could execute, and only matching
+# the candidacy's packet_version.
+
+def _iota_refused():
+    """alpha born of src-a, presented by filer-a with its
+    only packet source filed under the iota-subscript
+    spelling src-ᾳ, gamma standing and linked; refused."""
+    n = born(Nursery())
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-ᾳ", "water is wet")],
+              associations=["gamma"])
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    n.refuse("alpha", actor=KEEPER)
+    return n
+
+
+def pin_d27_packet_carries_source_pairs():
+    n = born(Nursery())
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-ᾳ", "water is wet")],
+              associations=["gamma"])
+    cand = n.candidacies("alpha")[-1]
+    check("pinD27: a packet source entry carries the "
+          "canonical (bare, full) pair of the spelling it "
+          "was filed under",
+          cand["packet"]["sources"]
+          == [[["src-α", "src-αι"], "water is wet"]])
+    check("pinD27: the pair-carrying snapshot rolls back",
+          not _rollback_refused(n.snapshot()))
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    n.refuse("alpha", actor=KEEPER)
+    h = _refusal_hash(n)
+    check("pinD27: a re-filing under the base spelling of "
+          "the baseline's own source is not new evidence "
+          "(Grok's break 3: the baseline was filed under "
+          "src-ᾳ, the re-filing under src-α)",
+          _raises(lambda: n.present(
+              "alpha", actor="filer-a",
+              sources=[("src-α", "water is wet")],
+              prior_refusal=h,
+              line="same source, base spelling"),
+              "no new evidence"))
+    out = n.present("alpha", actor="filer-a",
+                    sources=[("src-β", "water is wet")],
+                    prior_refusal=h,
+                    line="a genuinely different source")
+    check("pinD27: a genuinely different source still "
+          "opens the re-filing",
+          out["candidacy"] == 2
+          and n.candidacies("alpha")[-1]["refiling"]
+          ["newness"] == ["source"])
+
+
+def pin_d28_replay_reads_carried_pairs():
+    n = _iota_refused()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-β", "water is wet")],
+              prior_refusal=h,
+              line="a genuinely different source")
+    check("pinD28: the re-filing's packet carries its "
+          "pair too",
+          n.candidacies("alpha")[-1]["packet"]["sources"]
+          == [[["src-β", "src-β"], "water is wet"]])
+    check("pinD28: the honest re-filing history rolls "
+          "back", not _rollback_refused(n.snapshot()))
+    import copy
+    snap = copy.deepcopy(n.snapshot())
+    snap["state"]["candidacies"]["alpha"][1]["packet"][
+        "sources"] = [[["src-α", "src-α"], "water is wet"]]
+    _rehash_snap(snap)
+    check("pinD28: a snapshot claiming the src-α "
+          "re-filing as new against the src-ᾳ baseline "
+          "refuses rollback: replay compares the carried "
+          "pairs, and they overlap on the bare key "
+          "(Grok's break 2)",
+          _rollback_refused(snap))
+
+
+def _forge_note(n, **over):
+    import copy
+    from nursery import _packet_version
+    snap = copy.deepcopy(n.snapshot())
+    cand = snap["state"]["candidacies"]["alpha"][0]
+    note = {"kind": "refusal_attempt", "ground": "merits",
+            "actor": ["keeper", "keeper"],
+            "grader": ["grader-a", "grader-a"],
+            "reason_digest": n.verdicts("alpha")[-1]
+            ["reason_digest"],
+            "packet_version": _packet_version(cand["packet"])}
+    note.update(over)
+    cand["notes"] = [note]
+    return _rehash_snap(snap)
+
+
+def pin_d29_note_needs_an_empty_shelf_window():
+    n = _refusable()  # gamma working and linked throughout
+    check("pinD29: a refusal-attempt note on a candidacy "
+          "whose shelf never stood empty refuses rollback "
+          "(Grok's break 1a)",
+          _rollback_refused(_forge_note(n)))
+
+
+def pin_d30_note_ground_is_merits_only():
+    n = _refusable(associations=(), ground="inadmissibility")
+    check("pinD30: no inadmissibility refusal-attempt "
+          "note stands: live never writes one (Grok's "
+          "break 1b)",
+          _rollback_refused(_forge_note(
+              n, ground="inadmissibility")))
+
+
+def pin_d31_note_actor_must_could_execute():
+    n = _refusable(associations=())
+    check("pinD31: a note from a hand with no standing "
+          "refuses rollback (Grok's break 1c)",
+          _rollback_refused(_forge_note(
+              n, actor=["total-stranger",
+                        "total-stranger"])))
+    check("pinD31: a note from the verdict's own grader "
+          "refuses rollback: the grader may not execute",
+          _rollback_refused(_forge_note(
+              n, actor=["grader-a", "grader-a"])))
+
+
+def pin_d32_note_packet_version_must_match():
+    n = _refusable(associations=())
+    check("pinD32: a note whose packet_version matches "
+          "neither the candidacy's packet nor its "
+          "governing verdict refuses rollback (Grok's "
+          "break 1c)",
+          _rollback_refused(_forge_note(
+              n, packet_version="0" * 64)))
+
+
+def pin_d33_honest_note_windows_roll_back():
+    # the shelf fills after the attempt and stays filled;
+    # the refusal then executes (pinD5's flow, snapshotted).
+    n = _refusable(associations=())
+    _raises(lambda: n.refuse("alpha", actor=KEEPER),
+            "empty shelf")
+    n.present("alpha", actor="helper-b", sources=PKT,
+              associations=["gamma"])
+    n.refuse("alpha", actor=KEEPER)
+    check("pinD33: an honest note stands even though "
+          "the shelf stands filled in the final state: "
+          "the shelf was empty when the attempt was made",
+          not _rollback_refused(n.snapshot()))
+    # the shelf fills, then falls again before the snapshot.
+    n2 = _refusable(associations=())
+    _raises(lambda: n2.refuse("alpha", actor=KEEPER),
+            "empty shelf")
+    n2.present("alpha", actor="helper-b", sources=PKT,
+               associations=["gamma"])
+    n2.contradict("gamma", "c9", "a doubt",
+                  source_id="src-x")
+    check("pinD33: an honest note also stands when the "
+          "shelf filled and fell inside the window",
+          not _rollback_refused(n2.snapshot()))
+
+
+def pin_d34_unproducible_source_pair_refused():
+    import copy
+    n = _judged()
+    snap = copy.deepcopy(n.snapshot())
+    snap["state"]["candidacies"]["alpha"][0]["packet"][
+        "sources"] = [[["src-α", "src-β"], "the sky is blue"]]
+    _rehash_snap(snap)
+    check("pinD34: a source pair no spelling folds to "
+          "refuses rollback",
+          _rollback_refused(snap))
+    snap2 = copy.deepcopy(n.snapshot())
+    snap2["state"]["candidacies"]["alpha"][0]["packet"][
+        "sources"] = [[["src-αι", "src-α"],
+                       "the sky is blue"]]
+    _rehash_snap(snap2)
+    check("pinD34: a pair whose bare key carries an iota "
+          "its full key lacks refuses rollback",
+          _rollback_refused(snap2))
+
+
+def _downgrade_v10_pairs(snap):
+    """A pre-fix-round-2 v10 snapshot of the same state:
+    packet source entries in the old [full, quote] shape,
+    and every packet_version computed over an old-shape
+    packet recomputed over the downgraded packet it names
+    (records naming an earlier packet state keep the hash
+    of that state, downgraded the same way by the caller)."""
+    import copy
+    from nursery import _packet_version
+    snap = copy.deepcopy(snap)
+    old_pv = {}
+    for claim, lst in snap["state"]["candidacies"].items():
+        for c in lst:
+            pkt = c["packet"]
+            new_pv = _packet_version(pkt)
+            pkt["sources"] = [[pair[1], q]
+                              for pair, q in pkt["sources"]] \
+                if pkt["sources"] and isinstance(
+                    pkt["sources"][0][0], list) \
+                else pkt["sources"]
+            old_pv[(claim, c["number"])] = (
+                new_pv, _packet_version(pkt))
+    for claim, lst in snap["state"]["verdicts"].items():
+        for r in lst:
+            for (cl, num), (new_pv, old) in old_pv.items():
+                if cl == claim and r["packet_version"] == new_pv:
+                    r["packet_version"] = old
+    for claim, lst in snap["state"]["candidacies"].items():
+        for c in lst:
+            new_pv, old = old_pv[(claim, c["number"])]
+            for rec_name in ("refusal",):
+                rec = c.get(rec_name)
+                if rec and rec["packet_version"] == new_pv:
+                    rec["packet_version"] = old
+            for note in c.get("notes", []):
+                if note["packet_version"] == new_pv:
+                    note["packet_version"] = old
+    return _rehash_snap(snap)
+
+
+def pin_d35_migration_converts_v10_packet_pairs():
+    from nursery import migrate_legacy_snapshot
+    n = _refusable()
+    n.refuse("alpha", actor=KEEPER)
+    legacy = _downgrade_v10_pairs(n.snapshot())
+    migrated, actions = migrate_legacy_snapshot(legacy)
+    check("pinD35: migration converts pre-fix v10 packet "
+          "source entries to carried pairs and logs it",
+          ("packet_source_pairs", "alpha", 1) in actions)
+    cand = migrated["state"]["candidacies"]["alpha"][0]
+    check("pinD35: the converted pair is the stored full "
+          "key twice over: the bare key of an old-shape "
+          "entry is gone, and migration never guesses it",
+          cand["packet"]["sources"]
+          == [[["src-a", "src-a"], "the sky is blue"]])
+    check("pinD35: the migrated snapshot rolls back "
+          "whole", not _rollback_refused(migrated))
+    # a verdict whose packet_version names an earlier
+    # packet state: the conversion cannot recompute it,
+    # so migration refuses rather than change its meaning.
+    n2 = _refusable()
+    from nursery import _packet_version
+    early = _downgrade_v10_pairs(n2.snapshot())
+    early_pv = _packet_version(
+        early["state"]["candidacies"]["alpha"][0]["packet"])
+    n2.present("alpha", actor="helper-b",
+               sources=[("src-c", "more evidence")],
+               associations=["gamma"])
+    late = _downgrade_v10_pairs(n2.snapshot())
+    late["state"]["verdicts"]["alpha"][0][
+        "packet_version"] = early_pv
+    _rehash_snap(late)
+    refused = False
+    try:
+        migrate_legacy_snapshot(late)
+    except ValueError:
+        refused = True
+    check("pinD35: migration refuses a v10 snapshot "
+          "whose verdict packet_version names an earlier "
+          "packet state the pair conversion cannot "
+          "recompute", refused)
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -2887,6 +3174,15 @@ if __name__ == "__main__":
     pin_d24_forged_note_refused()
     pin_d25_dual_key_source_newness()
     pin_d26_mechanics_identity_substance()
+    pin_d27_packet_carries_source_pairs()
+    pin_d28_replay_reads_carried_pairs()
+    pin_d29_note_needs_an_empty_shelf_window()
+    pin_d30_note_ground_is_merits_only()
+    pin_d31_note_actor_must_could_execute()
+    pin_d32_note_packet_version_must_match()
+    pin_d33_honest_note_windows_roll_back()
+    pin_d34_unproducible_source_pair_refused()
+    pin_d35_migration_converts_v10_packet_pairs()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
