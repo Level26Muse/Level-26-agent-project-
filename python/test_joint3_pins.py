@@ -6308,6 +6308,398 @@ def pin_fh7_priced_divergence_inside_lifetime():
               "materiality state does not recompute"))
 
 
+# --- Fix round 4 (Dec 27, 2026): Grok's HOLD on 658d9cc. --
+# discharge_verified_state capped the candidacy's
+# lifetime at the first subsequent ("present", claim)
+# event -- but a contributor calling present() on an
+# already-LIVE candidacy appends exactly that event
+# without opening a candidacy, so the cap fell
+# mid-candidacy: the closing-event and withdrawn scans
+# were truncated with it, and break 2 of fix round 3
+# reopened whole behind one contributor call. The
+# lifetime ends where the candidacy ended -- its
+# closing execution event, or its own last withdrawal
+# (the len(withdrawals)-th withdraw event for the
+# claim after its opening), or the record's end for a
+# candidacy still open -- never at a contributor
+# present. FI1 is Grok's repro verbatim in substance;
+# FI8 is its honest mirror.
+
+
+def _fi_contributor_present(n, claim="c2"):
+    """A contributor's present() on the live
+    candidacy: sources fold into the packet, a
+    ("present", claim) event lands -- and no
+    candidacy opens or closes."""
+    n.present(claim, actor="contrib1",
+              sources=[("s2_contrib",
+                        "sky is blue quote")],
+              associations=())
+    return n
+
+
+def pin_fi1_contributor_present_forged_discharge():
+    # Grok's break (High), his repro verbatim in
+    # substance: after a contributor present() on the
+    # live re-filing, x_checker attaches a root while
+    # candidacy #1 is still open and self-records the
+    # pass. Live refuses the discharge; the old
+    # replay judge capped the lifetime at the
+    # contributor's present, never saw the
+    # attachment, and a forged "discharged" rolled
+    # back, promoted with no reopened, and kept
+    # rolling back clean.
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("s2", "sky is blue quote")],
+              associations=(), prior_refusal=ref_hash,
+              line="try 1")
+    _fi_contributor_present(n)
+    n.observe("o2_x", "c2", "sky is blue", "x_checker",
+              parents=(), observed_at=3.0)
+    _fh_pass(n, "c2")
+    check("pinFI1: the premise, live: a contributor "
+          "present opens no candidacy, and the "
+          "self-recorded pass of a root attached "
+          "while the candidacy lived earns no "
+          "discharge -- the materiality still pends",
+          len(n.candidacies("c2")) == 1
+          and n.candidacies("c2")[-1]["materiality"]
+          == "pending")
+
+    def edit(state):
+        state["candidacies"]["c2"][0]["materiality"] \
+            = "discharged"
+    snap = _forge_snap(n, edit)
+    check("pinFI1: the forged discharge refuses "
+          "rollback: a contributor present is not a "
+          "lifetime boundary, so the attachment "
+          "inside the still-open candidacy stands "
+          "inside its lifetime and the self-recorded "
+          "pass verifies for no one",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+
+def pin_fi2_contributor_present_honest_discharge():
+    # The honest mirror the same truncation put at
+    # risk: a contributor present on the live
+    # re-filing, then an INDEPENDENT checker -- one
+    # who never attaches -- records the pass. Live
+    # discharges; the honest history must roll back
+    # clean, in the open posture and in the
+    # withdrawn one. The fix must not over-refuse
+    # what the truncation merely failed to see.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    check("pinFI2: the premise, live: the "
+          "independent pass discharges the re-filing "
+          "despite the contributor present on it",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI2: the honest discharged history "
+          "rolls back clean, contributor present "
+          "and all",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+    n.withdraw("c2", actor="bob", reason="w1")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth", reason="w2")
+    m2 = Nursery()
+    m2.rollback(n.snapshot())
+    check("pinFI2: and in the withdrawn posture "
+          "too: discharged, withdrawn by its last "
+          "root, its direct road open in the "
+          "rolled-back nursery",
+          m2.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m2.promote("c2", actor="bob")["eligible"])
+
+
+def pin_fi3_contributor_present_promoted_guard():
+    # Outcome class: promoted. A discharged
+    # re-filing with a contributor present before
+    # its close is promoted on a grader's verdict;
+    # the pass's checker attaches as a root only
+    # AFTER the promote executed. The attachment
+    # stands outside the lifetime the closing event
+    # ends, and the honest history verifies.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.verdict("c2", value="promote", actor="dave",
+              reason="its own source carries it")
+    n.promote("c2", actor="bob")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI3: the premise, live: discharged, "
+          "promoted, and only then attached",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "promoted"
+          and n.status("c2") == "working")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI3: replay verifies it: the lifetime "
+          "ends at the promote event, and a root "
+          "attached after the true close does not "
+          "reach back into it",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m.status("c2") == "working")
+
+
+def pin_fi4_contributor_present_refused_guard():
+    # Outcome class: refused. The discharged
+    # re-filing is examined and refused on the
+    # MERITS by a fresh grader; the checker attaches
+    # only after the refusal executed. Honest
+    # history; the attachment stands outside the
+    # lifetime. (The packet carries the shelf
+    # association: a merits refusal cites a bearing
+    # claim, and the empty shelf refuses it.)
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("src2", "sky is blue quote")],
+              associations=("shelf",),
+              prior_refusal=ref_hash,
+              line="material_new_evidence")
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.verdict("c2", value="refuse", actor="dave",
+              reason="the claim itself does not "
+                     "carry", ground="merits")
+    n.refuse("c2", actor="keeper")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI4: the premise, live: discharged, "
+          "then refused on the merits, then "
+          "attached",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "refused")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI4: replay verifies it: the lifetime "
+          "ends at the refuse event, the late "
+          "attachment outside it",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m.candidacies("c2")[-1]["outcome"]
+          == "refused")
+
+
+def pin_fi5_contributor_present_mooted_not_reopened():
+    # Outcome classes: mooted, and not_reopened.
+    # The discharged re-filing (its packet linked
+    # to the standing shelf) is mooted-for by the
+    # keeper after a contributor present; the
+    # checker attaches after the moot. In the
+    # second arm a re-filing that never earned a
+    # pass is ruled not-reopened, a contributor
+    # present before the ruling, an attachment
+    # after it. Both honest histories verify.
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("src2", "sky is blue quote")],
+              associations=("shelf",),
+              prior_refusal=ref_hash,
+              line="material_new_evidence")
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.moot("c2", settler="shelf", relation="for",
+           actor=KEEPER, reason="the shelf settles "
+                                "the same point")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI5: the premise, live: discharged, "
+          "then mooted, then attached",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "mooted")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI5: replay verifies the mooted arm: "
+          "the lifetime ends at the moot event",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and m.candidacies("c2")[-1]["outcome"]
+          == "mooted")
+    n2, ref2 = _fh_refused_c1()
+    _fh_refiling_c2(n2, ref2)
+    _fi_contributor_present(n2)
+    n2.not_reopened("c2", actor="dave", reason="no")
+    n2.observe("o_late", "c2", "sky is blue",
+               "x_checker", parents=(), observed_at=4.0)
+    m2 = Nursery()
+    m2.rollback(n2.snapshot())
+    check("pinFI5: and the not-reopened arm: a "
+          "contributor present before the ruling "
+          "and an attachment after the close leave "
+          "the honest history standing -- ruled "
+          "not-reopened, materiality closed",
+          m2.candidacies("c2")[-1]["outcome"]
+          == "not_reopened"
+          and m2.candidacies("c2")[-1]["materiality"]
+          == "closed")
+
+
+def pin_fi6_contributor_present_withdrawn_guard():
+    # Outcome class: withdrawn. FH6's posture with
+    # a contributor present before the withdrawals:
+    # the pass completes, both roots withdraw, and
+    # only then does the checker attach. The
+    # lifetime ends at the candidacy's OWN last
+    # withdrawal -- the second of its two withdraw
+    # events -- never at the contributor present
+    # that preceded them.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.withdraw("c2", actor="bob", reason="w1")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth", reason="w2")
+    n.observe("o_late", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=4.0)
+    check("pinFI6: the premise, live: the discharge "
+          "stands and the candidacy ended withdrawn",
+          n.candidacies("c2")[-1]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[-1]["outcome"]
+          == "withdrawn")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI6: replay keeps it: the counted "
+          "withdrawals end the lifetime, and the "
+          "root attached after them does not "
+          "retroactively invalidate the discharge",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+
+
+def pin_fi7_two_candidacies_contributor_present():
+    # Two-candidacy separation WITH a contributor
+    # present in candidacy 1 (Grok verified the
+    # separation clean only without one): cand1 is
+    # discharged on its independent pass and
+    # withdrawn by both roots under ONE shared
+    # reason; the checker attaches; cand2 opens
+    # answering cand1's withdrawal by its signed
+    # line (the lighter road -- no materiality seat
+    # stands over it), carries the checker's lines
+    # on its own packet, and is itself withdrawn
+    # by both roots under the SAME shared reason.
+    # The whole history rolls back clean. What the
+    # pin prices is cand1's boundary: the record
+    # holds FOUR withdraw events for the claim
+    # under one reason digest, and cand1's judge
+    # must stop at cand1's OWN second withdrawal --
+    # the count, not the digest, is the boundary.
+    # A last-match digest scan would run on into
+    # cand2's withdrawals and pull the
+    # between-candidacies attachment into cand1's
+    # lifetime, refusing an honest history; the
+    # old present-cap hid that by truncating the
+    # scan before any of it.
+    n, ref_hash = _fh_refused_c1()
+    _fh_refiling_c2(n, ref_hash, roots=("bob", "beth"))
+    _fi_contributor_present(n)
+    _fh_pass(n, "c2")
+    n.withdraw("c2", actor="bob", reason="done here")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth",
+                   reason="done here")
+    n.observe("o_mid", "c2", "sky is blue",
+              "x_checker", parents=(), observed_at=3.5)
+    n.present("c2", actor="bob",
+              sources=[("src2b", "sky is blue quote")],
+              associations=(),
+              line="answering the withdrawal: the "
+                   "source speaks again")
+    _fh_pass(n, "c2")
+    n.withdraw("c2", actor="bob", reason="done here")
+    if n.live("c2"):
+        n.withdraw("c2", actor="beth",
+                   reason="done here")
+    check("pinFI7: the premises, live: cand1 "
+          "discharged and withdrawn; cand2 an "
+          "ordinary candidacy answering the "
+          "withdrawal, itself withdrawn",
+          n.candidacies("c2")[0]["materiality"]
+          == "discharged"
+          and n.candidacies("c2")[0]["outcome"]
+          == "withdrawn"
+          and n.candidacies("c2")[1]["refiling"]
+              ["addressee"] == "withdrawal"
+          and n.candidacies("c2")[1]["outcome"]
+          == "withdrawn")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI7: replay agrees whole: cand1 "
+          "stands discharged behind its own two "
+          "withdrawals, the attachment between the "
+          "candidacies outside its lifetime though "
+          "four like-reasoned withdrawals stand in "
+          "the record; cand2 stands withdrawn on "
+          "its own events",
+          m.candidacies("c2")[0]["materiality"]
+          == "discharged"
+          and m.candidacies("c2")[1]["outcome"]
+          == "withdrawn")
+
+
+def pin_fi8_contributor_present_honest_pending():
+    # FI1's honest mirror, and the truncation's
+    # second direction: the same history as FI1
+    # but UNFORGED -- the snapshot truthfully
+    # claims "pending". The old judge, its lifetime
+    # capped at the contributor present, never saw
+    # the attachment, verified a discharge the
+    # record never earned, and refused the honest
+    # snapshot as a suppression (FH4's door swung
+    # the wrong way). Replay must reproduce live's
+    # judgment: pending, because the checker was a
+    # root when the lines landed.
+    n, ref_hash = _fh_refused_c1()
+    n.observe("o2", "c2", "sky is blue", "bob",
+              parents=(), observed_at=2.0)
+    n.present("c2", actor="bob",
+              sources=[("s2", "sky is blue quote")],
+              associations=(), prior_refusal=ref_hash,
+              line="try 1")
+    _fi_contributor_present(n)
+    n.observe("o2_x", "c2", "sky is blue", "x_checker",
+              parents=(), observed_at=3.0)
+    _fh_pass(n, "c2")
+    check("pinFI8: the premise, live: the "
+          "self-recorded pass earns no discharge",
+          n.candidacies("c2")[-1]["materiality"]
+          == "pending")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFI8: the honest pending snapshot "
+          "rolls back clean: no discharge verifies "
+          "under the full lifetime, so none is "
+          "missing from the record",
+          m.candidacies("c2")[-1]["materiality"]
+          == "pending")
+
+
 def pin_fg21_replay_decay_edges_dot():
     # The consistent forge: the stored state DOES
     # reflect the decay the forged event claims (edges
@@ -6753,6 +7145,14 @@ if __name__ == "__main__":
     pin_fh5_honest_discharge_verifies()
     pin_fh6_attachment_after_close_keeps_discharge()
     pin_fh7_priced_divergence_inside_lifetime()
+    pin_fi1_contributor_present_forged_discharge()
+    pin_fi2_contributor_present_honest_discharge()
+    pin_fi3_contributor_present_promoted_guard()
+    pin_fi4_contributor_present_refused_guard()
+    pin_fi5_contributor_present_mooted_not_reopened()
+    pin_fi6_contributor_present_withdrawn_guard()
+    pin_fi7_two_candidacies_contributor_present()
+    pin_fi8_contributor_present_honest_pending()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

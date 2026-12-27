@@ -6502,13 +6502,18 @@ class Nursery:
             window. The lifetime set -- every root on
             any observation of the claim standing in
             the record before the candidacy closed (its
-            closing execution event, or its last
-            withdrawal; the next presentation on the
-            claim at the latest), or before the record
-            ends for a candidacy still open -- contains
-            every root set live could have judged
-            against, so no discharge live refused can
-            verify under it. The one divergence runs
+            closing execution event, or its own last
+            withdrawal, counted off its withdraw
+            events), or before the record ends for a
+            candidacy still open -- contains every
+            root set live could have judged against, so
+            no discharge live refused can verify under
+            it. A contributor's present() on the live
+            candidacy is no boundary: it opens no
+            candidacy and closes none (fix round 4,
+            Grok's break; reading 10 of Amendment 8's
+            notes corrects reading 9's statement of
+            the boundary on this point). The one divergence runs
             the safe way: a checker who attaches as a
             root after recording the completing pass
             but before the candidacy closes leaves a
@@ -6536,27 +6541,47 @@ class Nursery:
             if opened is None:
                 return False
             events = state["events"]
+            # The lifetime's end (fix round 4, Grok's
+            # break): where the candidacy ended -- its
+            # closing execution event, or its own last
+            # withdrawal -- or the record's end for a
+            # candidacy still open. A contributor's
+            # present() on the live candidacy appends
+            # a ("present", claim) event but opens no
+            # candidacy and closes none; the cap this
+            # replaces mistook that event for the next
+            # candidacy's opening and truncated the
+            # lifetime mid-candidacy, reopening fix
+            # round 3's break 2 behind one contributor
+            # call.
             end = len(events)
-            for j in range(opened + 1, end):
-                if events[j][0] == "present" \
-                        and events[j][1] == claim:
-                    end = j
-                    break
             outcome = sc.get("outcome")
             if outcome == "withdrawn":
-                digests = {w["reason_digest"]
-                           for w in sc.get(
-                               "withdrawals", [])}
-                last = None
+                # This candidacy's own withdrawals are
+                # the first len(withdrawals) withdraw
+                # events for the claim after its
+                # opening, and the last of them ends
+                # the lifetime. The count is the
+                # boundary, not the reason digest: a
+                # later candidacy may withdraw under
+                # the same reason, and a digest scan
+                # taking the last match would run on
+                # into its events (pin FI7). A state
+                # claiming the outcome with fewer
+                # withdraw events than withdrawals on
+                # its record leaves the end at the
+                # record's end -- the wide, restrictive
+                # side.
+                count = len(sc.get("withdrawals", []))
+                seen = 0
                 for j in range(opened + 1, end):
                     e2 = events[j]
                     if e2[0] == "withdraw" \
-                            and e2[1] == claim \
-                            and len(e2) > 4 \
-                            and e2[4] in digests:
-                        last = j
-                if last is not None:
-                    end = last + 1
+                            and e2[1] == claim:
+                        seen += 1
+                        if seen == count:
+                            end = j + 1
+                            break
             elif outcome in ("promoted", "refused",
                              "mooted", "not_reopened"):
                 kind = {"promoted": "promote",
