@@ -1282,7 +1282,7 @@ def _snapshot_type_fault(state):
                 if "refiling" not in c \
                         or c["materiality"] not in (
                             "pending", "reopened", "exempt",
-                            "closed") \
+                            "closed", "discharged") \
                         or (c["materiality"] == "pending"
                             and c.get("outcome") is not None) \
                         or (c["materiality"] == "closed") != (
@@ -1464,6 +1464,23 @@ def _pair_overlap(p1, p2):
     (bare, full) pairs name the same identity when they share
     a key -- the same overlap the fold gives sources."""
     return bool(set(p1) & set(p2))
+
+
+def _checker_independent(checker, root_pairs, filer_pairs):
+    """Amendment 8, condition 2 (Claude's reading on fix
+    round 2, built in fix round 2b): a mechanics checker
+    is independent of a claim when its (bare, full) pair
+    overlaps neither a root pair of the claim nor the
+    filer pair of any of its candidacies. A malformed
+    checker pair is no one's independence: it fails
+    closed. Shared by the live judges and replay's, so
+    the condition is one computation, not two."""
+    if not _pair_of_str(checker):
+        return False
+    return not any(_pair_overlap(checker, rp)
+                   for rp in root_pairs) \
+        and not any(_pair_overlap(checker, f)
+                    for f in filer_pairs)
 
 
 def _pair_producible(pair):
@@ -4086,7 +4103,13 @@ class Nursery:
             prior = self._candidacies[ref["prior_claim"]][
                 ref["prior_candidacy"] - 1]
             if prior["outcome"] in ("refused", "mooted"):
-                return True
+                # A discharged re-filing (Amendment 8,
+                # ruling (ii) with condition 1) does not
+                # leave the road closed by the refusal it
+                # answered: that refusal is no longer
+                # inherited. Its own closures -- a decision
+                # verdict signed on it, above -- stand.
+                return cand.get("materiality") != "discharged"
             if prior["outcome"] == "withdrawn":
                 return self._withdrawal_closed(
                     ref["prior_claim"], prior)
@@ -4145,6 +4168,29 @@ class Nursery:
                 "checker": [actor_keys[0], actor_keys[1]],
                 "code": code, "canon": canon}
         cand["packet"]["mechanics"].append(line)
+        if cand.get("materiality") == "pending" \
+                and (cand.get("refiling") or {}).get(
+                    "prior_claim") != claim_key \
+                and self._refiling_refusal_ground(cand) \
+                == "inadmissibility" \
+                and self._packet_pass_independent(
+                    claim_key, cand):
+            # Amendment 8, the section-5 road (Patrick's
+            # ruling (ii) with Claude's condition 1,
+            # Dec 27, 2026): the re-filing's own
+            # independent pass discharges its materiality
+            # -- the refusal it answers is no longer
+            # inherited, and no grader's reopened verdict
+            # is required. The discharge is recorded as
+            # it completes, a fact of this moment, as a
+            # reopened verdict is a fact of its signing;
+            # a later line does not unwrite it. Scoped to
+            # the ruling: the answered refusal is another
+            # claim's (the twin's) -- a re-filing against
+            # the claim's OWN refusal keeps the grader's
+            # seat whatever its packet carries (reading
+            # 8 in AMENDMENT-8-NOTES.md).
+            cand["materiality"] = "discharged"
         import copy as _copy
         return _copy.deepcopy(line)
 
@@ -4621,13 +4667,109 @@ class Nursery:
         latest lines on the packet it rests on (refuse()).
         Absent, partial, failing and could-not-run lines
         all leave the question open: the pass stands only
-        when both checks' latest word is pass."""
+        when both checks' latest word is pass.
+
+        Condition 2 (Claude's reading on fix round 2,
+        built in fix round 2b): the governing line for
+        each check must also be an INDEPENDENT word. A
+        pass ends an inheritance with no grader ever
+        facing it, so the hand that recorded it may be
+        neither a root of the claim nor the filer of
+        any of its candidacies -- a root or a filer
+        recording the pass would clear the refusal by
+        self-assertion. "A root" reads at full width
+        (reading 7 in AMENDMENT-8-NOTES.md): every root
+        on any of the claim's observations, birth roots
+        and attached roots alike -- the birth-roots-only
+        set (_root_groups) would leave an attacher's
+        self-recorded pass standing, the very assertion
+        the condition bars; a keeper-born claim with no
+        roots of its own counts the keeper as its root,
+        as the keeper-born exception counts it. The
+        line carries the checker's identity (its
+        checker pair); the anchor receipt is the packet
+        the line stands on (reading 7). A self-recorded
+        latest pass leaves the pass unproven, failing
+        closed under the latest-line discipline: an
+        earlier independent pass does not rescue it,
+        exactly as a later fail overrides an earlier
+        pass."""
         latest = {}
         for c in self._candidacies.get(claim_key, []):
             for line in c["packet"]["mechanics"]:
                 latest[line["check"]] = line
-        return all(latest.get(k, {}).get("result") == "pass"
-                   for k in ("containment", "fidelity"))
+        root_pairs, filers = self._independence_sets(
+            claim_key)
+        for k in ("containment", "fidelity"):
+            line = latest.get(k)
+            if line is None or line.get("result") != "pass" \
+                    or not _checker_independent(
+                        line.get("checker"), root_pairs,
+                        filers):
+                return False
+        return True
+
+    def _independence_sets(self, claim_key):
+        """The pairs a mechanics checker must be
+        independent OF, for condition 2 (live): every
+        root pair on any of the claim's observations --
+        birth roots and attached roots alike, the full
+        width of Claude's "a root" (reading 7) -- with
+        the keeper standing as the root of a keeper-born
+        claim that carries no roots of its own; and the
+        filer pair of every candidacy of the claim."""
+        root_pairs = set()
+        for o in self.observations.values():
+            if o.claim_key == claim_key:
+                root_pairs.update(tuple(p) for p in o.roots)
+        if not root_pairs and self._keeper_only_roots(
+                claim_key):
+            root_pairs.add(KEEPER_KEYS)
+        filers = [c["filer"] for c in
+                  self._candidacies.get(claim_key, [])]
+        return root_pairs, filers
+
+    def _packet_pass_independent(self, claim_key, cand):
+        """The independent pass on ONE candidacy's own
+        packet: the latest line per check on this
+        packet, both reading pass, each governing line
+        recorded by a hand independent of the claim
+        (condition 2). The section-5 discharge reads
+        the pass here, on the re-filing's own packet,
+        where the exemption reads it across the claim's
+        candidacies (_own_pass_on_record)."""
+        latest = {}
+        for line in cand["packet"]["mechanics"]:
+            latest[line["check"]] = line
+        root_pairs, filers = self._independence_sets(
+            claim_key)
+        for k in ("containment", "fidelity"):
+            line = latest.get(k)
+            if line is None or line.get("result") != "pass" \
+                    or not _checker_independent(
+                        line.get("checker"), root_pairs,
+                        filers):
+                return False
+        return True
+
+    def _refiling_refusal_ground(self, cand):
+        """The ground of the refusal a re-filing
+        answers, or None: the re-filing record names
+        the prior claim and candidacy, and the ground
+        lives on that candidacy's refusal record,
+        nowhere else. None for a mooting addressee, a
+        withdrawal, or no re-filing at all."""
+        refiling = cand.get("refiling")
+        if not refiling \
+                or refiling.get("addressee") != "refusal":
+            return None
+        for prior in self._candidacies.get(
+                refiling["prior_claim"], []):
+            if prior["number"] == refiling[
+                    "prior_candidacy"]:
+                rec = prior.get("refusal")
+                return rec.get("ground") if rec else None
+        return None
 
     def _inadmissibility_discharged(self, claim_key, other,
                                     cand):
@@ -6325,6 +6467,57 @@ class Nursery:
                     return c
             return None
 
+        def discharge_verified_state(claim, sc):
+            """Amendment 8, the section-5 discharge,
+            verified in replay (live record_mechanics):
+            the state candidacy is a re-filing answering
+            ANOTHER claim's inadmissibility refusal, and
+            some prefix of its packet's mechanics lines
+            completes the independent pass. The discharge
+            is a fact of the moment the pass first stood
+            complete, so the judge is a prefix judge: a
+            later line does not unwrite it, as a later
+            line does not unwrite a reopened verdict.
+            Roots are read as replay has seen them at
+            this presentation; the filers are this
+            candidacy's and its elders' -- the sets the
+            live trigger read, as of the candidacy's
+            opening."""
+            ref = sc.get("refiling") or {}
+            if ref.get("addressee") != "refusal" \
+                    or ref.get("prior_claim") in (
+                        None, claim):
+                return False
+            prior = state_candidacy(
+                ref["prior_claim"],
+                ref["prior_candidacy"])
+            if prior is None:
+                return False
+            rec = prior.get("refusal") or {}
+            if rec.get("ground") != "inadmissibility":
+                return False
+            root_pairs = {tuple(p) for p in
+                          roots_seen(claim)}
+            if not root_pairs and \
+                    replay_keeper_only_roots(claim):
+                root_pairs.add(KEEPER_KEYS)
+            filers = [sc["filer"]] + [
+                c2["filer"] for c2 in
+                state["candidacies"].get(claim, [])
+                if c2["number"] < sc["number"]]
+            latest = {}
+            for line in sc["packet"]["mechanics"]:
+                latest[line["check"]] = line
+                if all(latest.get(k, {}).get(
+                        "result") == "pass"
+                       and _checker_independent(
+                           latest[k].get("checker"),
+                           root_pairs, filers)
+                       for k in ("containment",
+                                 "fidelity")):
+                    return True
+            return False
+
         def own_pass_state(claim, upto):
             """Amendment 8, replayed (live
             _own_pass_on_record): the claim's own recorded
@@ -6334,18 +6527,43 @@ class Nursery:
             pass for both containment and fidelity. Judged
             only from records the replay has already
             opened, never from a record the event under
-            judgment could itself have written."""
+            judgment could itself have written.
+            Condition 2, replayed (fix round 2b): the
+            governing line's checker must be independent
+            of the claim -- overlapping neither a root
+            of the claim (roots_seen: every root on any
+            of its observations, as live reads them; a
+            keeper-born claim with no roots of its own
+            counts the keeper) nor the filer of any of
+            its candidacies. Both sets are read as they
+            stand at the event under judgment: the
+            filers are the filers of the candidacies
+            whose packets supply the lines, and the
+            roots are the ones replay has seen."""
             latest = {}
+            filers = []
             for sc in state["candidacies"].get(claim, []):
                 opened = replay_open_index.get(
                     (claim, sc["number"]))
                 if opened is None or opened >= upto:
                     continue
+                filers.append(sc["filer"])
                 for line in sc["packet"]["mechanics"]:
                     latest[line["check"]] = line
-            return all(latest.get(k, {}).get("result")
-                       == "pass"
-                       for k in ("containment", "fidelity"))
+            root_pairs = {tuple(p) for p in
+                          roots_seen(claim)}
+            if not root_pairs and \
+                    replay_keeper_only_roots(claim):
+                root_pairs.add(KEEPER_KEYS)
+            for k in ("containment", "fidelity"):
+                line = latest.get(k)
+                if line is None \
+                        or line.get("result") != "pass" \
+                        or not _checker_independent(
+                            line.get("checker"), root_pairs,
+                            filers):
+                    return False
+            return True
 
         def replay_addressee(claim, before=None):
             """_addressee_of over the STATE candidacies:
@@ -6441,7 +6659,12 @@ class Nursery:
                 if prior is not None:
                     if prior["outcome"] in ("refused",
                                             "mooted"):
-                        return True
+                        # A discharged re-filing leaves
+                        # the road open beneath it, as
+                        # live _withdrawal_closed reads
+                        # it (Amendment 8, ruling (ii)).
+                        return cand.get(
+                            "materiality") != "discharged"
                     if prior["outcome"] == "withdrawn":
                         return replay_withdrawal_closed(
                             ref["prior_claim"], prior)
@@ -7510,9 +7733,12 @@ class Nursery:
                             # recomputes here is its value at
                             # opening -- pending, unless the
                             # total fall exempted it -- from
-                            # which a reopened verdict or a
-                            # not-reopened ruling may since
-                            # have moved it.
+                            # which a reopened verdict, a
+                            # not-reopened ruling, or the
+                            # section-5 discharge (Amendment
+                            # 8, ruling (ii), verified just
+                            # below) may since have moved
+                            # it.
                             final_mat = sc.get("materiality")
                             if expected_mat is None:
                                 if final_mat is not None:
@@ -7524,6 +7750,23 @@ class Nursery:
                                     bad("materiality state "
                                         "does not recompute "
                                         "from the falls")
+                            elif final_mat == "discharged":
+                                # Amendment 8, ruling
+                                # (ii): the discharge is a
+                                # third road out of the
+                                # pending state, beside the
+                                # reopened verdict and the
+                                # not-reopened ruling, and
+                                # it is verified here, from
+                                # the state records, before
+                                # the candidacy replays
+                                # under it.
+                                if not discharge_verified_state(
+                                        claim, sc):
+                                    bad("materiality state "
+                                        "does not recompute "
+                                        "from the falls")
+                                expected_mat = "discharged"
                             elif final_mat not in (
                                     "pending", "reopened",
                                     "closed"):
@@ -8129,6 +8372,10 @@ class Nursery:
                 own[-1]["not_reopened"] = srec
                 cand["materiality"] = "closed"
             elif kind == "decay_edges":
+                if e[2] == "dot" or (len(e) == 4
+                                     and e[3] == "dot"):
+                    bad("decay_edges event signed by the "
+                        "reserved name")
                 try:
                     rate = float(e[1])
                 except ValueError:
