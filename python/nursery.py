@@ -611,9 +611,10 @@ def _snapshot_type_fault(state):
                 # note; its refusal carries the mechanics
                 # in its own record), no materiality
                 # stands open on the candidacy, the
-                # packet the note names is the
-                # candidacy's own packet or its
-                # verdict's, and the actor is a hand
+                # packet version the note names is
+                # one the packet has carried (the
+                # carried set computed below), and
+                # the actor is a hand
                 # that could have executed -- the
                 # executor authority of refuse(),
                 # mirrored over the standing the
@@ -685,22 +686,130 @@ def _snapshot_type_fault(state):
                         if not _pair_overlap(
                             s["grader"], r["grader"])]
                     standing_here.append(r)
-                creation = None
-                for o in state["observations"].values():
-                    if o["claim_key"] == key:
-                        creation = o
-                        break
+                # The creation observation is the one the
+                # claim's FIRST observe event names: live
+                # _creation_roots scans the event log in
+                # arrival order, and so does this layer.
+                # The snapshot stores observations sorted
+                # by obs_id, so a scan of the stored
+                # mapping reads key order, not arrival
+                # order, and misreads the birth roots
+                # whenever a later observation carries a
+                # lexically smaller id ("o10" < "o3")
+                # (fuzzer round, Grok's find).
+                def _creation_obs(claim):
+                    for e in state["events"]:
+                        if isinstance(e, (list, tuple)) \
+                                and len(e) >= 3 \
+                                and e[0] == "observe" \
+                                and e[2] == claim \
+                                and isinstance(e[1], str):
+                            return state[
+                                "observations"].get(e[1])
+                    return None
+
+                creation = _creation_obs(key)
                 creation_roots = [list(p) for p in
                                   creation["roots"]] \
                     if creation else []
 
                 def _first_roots(claim):
-                    for o in state[
-                            "observations"].values():
-                        if o["claim_key"] == claim:
-                            return [list(p) for p in
-                                    o["roots"]]
-                    return []
+                    o = _creation_obs(claim)
+                    return [list(p) for p in o["roots"]] \
+                        if o else []
+
+                # The packet versions this candidacy's
+                # packet has carried, as the record can
+                # prove them (fuzzer round, Grok's find).
+                # refuse() writes a note against the
+                # packet of the attempt's moment, and an
+                # honest attempt sandwiched between two
+                # packet changes -- a mechanics line, a
+                # merge present, a flag -- carries an
+                # intermediate version that is neither
+                # the candidacy's current version nor
+                # any verdict's: fix round 2's acceptance
+                # {the candidacy's version, the bound
+                # verdict's} bricked those honest notes,
+                # and is superseded here. The carried
+                # set is: the packet as it stands; every
+                # verdict record's version on this
+                # candidacy, each signed against the
+                # packet of its moment; the refusal
+                # record's version, executed against
+                # its moment's packet; and the monotone
+                # closure -- the packet's fields only
+                # ever grow (sources, mechanics and
+                # flags by append, associations by
+                # append into a sorted list), so every
+                # packet derivable from the final packet
+                # by prefixing the sources, mechanics
+                # and flags and subsetting the
+                # associations is a packet this packet
+                # may have carried. The record does not
+                # order appends across fields, so the
+                # closure is the widest set it can
+                # prove; a version outside it names
+                # material this packet never carried,
+                # and still refuses. The enumeration is
+                # bounded; a packet whose version
+                # lattice passes the bound is checked
+                # against the pinned versions only, and
+                # fails closed, as this layer does
+                # everywhere.
+                carried_pvs = {_packet_version(packet)}
+                for r in verdicts_here:
+                    if isinstance(r, dict) \
+                            and r.get("candidacy") \
+                            == c["number"] \
+                            and _is_packet_hash(
+                                r.get("packet_version")):
+                        carried_pvs.add(r["packet_version"])
+                rec_r = c.get("refusal")
+                if isinstance(rec_r, dict) \
+                        and _is_packet_hash(
+                            rec_r.get("packet_version")):
+                    carried_pvs.add(rec_r["packet_version"])
+                if any(x["packet_version"] not in
+                       carried_pvs for x in notes):
+                    import itertools as _it
+                    srcs = packet["sources"]
+                    assocs = packet["associations"]
+                    mechs = packet["mechanics"]
+                    flags = packet["source_flags"]
+                    space = (len(srcs) + 1) \
+                        * (len(mechs) + 1) \
+                        * (len(flags) + 1) \
+                        * (2 ** len(assocs))
+                    if space <= (1 << 20):
+                        for i in range(len(srcs) + 1):
+                            for j in range(len(mechs) + 1):
+                                for k in range(
+                                        len(flags) + 1):
+                                    for t in range(
+                                            len(assocs)
+                                            + 1):
+                                        for sub in _it \
+                                                .combinations(
+                                                    assocs,
+                                                    t):
+                                            cand_pkt = \
+                                                dict(packet)
+                                            cand_pkt[
+                                                "sources"] \
+                                                = srcs[:i]
+                                            cand_pkt[
+                                                "associations"] \
+                                                = list(sub)
+                                            cand_pkt[
+                                                "mechanics"] \
+                                                = mechs[:j]
+                                            cand_pkt[
+                                                "source_flags"] \
+                                                = flags[:k]
+                                            carried_pvs.add(
+                                                _packet_version(
+                                                    cand_pkt))
 
                 for x in notes:
                     bound = None
@@ -731,15 +840,13 @@ def _snapshot_type_fault(state):
                             f"malformed: a refusal-attempt "
                             f"note on a candidacy whose "
                             f"materiality stands open")
-                    if x["packet_version"] not in (
-                            _packet_version(packet),
-                            bound.get("packet_version")):
+                    if x["packet_version"] not in \
+                            carried_pvs:
                         return (
                             f"candidacy of {key!r} is "
                             f"malformed: a refusal-attempt "
                             f"note whose packet version "
-                            f"is neither the candidacy's "
-                            f"nor its verdict's")
+                            f"the packet never carried")
                     actor = x["actor"]
                     proms = [r for r in standing_here
                              if r["value"] == "promote"]

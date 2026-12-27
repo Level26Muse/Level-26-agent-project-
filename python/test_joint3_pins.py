@@ -3774,6 +3774,161 @@ def pin_e21_pre_slice_e_packets_migrate():
           n2.candidacies("alpha") == n.candidacies("alpha"))
 
 
+# --- Fuzzer round pins (Grok's differential fuzzer, first
+# live run, Dec 26, 2026): two honest-history rollback breaks
+# in _snapshot_type_fault, found against 2db826b (slice D
+# head) in code slice E did not touch, reproduced by the
+# keeper on f5bf31c before the fix. Both histories are
+# HONEST: live writes the state, and rollback refused it.
+
+def _fz_sandwiched():
+    """Grok's shrunk case 1, verbatim: an honest empty-shelf
+    refuse() sandwiched between two packet-version changes
+    records an intermediate packet_version."""
+    n = Nursery()
+    n.observe('o1', 'c1', 'lead sinks in water', 'src-ᾳ',
+              parents=(), observed_at=2.0)
+    n.present('c1', actor='dave',
+              sources=[('src-α', 'quartz scratches glass')],
+              associations=())
+    n.verdict('c1', value='refuse', actor='carol',
+              reason='verified against shelf', ground='merits')
+    n.record_mechanics('c1', check='witness', result='fail',
+                       actor='bob', code='mech-42',
+                       canon='canon-2')
+    _raises(lambda: n.refuse('c1', actor='keeper'),
+            "empty shelf")
+    n.record_mechanics('c1', check='containment',
+                       result='pass', actor='carol',
+                       code='chk-v1', canon='canon-2')
+    return n
+
+
+def _fz_birth_root_case():
+    """Grok's shrunk case 2, verbatim: the birth root eve's
+    honest note, with a later observation whose id sorts
+    before the creation observation's ("o10" < "o3")."""
+    n = Nursery()
+    n.observe('o3', 'c3', 'fire is hot', 'eve', parents=(),
+              observed_at=4.0)
+    n.present('c3', actor='src-ᾳ',
+              sources=[('src-ΑΙ', 'iron rusts in air')],
+              associations=())
+    n.verdict('c3', value='refuse', actor='alice',
+              reason='independent evidence', ground='merits')
+    n.observe('o10', 'c3', 'fire is hot', 'src-α', parents=(),
+              observed_at=11.0)
+    _raises(lambda: n.refuse('c3', actor='eve'),
+            "empty shelf")
+    return n
+
+
+def pin_fz1_intermediate_packet_version_rolls_back():
+    from nursery import _packet_version
+    n = _fz_sandwiched()
+    cand = n.snapshot()["state"]["candidacies"]["c1"][0]
+    note_pv = cand["notes"][0]["packet_version"]
+    verdict_pv = n.verdicts("c1")[-1]["packet_version"]
+    check("pinFZ1: the honest note's packet_version is "
+          "genuinely intermediate: neither the candidacy's "
+          "current version nor its verdict's",
+          note_pv != _packet_version(cand["packet"])
+          and note_pv != verdict_pv)
+    check("pinFZ1: the sandwiched honest history rolls "
+          "back (Grok's fuzzer case 1)",
+          not _rollback_refused(n.snapshot()))
+
+
+def pin_fz2_creation_roots_follow_the_event_log():
+    n = _fz_birth_root_case()
+    check("pinFZ2: the birth root's honest note rolls back "
+          "although a later observation's id sorts before "
+          "the creation observation's (Grok's fuzzer "
+          "case 2)",
+          not _rollback_refused(n.snapshot()))
+
+
+def pin_fz3_forged_notes_still_refuse():
+    import copy
+    from nursery import _packet_version
+    n = _fz_sandwiched()
+    snap = copy.deepcopy(n.snapshot())
+    cand = snap["state"]["candidacies"]["c1"][0]
+    forged_pkt = copy.deepcopy(cand["packet"])
+    forged_pkt["mechanics"].append(
+        {"check": "witness", "result": "fail",
+         "checker": ["mallory", "mallory"],
+         "code": "never-ran", "canon": "canon-2"})
+    cand["notes"][0]["packet_version"] = _packet_version(
+        forged_pkt)
+    check("pinFZ3: a note whose packet_version names "
+          "material the packet never carried refuses "
+          "rollback",
+          _rollback_refused(_rehash_snap(snap)))
+    snap2 = copy.deepcopy(n.snapshot())
+    snap2["state"]["candidacies"]["c1"][0]["notes"][0][
+        "packet_version"] = "0" * 64
+    check("pinFZ3: a note carrying the null packet "
+          "version refuses rollback, in the sandwiched "
+          "shape too",
+          _rollback_refused(_rehash_snap(snap2)))
+    # Case 2's shape with a third-party filer, so no
+    # other bar can refuse the forged note first: only
+    # the standing check, reading the creation roots
+    # from the event log, stands in its way.
+    n2 = Nursery()
+    n2.observe('o3', 'c3', 'fire is hot', 'eve', parents=(),
+               observed_at=4.0)
+    n2.present('c3', actor='dave',
+               sources=[('src-ΑΙ', 'iron rusts in air')],
+               associations=())
+    n2.verdict('c3', value='refuse', actor='alice',
+               reason='independent evidence', ground='merits')
+    n2.observe('o10', 'c3', 'fire is hot', 'src-α',
+               parents=(), observed_at=11.0)
+    _raises(lambda: n2.refuse('c3', actor='eve'),
+            "empty shelf")
+    snap3 = copy.deepcopy(n2.snapshot())
+    snap3["state"]["candidacies"]["c3"][0]["notes"][0][
+        "actor"] = ["src-α", "src-α"]
+    check("pinFZ3: a note in a non-creation-root's name "
+          "refuses rollback: the later attacher holds no "
+          "standing, however the observation ids sort",
+          _rollback_refused(_rehash_snap(snap3)))
+
+
+def pin_fz4_merge_sandwiched_note_rolls_back():
+    from nursery import _packet_version
+    n = Nursery()
+    n.observe('o1', 'c1', 'lead sinks in water', 'src-ᾳ',
+              parents=(), observed_at=2.0)
+    n.present('c1', actor='dave',
+              sources=[('src-α', 'quartz scratches glass')],
+              associations=())
+    n.verdict('c1', value='refuse', actor='carol',
+              reason='verified against shelf', ground='merits')
+    n.present('c1', actor='dave',
+              sources=[('src-β', 'ice is cold')],
+              associations=())
+    _raises(lambda: n.refuse('c1', actor='keeper'),
+            "empty shelf")
+    n.record_mechanics('c1', check='containment',
+                       result='pass', actor='carol',
+                       code='chk-v1', canon='canon-2')
+    cand = n.snapshot()["state"]["candidacies"]["c1"][0]
+    note_pv = cand["notes"][0]["packet_version"]
+    verdict_pv = n.verdicts("c1")[-1]["packet_version"]
+    check("pinFZ4: the merge-sandwiched note's version "
+          "is intermediate too: neither the candidacy's "
+          "current version nor its verdict's",
+          note_pv != _packet_version(cand["packet"])
+          and note_pv != verdict_pv)
+    check("pinFZ4: an honest note written against a "
+          "merged packet rolls back (Grok's fuzzer case "
+          "1, the merge-present sandwich)",
+          not _rollback_refused(n.snapshot()))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -3896,6 +4051,10 @@ if __name__ == "__main__":
     pin_e19_duplicate_fate_after_withdrawal()
     pin_e20_duplicate_promotion_replays()
     pin_e21_pre_slice_e_packets_migrate()
+    pin_fz1_intermediate_packet_version_rolls_back()
+    pin_fz2_creation_roots_follow_the_event_log()
+    pin_fz3_forged_notes_still_refuse()
+    pin_fz4_merge_sandwiched_note_rolls_back()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
