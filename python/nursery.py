@@ -4790,14 +4790,24 @@ class Nursery:
             rec = cand.get("refusal")
         elif cand["outcome"] == "not_reopened":
             link = cand.get("refiling") or {}
-            for prior in self._candidacies.get(other, []):
+            # The refusal a not-reopened re-filing
+            # answered stands on the claim its record
+            # NAMES (link["prior_claim"]), not on the
+            # candidacy's own claim: a re-filing that
+            # answers ANOTHER claim's refusal carries
+            # no refused candidacy of its own, and
+            # looking there finds nothing and closes
+            # the road forever (fix round 3, Grok's
+            # break 1).
+            target = link.get("prior_claim") or other
+            for prior in self._candidacies.get(target, []):
                 if prior["number"] == link.get(
                         "prior_candidacy") \
                         and prior["outcome"] == "refused":
                     rec = prior.get("refusal")
                     break
             if rec is None:
-                for prior in self._candidacies.get(other, []):
+                for prior in self._candidacies.get(target, []):
                     if prior["number"] < cand["number"] \
                             and prior["outcome"] == "refused":
                         rec = prior.get("refusal")
@@ -6478,8 +6488,33 @@ class Nursery:
             complete, so the judge is a prefix judge: a
             later line does not unwrite it, as a later
             line does not unwrite a reopened verdict.
-            Roots are read as replay has seen them at
-            this presentation; the filers are this
+
+            The independence half of the judgment is
+            read against the roots of the CANDIDACY'S
+            LIFETIME (fix round 3, Grok's breaks 2 and
+            3). Live record_mechanics judges the
+            completing line against the roots attached
+            at the moment it lands, inside the
+            candidacy's lifetime; a mechanics line is
+            packet material and carries no event
+            position, so the snapshot cannot order the
+            lines against the observations inside that
+            window. The lifetime set -- every root on
+            any observation of the claim standing in
+            the record before the candidacy closed (its
+            closing execution event, or its last
+            withdrawal; the next presentation on the
+            claim at the latest), or before the record
+            ends for a candidacy still open -- contains
+            every root set live could have judged
+            against, so no discharge live refused can
+            verify under it. The one divergence runs
+            the safe way: a checker who attaches as a
+            root after recording the completing pass
+            but before the candidacy closes leaves a
+            history live discharged and this judge
+            refuses (pin FH7 prices it; BUILD.md names
+            the principle). The filers are this
             candidacy's and its elders' -- the sets the
             live trigger read, as of the candidacy's
             opening."""
@@ -6496,8 +6531,52 @@ class Nursery:
             rec = prior.get("refusal") or {}
             if rec.get("ground") != "inadmissibility":
                 return False
-            root_pairs = {tuple(p) for p in
-                          roots_seen(claim)}
+            opened = replay_open_index.get(
+                (claim, sc["number"]))
+            if opened is None:
+                return False
+            events = state["events"]
+            end = len(events)
+            for j in range(opened + 1, end):
+                if events[j][0] == "present" \
+                        and events[j][1] == claim:
+                    end = j
+                    break
+            outcome = sc.get("outcome")
+            if outcome == "withdrawn":
+                digests = {w["reason_digest"]
+                           for w in sc.get(
+                               "withdrawals", [])}
+                last = None
+                for j in range(opened + 1, end):
+                    e2 = events[j]
+                    if e2[0] == "withdraw" \
+                            and e2[1] == claim \
+                            and len(e2) > 4 \
+                            and e2[4] in digests:
+                        last = j
+                if last is not None:
+                    end = last + 1
+            elif outcome in ("promoted", "refused",
+                             "mooted", "not_reopened"):
+                kind = {"promoted": "promote",
+                        "refused": "refuse",
+                        "mooted": "moot",
+                        "not_reopened":
+                            "not_reopened"}[outcome]
+                for j in range(opened + 1, end):
+                    e2 = events[j]
+                    if e2[0] == kind \
+                            and e2[1] == claim:
+                        end = j + 1
+                        break
+            root_pairs = set()
+            for j in range(end):
+                e2 = events[j]
+                if e2[0] == "observe" \
+                        and e2[2] == claim:
+                    root_pairs |= {tuple(p) for p in
+                                   obs[e2[1]]["roots"]}
             if not root_pairs and \
                     replay_keeper_only_roots(claim):
                 root_pairs.add(KEEPER_KEYS)
@@ -7077,10 +7156,21 @@ class Nursery:
                                 else:
                                     link = sc.get(
                                         "refiling") or {}
+                                    # The answered
+                                    # refusal stands
+                                    # on the claim
+                                    # the re-filing
+                                    # NAMED, as live
+                                    # reads it (fix
+                                    # round 3, Grok's
+                                    # break 1).
                                     for prior in state.get(
                                             "candidacies",
-                                            {}).get(other,
-                                                    []):
+                                            {}).get(
+                                                link.get(
+                                                    "prior_claim")
+                                                or other,
+                                                []):
                                         if prior["number"] \
                                                 == link.get(
                                                     "prior_"
@@ -7767,6 +7857,29 @@ class Nursery:
                                         "does not recompute "
                                         "from the falls")
                                 expected_mat = "discharged"
+                            elif final_mat == "pending" \
+                                    and discharge_verified_state(
+                                        claim, sc):
+                                # Amendment 8, ruling
+                                # (ii), the mirror forge
+                                # (fix round 3, Grok's
+                                # break 3): a discharge
+                                # the record earns cannot
+                                # be suppressed back to
+                                # pending. Live
+                                # record_mechanics moves
+                                # pending -> discharged
+                                # at the moment the
+                                # independent pass
+                                # completes, and no road
+                                # leads back; a state
+                                # that carries the earned
+                                # pass and still claims
+                                # pending does not
+                                # recompute.
+                                bad("materiality state "
+                                    "does not recompute "
+                                    "from the falls")
                             elif final_mat not in (
                                     "pending", "reopened",
                                     "closed"):
