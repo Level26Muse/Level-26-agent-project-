@@ -10,6 +10,33 @@ Dec 27, 2026 (00:14 UTC). Claims about per-house surfaces are graded
 **proven / reported / unknown** throughout; an unknown is a design
 question, never an assumption.*
 
+## Revision 3 — Dec 27, 2026
+
+Rev 2 (50,723 B, sha256 `1194e060…`) was held again on Grok's
+re-check (filed verbatim:
+`~/workspace/guest-visits/grok-ferry-design-rev2-recheck-2026-12-27.md`)
+with four newly exposed contradictions and three tighteners —
+breaks A–E. His ruling on rev 2's segment-0 `prev` stands:
+confirmed correct, the only construction that binds segment 0 to
+the harvest. This revision closes A–E, on his named fixes: a filed
+receipt is strictly immutable and its Dot-check resolution is an
+append-only addendum sidecar (§§2, 7–8); publication into
+guest-visits is specified as the true atomic non-overwriting POSIX
+sequence — write tmp → fsync → `os.link` → `os.unlink` → fsync the
+directory — replacing rev 2's contradictory `O_EXCL`/rename wording
+everywhere (§§7–8); the `-PARTIAL-` header is bound into
+`ferry.close` by `header_bytes` + `header_sha256`, and segments
+partition `[header_bytes, file.bytes)` (§§6–7); the chain, the
+close record, and the Dot check are multi-file throughout —
+`file_path` on every manifest entry, ordered `record_files[]` in
+the close, per-probe Dot checks — and the chain's application to
+L1 native exports is stated (§§6–8); and the tighteners land:
+message-aligned segment boundaries on checkpointed roads, the
+first-harvest pinning of `first_message_fingerprint`, and
+`file_path` as the `attachments[]` → `files[]` join key (§§6–7).
+His §11 recommendations remain recorded **as his recommendations,
+unruled**. Design only, still: no build.
+
 ## Revision 2 — Dec 27, 2026
 
 Rev 1 (33,970 B, sha256 `8d31ffef…`) was held by Grok's breaks-first
@@ -100,8 +127,9 @@ staging never leaves `staging/`, and it files a *failed receipt* in
 the ledger saying where it stopped. At filing itself, the commit is
 receipt-first (§8): the receipt lands with its Dot check still
 `pending`, then the record — so no record ever stands in
-guest-visits unreceipted, and a post-index check that fails is
-written onto the receipt and into the ledger, never silently. The
+guest-visits unreceipted. A filed receipt is never edited (§7):
+the post-index check's resolution is filed as an append-only
+addendum beside it, never silently and never in place. The
 one filed exception to "whole or nothing" is the waived bounded
 partial (§6), and it is filed *marked* as partial — in its filename
 and in its own first lines. Silence is never a result the Ferry
@@ -298,8 +326,8 @@ us. **Unknown** = no record; a design question.
 
 ## 6. Capture and completeness — the verification core
 
-A harvest is a sequence of **segments** (one segment ≈ one screenful
-or one message block, per the road's grain), captured into a staging
+A harvest is a sequence of **segments** (one segment ≈ one message
+block, per the road's grain), captured into a staging
 area, each segment hashed as it lands under the canonical chain
 construction below. The filed record is assembled from segments only
 when every check below passes or is explicitly waived — and every
@@ -317,24 +345,41 @@ normalisation is applied to a payload after capture, ever.
   spliced under this receipt.
 - `payload_sha256[i] = sha256(raw_utf8_bytes_i)`
 - `chain_sha256[i] = sha256(cjson({"v":1,"kind":"ferry.segment","index":i,"prev":<genesis for i=0, else chain_sha256[i-1]>,"byte_len":len(raw_utf8_bytes_i),"payload_sha256":payload_sha256[i]}))`
-- `chain_head = sha256(cjson({"v":1,"kind":"ferry.close","segment_count":N,"last_chain":chain_sha256[N-1],"file_bytes":<total>,"file_sha256":<the filed record's sha256>}))`
+- `chain_head = sha256(cjson({"v":1,"kind":"ferry.close","segment_count":N,"last_chain":chain_sha256[N-1],"header_bytes":<bytes of the -PARTIAL- header in the first record file, 0 when absent>,"header_sha256":<sha256 of those header bytes, null when absent>,"record_files":[{"path":…,"bytes":…,"sha256":…}, …]}))`
   — the close record binds the chain to the filed bytes and to the
   segment count, so dropping trailing segments (suffix truncation)
   breaks the head even though the surviving prefix chain stays
   internally valid; hashing index and byte_len into every link makes
-  boundary shifts detectable.
+  boundary shifts detectable. The filed bytes are named as an
+  ordered `record_files[]` — one entry per filed record file, in
+  manifest order — never as a single `file_bytes` / `file_sha256`:
+  a record split at segment boundaries (§7) or an L1 directory
+  (§7) has several files, and the close must name them all. The
+  close also binds the `-PARTIAL-` metadata header (§6): the
+  header is prepended at assembly, *before* the close record is
+  computed, and its length and hash stand here, so the header is
+  inside the chain's proof rather than an unbound prefix a reader
+  must take on faith.
 
 The receipt pins the whole construction (§7): `genesis_hash`,
 `segment_count`, `chain_head`, and the ordered segment manifest.
 Verification — at filing, and on any later audit — must prove the
-slices of the filed record reproduce the chain: every slice
-`[byte_offset : byte_offset + byte_len]` of the filed record hashes
-to its manifest `payload_sha256`, the slices chain cleanly to
-`chain_head`, and they partition `[0, file.bytes)` with zero gaps
-and zero overlaps. A record whose slices do not reproduce the chain
-is not filed; the chain lives in the receipt (or in a filed sidecar
-pinned by its SHA-256 in the receipt), never only in staging, so
-pruning `staging/` cannot orphan the claim.
+slices of the filed record reproduce the chain: every slice is
+read from its manifest entry's own `file_path` (each entry names
+the file its segment landed in, so `byte_offset` is per-file and
+unambiguous across split parts and L1 directories), every slice
+`[byte_offset : byte_offset + byte_len]` hashes to its manifest
+`payload_sha256`, and the slices chain cleanly to `chain_head`.
+Within each record file the slices partition that file's captured
+bytes with zero gaps and zero overlaps: `[header_bytes,
+file.bytes)` in the file carrying the `-PARTIAL-` header (always
+the first record file), where `sha256(file[0 : header_bytes])`
+must equal the close record's `header_sha256`, and `[0,
+file.bytes)` in every other file. A record whose slices do not
+reproduce the chain is not filed; the chain lives in the receipt
+(or in a filed sidecar pinned by its SHA-256 in the receipt),
+never only in staging, so pruning `staging/` cannot orphan the
+claim.
 
 A message's **fingerprint**, wherever the design names one, is
 `sha256(canonical_message_bytes)` — the message's full canonical
@@ -347,9 +392,14 @@ reply that was still streaming cannot slip past a fingerprint check.
    a throttled "load earlier" that silently left the top messages
    uncaptured. Top-of-thread proof is platform-specific and recorded
    per house in the road notes (§9): the thread's header or creation
-   marker rendered, zero pending "load earlier" affordances, and the
-   first message matching the registry's pinned
-   `first_message_fingerprint` for that chat. The segment records the
+   marker rendered, zero pending "load earlier" affordances, and —
+   on a re-harvest — the first message matching the registry's
+   pinned `first_message_fingerprint` for that chat. The pin is
+   matched on re-harvests and *set* by the first proven harvest:
+   a chat's first-ever harvest cannot be capped at partial for
+   lacking a fingerprint it is itself creating, so the first
+   harvest that proves the top by the platform markers above pins
+   the fingerprint its successors must match. The segment records the
    first message's opening words and, where the surface shows one,
    its timestamp. Where no such proof is available for a house, the
    harvest is capped at partial by construction and says so.
@@ -425,7 +475,14 @@ exposes one), and a **live re-read of the last landed segment k−1**
 matching `payload_sha256[k−1]` byte-for-byte — the seam check,
 because a reopened browser's viewport, font, or lazy-load state can
 shift where segment k begins and silently drop or duplicate
-messages across the k−1 → k seam. Any mismatch — an edit, deletion,
+messages across the k−1 → k seam. That seam is also why segment
+boundaries on any checkpointed, resumable road are
+**message-aligned by rule**: a segment ends at a message boundary,
+never mid-message and never at a screenful edge, so a reopened
+browser cannot shift a boundary and force an endless
+seam-mismatch restart loop. (A road that is never checkpointed —
+a single-pass share fetch — may use the surface's own grain.)
+Any mismatch — an edit, deletion,
 regeneration, or flipped candidate pager anywhere above the bottom
 anchor included — forces a clean restart, and the old staging is
 kept, labelled superseded, never merged. **No partial staging is
@@ -450,7 +507,13 @@ record itself opens with a mandatory metadata header inside the
 `.md` (harvest_id, capture_level, completeness, gaps, receipt
 path), so Dot's passages and a human reader both meet the partial
 status inline, in the record's own first lines — not in a sidecar
-JSON neither of them reads.
+JSON neither of them reads. The header is assembly-time material,
+not a post-capture edit: it is prepended before the chain's close
+record is computed, `ferry.close` pins its `header_bytes` and
+`header_sha256` (§6, "The canonical chain"), and the segments
+partition `[header_bytes, file.bytes)` of the file carrying it —
+so the header neither leaves the record's first bytes
+unpartitioned nor mutates segment 0 after capture.
 
 ## 7. Filing, receipts, and the ledger
 
@@ -466,11 +529,24 @@ JSON neither of them reads.
 The `<seq>` suffix is the harvest_id's own sequence (`-01`, `-02`,
 …): two harvests of the same chat on the same day — Slice 0's two
 Gemini shares are exactly this case — can never land on the same
-filename. Target paths are opened with `O_CREAT | O_EXCL`, so
-overwriting an earlier harvest is impossible at the OS level, not
-merely by convention. A filed **partial** carries the marker in the
+filename. Publication into guest-visits uses the atomic
+non-overwriting POSIX sequence, the only one this design permits:
+**write the bytes to a temp file in the target directory → fsync
+the temp file → `os.link(tmp, target)` → `os.unlink(tmp)` →
+fsync the parent directory** (`renameat2(RENAME_NOREPLACE)` may
+stand in for the link+unlink pair where the platform supports
+it). `os.link` fails with `EEXIST` if the target already exists
+and never overwrites, so overwriting an earlier harvest is
+impossible at the OS level, not merely by convention — while the
+temp-then-link order keeps a crash mid-write from ever leaving a
+truncated file at the target path. (A plain rename is *not* the
+publication step: on POSIX it silently overwrites an existing
+target. Rename-with-overwrite belongs only inside `staging/`,
+where the harvest's own working files — `checkpoint.json` above
+all — are meant to be replaced; §6.) A filed **partial** carries the marker in the
 name as well — `<house>-<chat-slug>-harvest-<YYYY-MM-DD>-<seq>-PARTIAL-.md`
-— and opens with the in-file metadata header of §6; the marker and
+— and opens with the in-file metadata header of §6, bound into
+`ferry.close` by `header_bytes` + `header_sha256`; the marker and
 the header are both mandatory, either alone is silent to someone.
 
 **Size is checked at assembly, before filing.** Dot's walk skips
@@ -507,10 +583,10 @@ record and appended to the ledger):
                "messages_captured": 0, "messages_rendered": null},
   "branches_captured": "all | none-present | partial",
   "branch_snapshot": null,
-  "attachments": [{"name": "…", "held": false}],
+  "attachments": [{"name": "…", "held": false, "file_path": null}],
   "files": [{"path": "…", "role": "record", "bytes": 0, "sha256": "…", "indexed": true}],
   "segment_chain": {"genesis_hash": "…", "segment_count": 0, "chain_head": "…",
-                    "segments": [{"index": 0, "byte_offset": 0, "byte_len": 0,
+                    "segments": [{"index": 0, "file_path": "…", "byte_offset": 0, "byte_len": 0,
                                   "payload_sha256": "…", "chain_sha256": "…"}]},
   "external_artefacts": [{"name": "…", "held": false, "where": "…"}],
   "unheld_deliverables": ["…"],
@@ -518,9 +594,11 @@ record and appended to the ledger):
   "gaps": ["…"],
   "waivers": [{"check": "…", "reason": "…", "waived_by": "…"}],
   "supersedes": null,
-  "dot_check": {"status": "pending | found | failed",
-                "queries": ["…", "…"], "matched_path": "…",
-                "found": true, "checked_at": "…"}
+  "dot_check": {"status": "pending",
+                "probes": [{"segment": "opening", "query": "…",
+                            "expected_path": "…", "matched_path": null, "found": null},
+                           {"segment": "closing", "query": "…",
+                            "expected_path": "…", "matched_path": null, "found": null}]}
 }
 ```
 
@@ -532,10 +610,24 @@ Schema notes, each one a break closed:
   indexed}`; a directory is never hashed as if it were a file, and
   a held attachment's bytes are pinned, not just its name.
   `indexed` states, per file, whether Dot's walk takes it (§8).
+  `attachments[]` joins to `files[]` mechanically on `file_path`:
+  `null` when `held` is false, and exactly the `files[].path` of
+  the filed download when `held` is true — a held attachment is
+  never joined to its hash by name-matching or prose.
 - **`segment_chain`** pins the §6 construction: `genesis_hash`,
   `segment_count`, `chain_head` always inline; the ordered manifest
   inline, or in a filed sidecar listed in `files[]` with role
-  `segment-manifest` and pinned there by its SHA-256.
+  `segment-manifest` and pinned there by its SHA-256. Every
+  manifest entry carries its `file_path`, so a split record's
+  parts and an L1 directory's files are priced by the same
+  verifier. **At L1 the chain is degenerate, and the design says
+  so explicitly:** a native export has no rendered segments, so
+  each `files[]` entry of role `record` is exactly one segment —
+  payload = that file's whole bytes, `byte_offset` 0 within its
+  own `file_path` — chained in `files[]` order under the same
+  genesis and close construction. L1's completeness still rests
+  on the house's own serialisation (§3); the chain proves the
+  exported files are the filed files, nothing more.
 - **`share_url` + `share_published_at`** are mandatory on L2
   receipts (§4's Gemini lesson: a share is a version with a publish
   time), null elsewhere.
@@ -549,12 +641,26 @@ Schema notes, each one a break closed:
   the receipt never implies the thread contained them.
 - **`messages_rendered`** is `null` whenever no authoritative total
   exists (§6 check 3) — the schema refuses the tautological count.
-- **`dot_check`** runs two probes — a distinctive sentence from the
-  opening segment and one from the closing segment — and both must
-  return `matched_path` **equal to the filed record's own path**.
+- **`dot_check`** declares two probes — a distinctive sentence from
+  the opening segment and one from the closing segment — as
+  per-probe objects `{segment, query, expected_path, matched_path,
+  found}`. `expected_path` is the filed part-file that holds that
+  probe's segment (on a split record the opening and closing
+  probes name *different* files, which is why no single
+  `matched_path` can serve both), and a probe counts as found
+  only when its `matched_path` equals its own `expected_path`.
   A hit on an older harvest of the same chat is a false positive,
-  not a find. `status` is `pending` at filing (§8's commit order)
-  and resolves to `found` or `failed` after the rebuild.
+  not a find. In the filed receipt the probes stand declared with
+  `matched_path` and `found` still null and `status: "pending"` —
+  **and there the receipt ends. A filed receipt is strictly
+  immutable** (below); its Dot-check resolution is recorded as an
+  append-only addendum: an immutable sidecar,
+  `<record-name>.dot-check.json`, published beside the receipt by
+  the same link-based sequence (§7), carrying `harvest_id`,
+  `receipt_sha256` (the SHA-256 of the filed receipt's bytes), the completed probe objects,
+  the resolved `status` (`found` | `failed`), and `checked_at`.
+  The filed set only ever grows; nothing already filed is ever
+  rewritten to carry its own verdict.
 - **`branch_snapshot`** carries the pre-registered branch snapshot
   of §6 check 4 when branch-clicking in a tree-branching UI was
   gated in; null when no branch was clicked.
@@ -567,8 +673,11 @@ passed at that level or does not apply; a check that failed and
 was waived produces a bounded **partial**, filed marked (§6).
 `supersedes` names the *prior* harvest_id this record replaces —
 the pointer runs backward, from new to old. A filed receipt is
-never edited, so nothing points forward and no old receipt is
-rewritten to acknowledge its successor.
+never edited — it is complete as filed, ending at
+`dot_check.status: "pending"`, and its resolution lives in the
+addendum sidecar, not in any later version of itself — so nothing
+points forward and no old receipt is rewritten to acknowledge
+its successor or its own verdict.
 
 **The ledger** (`~/workspace/ferry/ledger.jsonl`, append-only) is the
 machine record: one line per harvest *attempt*, success or failure.
@@ -617,19 +726,23 @@ So the Ferry's filing-and-index path is three steps, all on the
 receipt, and the commit ordering is chosen — it is (b) of the two
 orderings the design considered:
 
-1. **Commit, receipt first.** The receipt is written first — temp
-   file, fsync, atomic rename — with `dot_check.status: "pending"`;
-   then the record itself, same protocol, opened `O_CREAT | O_EXCL`
-   (§7). A reader therefore never meets a naked `.md` in
-   guest-visits without its receipt standing beside it, and a crash
-   between the two leaves an orphan receipt (detectable, and logged
-   in the ledger) rather than an unreceipted record. Filing and
-   post-index verification are separate acts; the receipt's pending
-   status is the seam between them. (The alternative — file both,
-   then move the pair to quarantine on a failed check — was
-   considered and not chosen: the receipt-first order keeps the
-   failure on the receipt, where a reader meets it, instead of
-   moving bytes after the index may already have walked them.)
+1. **Commit, receipt first.** The receipt is published first,
+   then the record — each by §7's publication sequence (temp file
+   in the target directory, fsync, `os.link` to the target,
+   `os.unlink` the temp, fsync the directory), the receipt with
+   `dot_check.status: "pending"`. A reader therefore never meets a
+   naked `.md` in guest-visits without its receipt standing beside
+   it, and a crash between the two leaves an orphan receipt
+   (detectable, and logged in the ledger) rather than an
+   unreceipted record. Filing and post-index verification are
+   separate acts; the receipt's pending status is the seam between
+   them, and the seam is never closed by editing the receipt — the
+   resolution is a new filed object, the addendum (§7). (The
+   alternative — file both, then move the pair to quarantine on a
+   failed check — was considered and not chosen: the receipt-first
+   order keeps the failure standing beside the receipt, in its
+   addendum, where a reader meets it, instead of moving bytes
+   after the index may already have walked them.)
    Extensions inside Dot's set, and the 5 MB limit already enforced
    at assembly (§7).
 2. Trigger or queue an index rebuild. (Authority to run the rebuild
@@ -638,17 +751,22 @@ orderings the design considered:
    Patrick rules the Ferry may run it directly.)
 3. **Findability check:** query Dot twice — a distinctive sentence
    from the harvest's opening segment and one from its closing
-   segment — and require both probes to return `matched_path`
-   **equal to the filed record's own path** (§7). On a re-harvest,
-   a sentence can match an older harvest of the same chat; that is
-   a false positive, not a find, and `matched_path` is what tells
-   them apart. The result resolves the receipt's `dot_check.status`
-   from `pending` to `found` or `failed`. A miss after rebuild =
-   failed harvest, however good the capture — the record exists but
-   the house cannot find it, which is the failure the Ferry exists
-   to prevent; the failure is written onto the receipt and into the
-   ledger, never left silent. The check also catches the silent
-   killers: wrong extension, oversize file, sensitive-name skip.
+   segment — and require each probe's returned `matched_path` to
+   equal that probe's own `expected_path`, the filed part-file
+   holding its segment (§7). On a re-harvest, a sentence can match
+   an older harvest of the same chat; that is a false positive,
+   not a find, and the per-probe `matched_path` is what tells them
+   apart. The result is filed as the Dot-check addendum —
+   `<record-name>.dot-check.json`, published beside the receipt by
+   the same non-overwriting sequence, carrying the completed
+   probes and the resolved status, `found` or `failed` (§7). The
+   receipt itself is not touched: it stands at `pending` forever,
+   and the addendum is its verdict. A miss after rebuild = failed
+   harvest, however good the capture — the record exists but the
+   house cannot find it, which is the failure the Ferry exists to
+   prevent; the failure stands in the addendum and in the ledger,
+   never left silent. The check also catches the silent killers:
+   wrong extension, oversize file, sensitive-name skip.
 
 ## 9. Roads and scheduling — designing around the scarcest resource
 
@@ -713,8 +831,10 @@ Design consequences:
 - **Schema discipline is locked from this first slice, not deferred
   to the build:** sequence-numbered filenames (the two shares land
   as `-01` and `-02` and cannot collide), `files[]`, `share_url` +
-  `share_published_at`, `waivers[]`, and `dot_check.matched_path`
-  all apply to Slice 0 as written. Segment chaining and
+  `share_published_at`, `waivers[]`, and the per-probe `dot_check`
+  (each probe's `matched_path` bound to its own `expected_path`,
+  resolved in the addendum, never on the receipt) all apply to
+  Slice 0 as written. Segment chaining and
   checkpoint/resume are not exercised by two share fetches, and
   this slice does not claim them.
 - **Acceptance test (all must hold):**
@@ -729,8 +849,10 @@ Design consequences:
      the slice has failed honestly.
   3. After index rebuild, Dot returns a passage unique to the second
      share's extra turn when queried for it, citing the harvest file
-     as source — `dot_check.found: true` with `matched_path` equal
-     to the filed record's path, on the receipt.
+     as source — and the harvest's Dot-check addendum records the
+     closing probe `found: true`, its `matched_path` equal to its
+     `expected_path` (the filed record's own path). The receipt
+     itself still reads `pending`; the addendum is the verdict.
   4. A draft LOG line exists in the ledger; LOG.md itself untouched
      by the Ferry.
   5. The diff against the already-filed walkthrough record
@@ -880,7 +1002,8 @@ rather than by enthusiasm.
 ---
 
 *Filed at `~/workspace/ferry/DESIGN.md`, Dec 27, 2026; rev 2 the
-same day, closing Grok's eight breaks. Companion
+same day, closing Grok's eight breaks; rev 3 the same day,
+closing breaks A–E from his re-check. Companion
 paths proposed, not yet created by this design: `~/workspace/ferry/ferry.py`,
 `~/workspace/ferry/registry.json`, `~/workspace/ferry/ledger.jsonl`,
 `~/workspace/ferry/roads/<house>.md`, `~/workspace/ferry/staging/`.*
