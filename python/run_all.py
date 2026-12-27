@@ -78,6 +78,14 @@ ENTRIES = [
      "boundary; pin 4 amended Dec 25, 2026 to pin the aligned "
      "supersede fence (the open door of design section 8, closed "
      "by the fence build)", {}),
+    ("test_joint3_pins.py", ["test_joint3_pins.py"], 0,
+     "Joint 3 pins, 506 held at b726e3a (slices A-F, Amendment 8 fix "
+     "rounds 2-4: dot sweep, recorder independence, ruling (ii) "
+     "discharge, lifetime verification). Entry added Dec 27, 2026: "
+     "Glimmer's battery run on merged main caught that run_all never "
+     "listed this file, so a green run_all alone had never run the "
+     "Joint 3 pins -- they held because each pass ran them "
+     "separately. The seam was in artefact coverage, not pin failure", {}),
     ("test_supersede_fence.py", ["test_supersede_fence.py"], 0,
      "26 cases, 92 checks; the supersede fence (Dec 25, 2026): "
      "Grok's nine breaks (S1-S5, R1-R4) as pins, the unified "
