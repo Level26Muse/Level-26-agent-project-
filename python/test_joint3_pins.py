@@ -4214,6 +4214,85 @@ def pin_ex8_refusal_wait_binds_to_flag_state_too():
           not _rollback_refused(n.snapshot()))
 
 
+def _ex_pre_conflict_note():
+    """Grok's fix-round-1 break, built live: frank refuses
+    at the packet's first version; a mechanics line moves
+    the packet; grader-α promotes over the moved packet
+    (the conflict begins there); dave, a stranger to the
+    roots, attempts the refusal on the empty shelf and
+    notes legally; grader-α then replaces the promote
+    with a hold and the conflict ends."""
+    n = _ex_base()
+    n.verdict("alpha", value="refuse", actor="frank",
+              ground="merits",
+              reason="we believe otherwise")
+    n.record_mechanics("alpha", check="containment",
+                       result="pass", actor="checker-a",
+                       code="mech-1", canon="fold-1")
+    n.verdict("alpha", value="promote", actor="grader-α",
+              reason="carries")
+    _raises(lambda: n.refuse("alpha", actor="dave"),
+            "empty shelf")
+    n.verdict("alpha", value="hold", actor="grader-α",
+              reason="standing down")
+    return n
+
+
+def pin_ex9_note_version_must_not_predate_the_conflict():
+    import copy
+    n = _ex_pre_conflict_note()
+    snap = n.snapshot()
+    cand = snap["state"]["candidacies"]["alpha"][0]
+    note = cand["notes"][0]
+    prom = [r for r in snap["state"]["verdicts"]["alpha"]
+            if r["value"] == "promote"][0]
+    frank = [r for r in snap["state"]["verdicts"]["alpha"]
+             if r["value"] == "refuse"][0]
+    check("pinEX9: the honest note carries the packet "
+          "version of the conflict it was written under",
+          note["packet_version"] == prom["packet_version"]
+          and note["packet_version"]
+          != frank["packet_version"])
+    check("pinEX9: the honest history rolls back: the "
+          "decider's note is read against the conflict "
+          "that stood under its bound verdict",
+          not _rollback_refused(snap))
+    forged = copy.deepcopy(snap)
+    forged["state"]["candidacies"]["alpha"][0]["notes"][0][
+        "packet_version"] = frank["packet_version"]
+    check("pinEX9: the note's version rewritten to the "
+          "pre-conflict packet state refuses: a note "
+          "naming an earlier packet state was not "
+          "written under that conflict",
+          _rollback_refused(_rehash_snap(forged)))
+    # The brick-guard: a note written after the packet
+    # grew past the promote's signing state is at-or-
+    # after it, and the rescue still reads it.
+    n2 = _ex_base()
+    n2.verdict("alpha", value="refuse", actor="frank",
+               ground="merits",
+               reason="we believe otherwise")
+    n2.verdict("alpha", value="promote", actor="grader-α",
+               reason="carries")
+    n2.record_mechanics("alpha", check="containment",
+                        result="pass", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    _raises(lambda: n2.refuse("alpha", actor="dave"),
+            "empty shelf")
+    n2.verdict("alpha", value="hold", actor="grader-α",
+               reason="standing down")
+    snap2 = n2.snapshot()
+    note2 = snap2["state"]["candidacies"]["alpha"][0][
+        "notes"][0]
+    prom2 = [r for r in snap2["state"]["verdicts"]["alpha"]
+             if r["value"] == "promote"][0]
+    check("pinEX9: a note written over a packet grown "
+          "past the promote's state still rolls back",
+          note2["packet_version"]
+          != prom2["packet_version"]
+          and not _rollback_refused(snap2))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) lands
@@ -4348,6 +4427,7 @@ if __name__ == "__main__":
     pin_ex6_zero_source_version_names_nothing()
     pin_ex7_wait_binds_to_flag_state_not_version()
     pin_ex8_refusal_wait_binds_to_flag_state_too()
+    pin_ex9_note_version_must_not_predate_the_conflict()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

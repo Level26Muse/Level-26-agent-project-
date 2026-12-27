@@ -770,8 +770,8 @@ def _snapshot_type_fault(state):
                         and _is_packet_hash(
                             rec_r.get("packet_version")):
                     carried_pvs.add(rec_r["packet_version"])
-                if any(x["packet_version"] not in
-                       carried_pvs for x in notes):
+                pv_coords = {}
+                if notes:
                     import itertools as _it
                     srcs = packet["sources"]
                     assocs = packet["associations"]
@@ -815,9 +815,47 @@ def _snapshot_type_fault(state):
                                             cand_pkt[
                                                 "source_flags"] \
                                                 = flags[:k]
-                                            carried_pvs.add(
+                                            _cand_pv = \
                                                 _packet_version(
-                                                    cand_pkt))
+                                                    cand_pkt)
+                                            carried_pvs.add(
+                                                _cand_pv)
+                                            pv_coords.setdefault(
+                                                _cand_pv, []).append(
+                                                (i, j, k, sub))
+
+                def _pv_at_or_after(later, earlier):
+                    """Packet-state ordering, as the record
+                    can prove it (slice E fix round 2,
+                    Grok's find): a version stands at or
+                    after another when it is that version,
+                    or when both sit in the growth closure
+                    and the later's source, mechanics and
+                    flag prefixes and its association
+                    subset run at least as far as the
+                    earlier's. A version the closure
+                    cannot place -- past the lattice
+                    bound, or signed over material since
+                    superseded out of the packet --
+                    proves no ordering, and the check
+                    fails closed, as this layer does
+                    everywhere."""
+                    if not _is_packet_hash(later) \
+                            or not _is_packet_hash(earlier):
+                        return False
+                    if later == earlier:
+                        return True
+                    lat = pv_coords.get(later)
+                    ear = pv_coords.get(earlier)
+                    if not lat or not ear:
+                        return False
+                    for li, lj, lk, lsub in lat:
+                        for ei, ej, ek, esub in ear:
+                            if li >= ei and lj >= ej \
+                                    and lk >= ek \
+                                    and set(esub) <= set(lsub):
+                                return True
+                    return False
 
                 for x in notes:
                     bound = None
@@ -968,7 +1006,13 @@ def _snapshot_type_fault(state):
                         hand that signed no promote or refuse then
                         standing, and that the conflict line did
                         not close out -- live _is_decider, read
-                        against that moment."""
+                        against that moment. The note's own packet
+                        version must also stand at or after the
+                        packet state that promote signed over
+                        (slice E fix round 2, Grok's find): a note
+                        naming an earlier packet state was not
+                        written under that conflict, however the
+                        record's timeline reads."""
                         recs = []
                         for i, r in enumerate(verdicts_here):
                             if isinstance(r, dict) \
@@ -1020,6 +1064,10 @@ def _snapshot_type_fault(state):
                             if any(_pair_overlap(
                                     actor, s["grader"])
                                     for s in standing_then):
+                                continue
+                            if not _pv_at_or_after(
+                                    x["packet_version"],
+                                    p.get("packet_version")):
                                 continue
                             if actor[1] == KEEPER:
                                 return True
