@@ -436,13 +436,15 @@ def _snapshot_type_fault(state):
                             or isinstance(c.get("outcome"), str)):
                 return f"candidacy of {key!r} is malformed"
             packet = c["packet"]
-            if set(c) not in (
-                    {"number", "filer", "packet", "contributors",
-                     "duplicates", "outcome"},
-                    {"number", "filer", "packet", "contributors",
-                     "duplicates", "outcome", "moot"}) \
+            _base_keys = {"number", "filer", "packet",
+                          "contributors", "duplicates",
+                          "outcome"}
+            if not _base_keys <= set(c) <= _base_keys | {
+                    "moot", "notes", "refusal", "not_reopened",
+                    "refiling", "materiality"} \
                     or set(packet) != {"sources",
-                                       "associations"} \
+                                       "associations",
+                                       "mechanics"} \
                     or not packet["sources"] \
                     or not all(
                         isinstance(s, list) and len(s) == 2
@@ -489,6 +491,213 @@ def _snapshot_type_fault(state):
             elif c.get("outcome") == "mooted":
                 return (f"candidacy of {key!r} is malformed: "
                         f"a mooted outcome without a moot record")
+
+            def _mech_line_ok(line):
+                return isinstance(line, dict) and set(line) == {
+                    "check", "result", "checker", "code",
+                    "canon"} \
+                    and line["check"] in (
+                        "containment", "fidelity", "duplicate",
+                        "witness") \
+                    and line["result"] in (
+                        "pass", "fail", "could-not-run") \
+                    and _pair_of_str(line["checker"]) \
+                    and "dot" not in line["checker"] \
+                    and isinstance(line["code"], str) \
+                    and line["code"].strip() \
+                    and len(line["code"]) <= 128 \
+                    and isinstance(line["canon"], str) \
+                    and line["canon"].strip() \
+                    and len(line["canon"]) <= 128
+
+            if not isinstance(packet["mechanics"], list) \
+                    or not all(_mech_line_ok(x)
+                               for x in packet["mechanics"]):
+                return (f"candidacy of {key!r} is malformed: "
+                        f"its mechanics lines are")
+            if "notes" in c:
+                notes = c["notes"]
+                if not isinstance(notes, list) or not notes \
+                        or not all(
+                            isinstance(x, dict) and set(x) == {
+                                "kind", "ground", "actor",
+                                "grader", "reason_digest",
+                                "packet_version"}
+                            and x["kind"] == "refusal_attempt"
+                            and x["ground"] in (
+                                "merits", "inadmissibility")
+                            and _pair_of_str(x["actor"])
+                            and _pair_of_str(x["grader"])
+                            and "dot" not in x["actor"]
+                            and "dot" not in x["grader"]
+                            and _is_packet_hash(
+                                x["reason_digest"])
+                            and x["reason_digest"]
+                            != _EMPTY_REASON_DIGEST
+                            and _is_packet_hash(
+                                x["packet_version"])
+                            for x in notes):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its notes are")
+            if "refusal" in c:
+                rec = c["refusal"]
+                if c.get("outcome") != "refused" \
+                        or not isinstance(rec, dict) \
+                        or set(rec) != {
+                            "ground", "grader", "executor",
+                            "citations", "one_claim",
+                            "mechanics", "reason_digest",
+                            "packet_version"} \
+                        or rec["ground"] not in (
+                            "merits", "inadmissibility") \
+                        or not _pair_of_str(rec["grader"]) \
+                        or not _pair_of_str(rec["executor"]) \
+                        or "dot" in rec["grader"] \
+                        or "dot" in rec["executor"] \
+                        or not _is_packet_hash(
+                            rec["reason_digest"]) \
+                        or rec["reason_digest"] \
+                        == _EMPTY_REASON_DIGEST \
+                        or not _is_packet_hash(
+                            rec["packet_version"]) \
+                        or not isinstance(rec["citations"],
+                                          list) \
+                        or not isinstance(rec["one_claim"],
+                                          bool) \
+                        or not isinstance(rec["mechanics"],
+                                          list):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its refusal record is")
+                if rec["ground"] == "merits":
+                    if not 1 <= len(rec["citations"]) <= 2 \
+                            or rec["one_claim"] != (
+                                len(rec["citations"]) == 1) \
+                            or rec["mechanics"] != [] \
+                            or not all(
+                                isinstance(x, dict)
+                                and set(x) == {
+                                    "claim", "drawer",
+                                    "promotions"}
+                                and isinstance(x["claim"], str)
+                                and _canon(x["claim"],
+                                           "claim_key")
+                                and x["drawer"] == "working"
+                                and isinstance(
+                                    x["promotions"], int)
+                                and not isinstance(
+                                    x["promotions"], bool)
+                                and x["promotions"] >= 1
+                                for x in rec["citations"]):
+                        return (f"candidacy of {key!r} is "
+                                f"malformed: its refusal "
+                                f"citations are")
+                elif rec["citations"] != [] \
+                        or rec["one_claim"] \
+                        or not rec["mechanics"] \
+                        or not all(
+                            _mech_line_ok(x)
+                            and x["result"] == "fail"
+                            and x["check"] in (
+                                "containment", "fidelity")
+                            for x in rec["mechanics"]):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its refusal "
+                            f"mechanics are")
+            elif c.get("outcome") == "refused":
+                return (f"candidacy of {key!r} is malformed: "
+                        f"a refused outcome without a refusal "
+                        f"record")
+            if "not_reopened" in c:
+                rec = c["not_reopened"]
+                if c.get("outcome") != "not_reopened" \
+                        or not isinstance(rec, dict) \
+                        or set(rec) != {"actor",
+                                        "reason_digest"} \
+                        or not _pair_of_str(rec["actor"]) \
+                        or "dot" in rec["actor"] \
+                        or not _is_packet_hash(
+                            rec["reason_digest"]) \
+                        or rec["reason_digest"] \
+                        == _EMPTY_REASON_DIGEST:
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its not-reopened "
+                            f"record is")
+            elif c.get("outcome") == "not_reopened":
+                return (f"candidacy of {key!r} is malformed: "
+                        f"a not-reopened outcome without its "
+                        f"record")
+            if "refiling" in c:
+                rec = c["refiling"]
+                if not isinstance(rec, dict) or set(rec) != {
+                        "prior_claim", "prior_candidacy",
+                        "addressee", "prior_refusal_hash",
+                        "line", "line_digest", "newness",
+                        "fall_events", "successors"} \
+                        or not isinstance(
+                            rec["prior_claim"], str) \
+                        or not _canon(rec["prior_claim"],
+                                      "claim_key") \
+                        or not isinstance(
+                            rec["prior_candidacy"], int) \
+                        or isinstance(
+                            rec["prior_candidacy"], bool) \
+                        or rec["prior_candidacy"] < 1 \
+                        or rec["addressee"] not in (
+                            "refusal", "mooting",
+                            "withdrawal") \
+                        or (rec["addressee"] == "refusal") \
+                        != (rec["prior_refusal_hash"]
+                            is not None) \
+                        or (rec["prior_refusal_hash"]
+                            is not None
+                            and not _is_packet_hash(
+                                rec["prior_refusal_hash"])) \
+                        or not isinstance(rec["line"], str) \
+                        or not rec["line"].strip() \
+                        or len(rec["line"]) > 10000 \
+                        or rec["line_digest"] != hashlib.sha256(
+                            _clean_reason(rec["line"]).encode(
+                                "utf-8")).hexdigest() \
+                        or not isinstance(rec["newness"], list) \
+                        or not rec["newness"] \
+                        or rec["newness"] != sorted(set(
+                            rec["newness"])) \
+                        or not set(rec["newness"]) <= {
+                            "source", "quote", "witness",
+                            "standing"} \
+                        or not isinstance(rec["fall_events"],
+                                          list) \
+                        or rec["fall_events"] != sorted(set(
+                            rec["fall_events"])) \
+                        or not all(
+                            isinstance(i, int)
+                            and not isinstance(i, bool)
+                            and i >= 0
+                            for i in rec["fall_events"]) \
+                        or not isinstance(rec["successors"],
+                                          list) \
+                        or rec["successors"] != sorted(set(
+                            rec["successors"])) \
+                        or not all(
+                            isinstance(s, str)
+                            and _canon(s, "claim_key")
+                            for s in rec["successors"]):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its re-filing record "
+                            f"is")
+            if "materiality" in c:
+                if "refiling" not in c \
+                        or c["materiality"] not in (
+                            "pending", "reopened", "exempt",
+                            "closed") \
+                        or (c["materiality"] == "pending"
+                            and c.get("outcome") is not None) \
+                        or (c["materiality"] == "closed") != (
+                            c.get("outcome")
+                            == "not_reopened"):
+                    return (f"candidacy of {key!r} is "
+                            f"malformed: its materiality "
+                            f"state is")
             srcs = packet["sources"]
             assocs_p = packet["associations"]
             if any(not _canon(s[0], "source_id")
@@ -537,9 +746,18 @@ def _snapshot_type_fault(state):
                         for x in r["relied_upon"]):
                 return f"verdict on {key!r} is malformed"
             if r["value"] == "reopened":
-                return (f"verdict on {key!r} is malformed: "
-                        f"the re-filing value stands before "
-                        f"any re-filing exists")
+                # The re-filing value stands only on a
+                # candidacy that carries a re-filing record
+                # (slice D): the materiality verdict answers
+                # a re-filing, and no other candidacy can
+                # carry one.
+                named = [c for c in cands.get(key, [])
+                         if c["number"] == r["candidacy"]]
+                if not named or "refiling" not in named[0]:
+                    return (f"verdict on {key!r} is "
+                            f"malformed: the re-filing value "
+                            f"on a candidacy that carries no "
+                            f"re-filing")
             if "dot" in r["grader"]:
                 return (f"verdict on {key!r} is malformed: "
                         f"signed by the reserved name")
@@ -701,7 +919,7 @@ def _content_key(text):
 _EVENT_ACTOR_INDEX = {
     "observe": 3, "contradict": 3, "resolve": 3, "supersede": 3,
     "supersede_request": 3, "present": 2, "verdict": 3,
-    "moot": 4,
+    "moot": 4, "refuse": 3, "not_reopened": 2,
     "consolidate": 3, "consolidate_echo": 3, "decay_edges": 2,
     "retire": 2, "retire_request": 2, "resolve_request": 3,
     "rest_on": 3,
@@ -1046,6 +1264,20 @@ class Association:
 
 class Nursery:
     """Quarantine store: provenance gates promotion, math only ranks."""
+
+    # The v10 event-kind registry (design section 9): the
+    # eighteen pre-existing kinds plus the six this joint
+    # adds. Refusal and the materiality ruling are their own
+    # kinds; a refusal is not a verdict.
+    _V10_KINDS = frozenset({
+        "observe", "promote", "demote", "contradict",
+        "resolve", "attach", "correct", "endorse", "retire",
+        "hold", "release_hold", "request_supersession",
+        "supersede", "supersession", "merge", "merge_event",
+        "rename", "rename_event",
+        "present", "verdict", "refuse", "withdraw", "moot",
+        "not_reopened",
+    })
 
     def __init__(self, *, min_roots=2, margin_threshold=0.05, beta=8.0,
                  decay=0.5, fan_strength=2.0, alpha=0.5, tau=0.0,
@@ -2153,6 +2385,9 @@ class Nursery:
                     "a verdict (joint 3, section 1)")
             else:
                 gate_reason = self._duplicate_fate(claim_key)
+                if gate_reason is None:
+                    gate_reason = self._own_outcome_fate(
+                        claim_key)
             if gate_reason is not None:
                 check = dict(check)
                 check["eligible"] = False
@@ -2270,6 +2505,26 @@ class Nursery:
         touch."""
         return dict(self._presentations)
 
+    def refilings(self, claim_key):
+        """The claim's re-filing counts (design section 5),
+        derived from its candidacy records: by filer key,
+        how many of them a not-reopened ended, and the
+        total. A high re-filing count is itself evidence,
+        weighed at the next grading like any other."""
+        by_key = {}
+        failed = 0
+        total = 0
+        for cand in self._candidacies.get(claim_key, []):
+            if "refiling" not in cand:
+                continue
+            total += 1
+            key = cand["filer"][1]
+            by_key[key] = by_key.get(key, 0) + 1
+            if cand["outcome"] == "not_reopened":
+                failed += 1
+        return {"by_key": by_key, "failed": failed,
+                "total": total}
+
     # -- joint 3: judgment (Dec 26, 2026) --------------------
 
     def verdicts(self, claim_key):
@@ -2351,6 +2606,13 @@ class Nursery:
         for r in self._verdicts.get(claim_key, []):
             if r["candidacy"] != cand["number"]:
                 continue
+            if r["value"] == "reopened":
+                # The materiality verdict governs the pending
+                # state, never the merits: it cleared the
+                # re-filing's pending state when it was signed
+                # and stands outside the latest-per-grader
+                # replacement below (design section 5).
+                continue
             for i, old in enumerate(latest):
                 if _pair_overlap(old["grader"], r["grader"]):
                     latest[i] = r
@@ -2395,10 +2657,6 @@ class Nursery:
         if value not in ("promote", "refuse", "hold",
                          "reopened"):
             raise ValueError(f"unknown verdict value {value!r}")
-        if value == "reopened":
-            raise ValueError(
-                "reopened is a verdict on a re-filing, and no "
-                "re-filing stands yet (design section 5)")
         if value == "refuse" and ground not in (
                 "merits", "inadmissibility"):
             raise ValueError(
@@ -2425,6 +2683,37 @@ class Nursery:
             claim_key, cand, actor_pair)
         if conflict is not None:
             raise ValueError(conflict)
+        # A re-filing's materiality is judged before any other
+        # business (design section 5): while it stands open,
+        # the materiality verdict is the candidacy's only
+        # verdict, and its seat is barred to the hand that
+        # signed the refusal (or the mooting) it answers.
+        pending = cand.get("materiality") == "pending"
+        if value == "reopened":
+            if not pending:
+                raise ValueError(
+                    "reopened is a verdict on a re-filing "
+                    "whose materiality stands open, and no "
+                    "re-filing stands open on this candidacy "
+                    "(design section 5)")
+            refiling = cand["refiling"]
+            prior = self._candidacies[refiling["prior_claim"]][
+                refiling["prior_candidacy"] - 1]
+            barred = prior["refusal"]["grader"] \
+                if refiling["addressee"] == "refusal" \
+                else prior["moot"]["actor"]
+            if _pair_overlap(actor_pair, barred):
+                raise ValueError(
+                    "the hand that refused it may not judge "
+                    "whether it reopens: the materiality seat "
+                    "belongs to a fresh grader (design "
+                    "section 5)")
+        elif pending:
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any other business: the materiality verdict "
+                "is this candidacy's first act (design "
+                "section 5)")
         if actor_keys[1] == KEEPER:
             roots = self._creation_roots(claim_key)
             groups = []
@@ -2487,6 +2776,8 @@ class Nursery:
         self._verdicts.setdefault(claim_key, []).append(record)
         self.events.append(("verdict", claim_key, value,
                             actor_keys[1], actor_keys[0], digest))
+        if value == "reopened":
+            cand["materiality"] = "reopened"
         import copy as _copy
         return _copy.deepcopy(record)
 
@@ -2527,6 +2818,12 @@ class Nursery:
         if cand is None:
             raise ValueError(
                 "no live candidacy stands on this claim")
+        if cand.get("materiality") == "pending":
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any mooting: the materiality verdict is "
+                "this candidacy's first act (design "
+                "section 5)")
         if settler not in self.associations or \
                 self.associations[settler].status != "working":
             raise ValueError(
@@ -2619,6 +2916,273 @@ class Nursery:
                             actor_keys[0], digest))
         import copy as _copy
         return {"moot": _copy.deepcopy(record)}
+
+    # -- joint 3: refusal and re-filing (Dec 26, 2026) --------
+
+    _MECHANICS_CHECKS = ("containment", "fidelity",
+                          "duplicate", "witness")
+
+    def record_mechanics(self, claim_key, *, check, result,
+                         actor, code, canon):
+        """Record a mechanics result on the live candidacy's
+        packet (design sections 2 and 4): a signed checker
+        line -- the check kind, its result, the checker's
+        key pair, the checking code's identity and the fold
+        canon it ran under. The line is packet material, not
+        an event: section 9's kinds carry no mechanics kind,
+        and the packet precedent carries it, fault-checked
+        like the packet itself. A later line for the same
+        check supersedes an earlier one; an inadmissibility
+        refusal's grounds are read from the latest line per
+        check when the refusal executes. A line is
+        evidence-since like any packet material: it stales
+        holds."""
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate checks nothing, "
+                "and no caller may sign under that name")
+        if check not in self._MECHANICS_CHECKS:
+            raise ValueError(
+                "a mechanics line names its check: "
+                "containment, fidelity, duplicate or witness "
+                "(design section 2)")
+        if result not in ("pass", "fail", "could-not-run"):
+            raise ValueError(
+                "a mechanics result is pass, fail or "
+                "could-not-run (design section 2)")
+        for name, value in (("code", code), ("canon", canon)):
+            if not isinstance(value, str) or not value.strip() \
+                    or len(value) > 128:
+                raise ValueError(
+                    f"a mechanics line carries its {name} "
+                    "identity: a non-empty string <= 128 chars")
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        line = {"check": check, "result": result,
+                "checker": [actor_keys[0], actor_keys[1]],
+                "code": code, "canon": canon}
+        cand["packet"]["mechanics"].append(line)
+        import copy as _copy
+        return _copy.deepcopy(line)
+
+    def refuse(self, claim_key, *, actor):
+        """Execute a governing refuse verdict (design
+        section 4): refusal is an act of standing, its own
+        verb and its own event kind -- never a verdict. The
+        executor is a standing holder distinct from the
+        verdict's grader and from the filer (the keeper-born
+        exception of section 3 aside), and never a birth
+        root of a claim the refusal cites. The grounds are
+        recomputed at execution: a merits refusal cites the
+        two best-proven bearing standing claims as they
+        stand now, snapshotted onto the permanent record;
+        an empty shelf fails with a named error, the attempt
+        recorded as a note, and the candidate stands
+        unproven, not refused. An inadmissibility refusal
+        rests only on a containment or a fidelity fail on
+        the packet's latest mechanics lines. An exact
+        duplicate of a standing claim is never refused --
+        it is mooted-for, and that timing is refuse() time:
+        mooting is a signed act, never automatic, and at
+        present() time no grader stands yet."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate executes no "
+                "refusal, and no caller may sign under that "
+                "name")
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        if cand.get("materiality") == "pending":
+            raise ValueError(
+                "a re-filing's materiality is judged before "
+                "any refusal: the materiality verdict is "
+                "this candidacy's first act (design "
+                "section 5)")
+        gov = self.governing(claim_key)
+        verdict_rec = gov["refuse"]
+        if verdict_rec is None:
+            raise ValueError(
+                "no governing refuse verdict stands on this "
+                "candidacy: execution follows a verdict, "
+                "never precedes one (design section 4)")
+        twin = self._standing_twin(claim_key)
+        if twin is not None:
+            raise ValueError(
+                f"an exact duplicate of a standing claim "
+                f"({twin}) is never refused: the Castle "
+                f"already believes it, and the candidacy is "
+                f"mooted-for (design section 4)")
+        ground = verdict_rec["ground"]
+        if ground == "merits":
+            citations = self._shelf(cand)
+            if not citations:
+                cand.setdefault("notes", []).append({
+                    "kind": "refusal_attempt", "ground": ground,
+                    "actor": [actor_keys[0], actor_keys[1]],
+                    "grader": list(verdict_rec["grader"]),
+                    "reason_digest":
+                        verdict_rec["reason_digest"],
+                    "packet_version": _packet_version(
+                        cand["packet"])})
+                raise ValueError(
+                    "empty shelf: no bearing claim stands "
+                    "working on this packet, so no merits "
+                    "refusal can execute -- the candidate "
+                    "stands unproven, not refused, and the "
+                    "attempt is noted on its record (design "
+                    "section 4)")
+            mechanics_lines = []
+        else:
+            latest = {}
+            for line in cand["packet"]["mechanics"]:
+                latest[line["check"]] = line
+            mechanics_lines = [
+                _copy.deepcopy(latest[k])
+                for k in ("containment", "fidelity")
+                if latest.get(k, {}).get("result") == "fail"]
+            if not mechanics_lines:
+                raise ValueError(
+                    "no mechanics fail stands on the packet: "
+                    "an inadmissibility refusal rests only "
+                    "on a containment or a fidelity fail "
+                    "among the packet's latest mechanics "
+                    "lines (design section 4)")
+            citations = []
+        executor_pair = [actor_keys[0], actor_keys[1]]
+        if gov["conflict"]:
+            if not self._is_decider(claim_key, cand,
+                                    executor_pair, gov):
+                raise ValueError(
+                    "promote and refuse verdicts both stand "
+                    "on this candidacy: execution belongs to "
+                    "the decider, and no one else walks "
+                    "either verdict through the door (joint "
+                    "3, section 2)")
+        else:
+            if any(_pair_overlap(executor_pair, rec["grader"])
+                   for rec in gov["refuse_all"]):
+                raise ValueError(
+                    "a grader may not execute a verdict they "
+                    "signed: the verdict proposes, a distinct "
+                    "standing holder disposes (joint 3, "
+                    "section 3)")
+            birth = self._creation_roots(claim_key)
+            if actor_keys[1] != KEEPER and not any(
+                    actor_keys[0] == pair[0]
+                    or actor_keys[1] == pair[1]
+                    for pair in birth):
+                raise ValueError(
+                    "execution belongs to a standing holder: "
+                    "a birth root of the claim or the keeper "
+                    "(design section 4)")
+            if _pair_overlap(executor_pair, cand["filer"]) \
+                    and not (actor_keys[1] == KEEPER
+                             and self._keeper_only_roots(
+                                 claim_key)):
+                raise ValueError(
+                    "the filer may not execute a refusal on "
+                    "their own filing: filer, grader and "
+                    "executor stand pairwise distinct "
+                    "(design section 4)")
+        for cited in citations:
+            if any(_pair_overlap(executor_pair, pair)
+                   for pair in self._creation_roots(
+                       cited["claim"])):
+                raise ValueError(
+                    "a birth root of a claim the refusal "
+                    "cites may not execute it: the refusal "
+                    "would rest on the executor's own claim "
+                    "(design section 4)")
+        record = {
+            "ground": ground,
+            "grader": list(verdict_rec["grader"]),
+            "executor": executor_pair,
+            "citations": citations,
+            "one_claim": len(citations) == 1,
+            "mechanics": mechanics_lines,
+            "reason_digest": verdict_rec["reason_digest"],
+            "packet_version": _packet_version(cand["packet"])}
+        cand["outcome"] = "refused"
+        cand["refusal"] = record
+        self.events.append(("refuse", claim_key, ground,
+                            actor_keys[1], actor_keys[0],
+                            verdict_rec["reason_digest"]))
+        return {"refusal": _copy.deepcopy(record)}
+
+    def not_reopened(self, claim_key, *, actor, reason):
+        """Rule that a re-filing does not reopen (design
+        section 5): its own verb and its own event kind,
+        not a verdict value -- the materiality question is
+        the candidacy's whole business while it stands, and
+        the ruling ends it. The prior refusal stands
+        untouched; this candidacy's not-reopened outcome is
+        what the next re-filing's baseline reads. The seat
+        follows the conflict line, and the hand that signed
+        the refusal (or the mooting) is barred from it, as
+        from the reopened verdict."""
+        import copy as _copy
+        claim_key = _label(claim_key, "claim_key")
+        actor_keys = _label_keys(actor, "actor")
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate rules on no "
+                "materiality, and no caller may sign under "
+                "that name")
+        if not isinstance(reason, str) or not reason.strip() \
+                or len(reason) > 10000:
+            raise ValueError(
+                "reason must be a non-empty string <= 10000 "
+                "chars")
+        digest = hashlib.sha256(
+            _clean_reason(reason).encode("utf-8")).hexdigest()
+        if claim_key not in self.associations:
+            raise ValueError(f"unknown claim {claim_key!r}")
+        cand = self._live_candidacy(claim_key)
+        if cand is None:
+            raise ValueError(
+                "no live candidacy stands on this claim")
+        if cand.get("materiality") != "pending":
+            raise ValueError(
+                "no materiality question stands open on "
+                "this candidacy: not reopened rules only on "
+                "a re-filing (design section 5)")
+        actor_pair = [actor_keys[0], actor_keys[1]]
+        conflict = self._conflict_reason(
+            claim_key, cand, actor_pair)
+        if conflict is not None:
+            raise ValueError(conflict)
+        refiling = cand["refiling"]
+        prior = self._candidacies[refiling["prior_claim"]][
+            refiling["prior_candidacy"] - 1]
+        barred = prior["refusal"]["grader"] \
+            if refiling["addressee"] == "refusal" \
+            else prior["moot"]["actor"]
+        if _pair_overlap(actor_pair, barred):
+            raise ValueError(
+                "the hand that refused it may not rule that "
+                "it stays refused: the materiality seat "
+                "belongs to a fresh grader (design section 5)")
+        record = {"actor": actor_pair, "reason_digest": digest}
+        cand["outcome"] = "not_reopened"
+        cand["not_reopened"] = record
+        cand["materiality"] = "closed"
+        self.events.append(("not_reopened", claim_key,
+                            actor_keys[1], actor_keys[0],
+                            digest))
+        return {"not_reopened": _copy.deepcopy(record)}
 
     def _birth_record(self, claim_key):
         """(birth source full key, canonical claim text) from
@@ -2757,6 +3321,18 @@ class Nursery:
                             "it duplicated: the direct road "
                             "stays closed (joint 3, sections "
                             "2 and 6)")
+                elif c["outcome"] in ("refused",
+                                      "not_reopened"):
+                    # A refusal is permanent, and a failed
+                    # re-filing leaves it standing: the
+                    # duplicate inherits the road closure,
+                    # never the outcome (amendment 7, note
+                    # on the fate table).
+                    fate = ("refused: the candidacy it "
+                            "duplicated was refused, and a "
+                            "refusal is permanent; the road "
+                            "back is a re-filing that answers "
+                            "it (joint 3, sections 4 and 5)")
         return fate
 
     def _live_duplicate_of(self, claim_key):
@@ -2771,8 +3347,230 @@ class Nursery:
                 return other
         return None
 
+    def _keeper_only_roots(self, claim_key):
+        """The claim is keeper-born with no other root
+        (design section 3): its birth roots are the keeper's
+        alone -- the same definition the promotion gate
+        uses. A later attacher is not a root and does not
+        close the exception."""
+        birth = self._creation_roots(claim_key)
+        if birth:
+            return all(tuple(p) == KEEPER_KEYS for p in birth)
+        return self._birth_source_keys(claim_key) == KEEPER_KEYS
+
+    def _standing_twin(self, claim_key):
+        """A different claim standing working whose birth
+        record equals this claim's: the exact duplicate of
+        a standing claim (design section 4)."""
+        birth = self._birth_record(claim_key)
+        if birth is None:
+            return None
+        for other in self.associations:
+            if other != claim_key \
+                    and self.associations[other].status \
+                    == "working" \
+                    and _birth_match(
+                        birth, self._birth_record(other)):
+                return other
+        return None
+
+    def _shelf(self, cand):
+        """The merits shelf (design section 4): the packet's
+        associations that stand working, best-proven first
+        -- promotions, then key order -- the two a refusal
+        cites, snapshotted with the drawer and the count
+        each stands at now."""
+        bearing = [k for k in cand["packet"]["associations"]
+                   if k in self.associations
+                   and self.associations[k].status == "working"]
+        bearing.sort(key=lambda k: (
+            -self.associations[k].promotions, k))
+        return [{"claim": k,
+                 "drawer": self.associations[k].status,
+                 "promotions": self.associations[k].promotions}
+                for k in bearing[:2]]
+
+    def _addressee_of(self, claim_key):
+        """(candidacy, kind) a re-filing on this claim
+        answers, or None (design section 5): the latest
+        ended candidacy whose outcome a re-filing can
+        answer -- refused, mooted or withdrawn. The walk
+        skips not-reopened candidacies: a failed re-filing
+        is not the addressee; the refusal (or mooting)
+        beneath it still stands and is answered again."""
+        for c in reversed(self._candidacies.get(claim_key,
+                                                [])):
+            if c["outcome"] == "refused":
+                return c, "refusal"
+            if c["outcome"] == "mooted":
+                return c, "mooting"
+            if c["outcome"] == "withdrawn":
+                return c, "withdrawal"
+        return None
+
+    def _twin_addressee(self, claim_key):
+        """(claim, candidacy, kind): the addressee standing
+        on a birth-twin's record, or None -- a late twin
+        answers the twin's refusal as its own (design
+        section 5)."""
+        birth = self._birth_record(claim_key)
+        if birth is None:
+            return None
+        for other in self._candidacies:
+            if other == claim_key or not _birth_match(
+                    birth, self._birth_record(other)):
+                continue
+            addr = self._addressee_of(other)
+            if addr is not None:
+                return other, addr[0], addr[1]
+        return None
+
+    def _outcome_event_index(self, claim_key, cand):
+        """The event index of the event that wrote this
+        candidacy's outcome, or -1."""
+        kind = {"refused": "refuse", "mooted": "moot",
+                "withdrawn": "withdraw",
+                "not_reopened": "not_reopened"}[
+                    cand["outcome"]]
+        for i in range(len(self.events) - 1, -1, -1):
+            e = self.events[i]
+            if e[0] == kind and e[1] == claim_key:
+                return i
+        return -1
+
+    def _candidacy_open_index(self, claim_key, number):
+        """The event index at which the claim's candidacy
+        `number` opened, replayed over the log with
+        present()'s own merge rule: a presentation merges
+        into a live candidacy on the claim or a birth-twin;
+        anything else opens."""
+        live = set()
+        counts = {}
+        births = {}
+
+        def birth(k):
+            if k not in births:
+                births[k] = self._birth_record(k)
+            return births[k]
+
+        for i, e in enumerate(self.events):
+            if e[0] == "present":
+                c = e[1]
+                if c in live or any(
+                        _birth_match(birth(c), birth(o))
+                        for o in live):
+                    continue
+                counts[c] = counts.get(c, 0) + 1
+                live.add(c)
+                if c == claim_key and counts[c] == number:
+                    return i
+            elif e[0] in ("promote", "refuse", "moot",
+                          "not_reopened", "withdraw"):
+                live.discard(e[1])
+        return None
+
+    def _falls_after(self, cited, after_index, exclude=()):
+        """Indices of the fall events on the cited claims
+        after an index (design section 5): a cited claim
+        falls when it is retired, superseded or
+        contradicted. Falls are single-use, keyed by
+        event: indices in `exclude` were judged already."""
+        return [i for i, e in enumerate(self.events)
+                if i > after_index and i not in exclude
+                and e[0] in ("retire", "supersede",
+                             "contradict")
+                and e[1] in cited]
+
+    def _refiling_assessment(self, claim_key, packet_sources,
+                             packet_assocs, prior_claim,
+                             prior_cand, kind):
+        """What a re-filing carries, computed against its
+        addressee (design section 5): the newness it
+        presents (a new source, a new quote or a new
+        witness, by canonical identity, or an unjudged
+        standing change of a cited or mooting claim), the
+        fall events it rests on, the successors those
+        falls name, and whether the total-fall exemption
+        lifts the materiality seat. The baseline is every
+        packet the road has already seen: the addressee's
+        own, and each earlier re-filing's on either claim
+        of the road."""
+        if kind == "refusal":
+            cited = [c["claim"] for c in
+                     prior_cand["refusal"]["citations"]]
+        elif kind == "mooting":
+            cited = list(prior_cand["moot"]["citations"])
+        else:
+            cited = []
+        packets = [prior_cand["packet"]]
+        judged = set()
+        for owner in {prior_claim, claim_key}:
+            for c in self._candidacies.get(owner, []):
+                if "refiling" not in c:
+                    continue
+                if owner == prior_claim and \
+                        c["number"] <= prior_cand["number"]:
+                    continue
+                packets.append(c["packet"])
+                judged |= set(c["refiling"]["fall_events"])
+        base_source_keys = {s[0] for p in packets
+                            for s in p["sources"]}
+        base_quotes = {_content_key(s[1]) for p in packets
+                       for s in p["sources"]}
+        base_assocs = {a for p in packets
+                       for a in p["associations"]}
+        outcome_idx = self._outcome_event_index(
+            prior_claim, prior_cand)
+        falls = self._falls_after(cited, outcome_idx, judged)
+        falls_all = self._falls_after(cited, outcome_idx)
+        newness = []
+        if any(s[0] not in base_source_keys
+               for s in packet_sources):
+            newness.append("source")
+        if any(_content_key(q) not in base_quotes
+               for _k, q in packet_sources):
+            newness.append("quote")
+        if any(a not in base_assocs for a in packet_assocs):
+            newness.append("witness")
+        if falls:
+            newness.append("standing")
+        successors = sorted({self.events[i][2] for i in falls
+                             if self.events[i][0]
+                             == "supersede"})
+        fell = {self.events[i][1] for i in falls_all}
+        exempt = bool(cited) and bool(falls) and all(
+            c in fell for c in cited)
+        return {"cited": cited, "newness": sorted(newness),
+                "fall_events": sorted(falls),
+                "successors": successors, "exempt": exempt}
+
+    def _own_outcome_fate(self, claim_key):
+        """The direct road's closure by the claim's own
+        ended candidacy (design sections 4-6), as a
+        promote() refusal reason, or None: a refusal is
+        permanent and a mooting closes the road the same
+        way; the road back for both is a re-presentation,
+        never the direct road."""
+        addr = self._addressee_of(claim_key)
+        if addr is None:
+            return None
+        _cand, kind = addr
+        if kind == "refusal":
+            return ("refused: a standing refusal closes "
+                    "the direct road permanently; the road "
+                    "back is a re-filing that answers it "
+                    "(joint 3, sections 4 and 5)")
+        if kind == "mooting":
+            return ("mooted: the claim's candidacy was "
+                    "mooted, and the direct road stays "
+                    "closed; the road back is a "
+                    "re-presentation (joint 3, sections 5 "
+                    "and 6)")
+        return None
+
     def present(self, claim_key, *, actor, sources,
-                associations=()):
+                associations=(), prior_refusal=None,
+                line=None, successors=()):
         """Present a quarantined claim: file its packet and
         open a candidacy (design sections 1-2).
 
@@ -2834,6 +3632,144 @@ class Nursery:
                 "its quote")
         packet_assocs = sorted(
             {_label(a, "association") for a in associations})
+        # Re-filing discipline (design section 5), settled
+        # before the presentation is counted or logged: a
+        # presentation that opens on a claim whose road a
+        # refusal, a mooting or a withdrawal closed is a
+        # re-filing, and it declares itself -- the refusal
+        # answered, by the refusal record's hash; one signed
+        # sentence naming what is new; the successors of
+        # every supersession it rests on. A prior duplicate
+        # of the refused candidacy -- observed before that
+        # candidacy opened, with no outcomes of its own --
+        # presents as of right instead, no declaration. A
+        # presentation that merges into a live candidacy is
+        # evidence-since and declares nothing.
+        declaring = prior_refusal is not None or line is not None \
+            or bool(successors)
+        refiling_record = None
+        materiality_value = None
+        if self._live_candidacy(claim_key) is None and \
+                self._live_twin_of(claim_key) is None:
+            addr = self._addressee_of(claim_key)
+            twin_addr = None if addr is not None else \
+                self._twin_addressee(claim_key)
+            if addr is None and twin_addr is None:
+                if declaring:
+                    raise ValueError(
+                        "no ended candidacy stands on this "
+                        "claim or its twin: there is nothing "
+                        "to re-file against (design section 5)")
+            else:
+                if addr is not None:
+                    prior_claim = claim_key
+                    prior_cand, kind = addr
+                else:
+                    prior_claim, prior_cand, kind = twin_addr
+                as_of_right = False
+                if twin_addr is not None and claim_key in \
+                        prior_cand["duplicates"]:
+                    first_obs = next(
+                        (i for i, e in enumerate(self.events)
+                         if e[0] == "observe"
+                         and e[2] == claim_key), None)
+                    opened = self._candidacy_open_index(
+                        prior_claim, prior_cand["number"])
+                    as_of_right = first_obs is not None \
+                        and opened is not None \
+                        and first_obs < opened
+                if as_of_right:
+                    if declaring:
+                        raise ValueError(
+                            "a prior duplicate of the refused "
+                            "candidacy presents as of right: "
+                            "no refusal reference, line or "
+                            "successors ride it (design "
+                            "section 5)")
+                else:
+                    if kind == "refusal":
+                        if prior_refusal is None:
+                            raise ValueError(
+                                "a re-filing names the "
+                                "refusal it answers, by the "
+                                "refusal record's hash "
+                                "(design section 5)")
+                        if not isinstance(prior_refusal, str) \
+                                or prior_refusal != \
+                                _packet_version(
+                                    prior_cand["refusal"]):
+                            raise ValueError(
+                                "the refusal reference does "
+                                "not match the standing "
+                                "refusal record (design "
+                                "section 5)")
+                    elif prior_refusal is not None:
+                        raise ValueError(
+                            "only a refusal is answered by "
+                            "hash: a mooting or a withdrawal "
+                            "is answered by its signed line "
+                            "alone (design section 5)")
+                    if not isinstance(line, str) \
+                            or not line.strip() \
+                            or len(line) > 10000:
+                        raise ValueError(
+                            "a re-filing carries a signed "
+                            "line: one sentence naming what "
+                            "is new (design section 5)")
+                    assess = self._refiling_assessment(
+                        claim_key, packet_sources, packet_assocs,
+                        prior_claim, prior_cand, kind)
+                    if not assess["newness"]:
+                        raise ValueError(
+                            "no new evidence: a re-filing "
+                            "presents a new source, a new "
+                            "quote, a new witness, or a "
+                            "standing change of a cited or "
+                            "mooting claim (design section 5)")
+                    if not isinstance(successors, (list, tuple)) \
+                            or sorted({_label(
+                                s, "successor")
+                                for s in successors}) \
+                            != assess["successors"]:
+                        raise ValueError(
+                            "the supersessions a re-filing "
+                            "rests on name their successors: "
+                            f"expected {assess['successors']} "
+                            "(design section 5)")
+                    cleaned = _clean_reason(line)
+                    refiling_record = {
+                        "prior_claim": prior_claim,
+                        "prior_candidacy":
+                            prior_cand["number"],
+                        "addressee": kind,
+                        "prior_refusal_hash":
+                            prior_refusal
+                            if kind == "refusal" else None,
+                        "line": cleaned,
+                        "line_digest": hashlib.sha256(
+                            cleaned.encode("utf-8")).hexdigest(),
+                        "newness": assess["newness"],
+                        "fall_events": assess["fall_events"],
+                        "successors": assess["successors"]}
+                    if kind == "withdrawal" or (
+                            kind == "mooting"
+                            and prior_cand["moot"]["relation"]
+                            == "for"):
+                        # The lighter roads (design sections
+                        # 5-6): a withdrawal answered, and a
+                        # mooting-for whose settler fell or
+                        # whose packet grew, re-present as
+                        # ordinary candidacies -- no
+                        # materiality seat stands over them.
+                        materiality_value = None
+                    else:
+                        materiality_value = "exempt" \
+                            if assess["exempt"] else "pending"
+        elif declaring:
+            raise ValueError(
+                "a re-filing declaration rides an opening "
+                "presentation, not a merge into a live "
+                "candidacy (design section 5)")
         self._presentations[actor_keys[1]] = \
             self._presentations.get(actor_keys[1], 0) + 1
         self.events.append(("present", claim_key, actor_keys[1],
@@ -2859,9 +3795,14 @@ class Nursery:
                     claim_key, [])) + 1,
                 "filer": [actor_keys[0], actor_keys[1]],
                 "packet": {"sources": packet_sources,
-                           "associations": packet_assocs},
+                           "associations": packet_assocs,
+                           "mechanics": []},
                 "contributors": [], "duplicates": [],
                 "outcome": None}
+            if refiling_record is not None:
+                target["refiling"] = refiling_record
+                if materiality_value is not None:
+                    target["materiality"] = materiality_value
             self._candidacies.setdefault(claim_key, []).append(
                 target)
             assoc.stage = 2
@@ -3585,13 +4526,28 @@ class Nursery:
                            "sources": [list(s) for s in
                                        c["packet"]["sources"]],
                            "associations": list(
-                               c["packet"]["associations"])},
+                               c["packet"]["associations"]),
+                           "mechanics": copy.deepcopy(
+                               c["packet"]["mechanics"])},
                        "contributors": [list(p) for p in
                                         c["contributors"]],
                        "duplicates": list(c["duplicates"]),
                        "outcome": c["outcome"],
                        **({"moot": copy.deepcopy(c["moot"])}
-                          if "moot" in c else {})}
+                          if "moot" in c else {}),
+                       **({"notes": copy.deepcopy(c["notes"])}
+                          if "notes" in c else {}),
+                       **({"refusal": copy.deepcopy(
+                           c["refusal"])}
+                          if "refusal" in c else {}),
+                       **({"not_reopened": copy.deepcopy(
+                           c["not_reopened"])}
+                          if "not_reopened" in c else {}),
+                       **({"refiling": copy.deepcopy(
+                           c["refiling"])}
+                          if "refiling" in c else {}),
+                       **({"materiality": c["materiality"]}
+                          if "materiality" in c else {})}
                       for c in cands]
                 for key, cands in sorted(self._candidacies.items())
                 if cands},
@@ -3758,6 +4714,8 @@ class Nursery:
 
         pending_bridges = {}
         first_oid = {}
+        first_obs_index = {}
+        replay_open_index = {}
         replay_candidacies = {}
         replay_verdicts = {}
         replay_presentations = {}
@@ -3781,6 +4739,35 @@ class Nursery:
                 if c["number"] == number:
                     return c
             return None
+
+        def replay_addressee(claim, before=None):
+            """_addressee_of over the STATE candidacies:
+            the latest ended candidacy a re-filing answers,
+            (record, kind), or None."""
+            for c in reversed(
+                    state["candidacies"].get(claim, [])):
+                if before is not None and \
+                        c["number"] >= before:
+                    continue
+                if c["outcome"] == "refused":
+                    return c, "refusal"
+                if c["outcome"] == "mooted":
+                    return c, "mooting"
+                if c["outcome"] == "withdrawn":
+                    return c, "withdrawal"
+            return None
+
+        def replay_keeper_only_roots(claim):
+            """_keeper_only_roots, replayed from the first
+            observation's roots and source keys."""
+            if claim not in first_oid:
+                return False
+            roots = obs[first_oid[claim]]["roots"]
+            if roots:
+                return all(tuple(p) == KEEPER_KEYS
+                           for p in roots)
+            return tuple(obs[first_oid[claim]][
+                "source_keys"]) == KEEPER_KEYS
 
         def conflict_closed(claim, cand):
             """The pairs the conflict line closes out of
@@ -3895,6 +4882,7 @@ class Nursery:
             if kind == "observe":
                 _, oid, claim = e[:3]
                 first_oid.setdefault(claim, oid)
+                first_obs_index.setdefault(claim, index)
                 if oid in seen_obs:
                     bad("observe event replayed twice")
                 if any(p not in seen_obs for p in obs[oid]["parents"] or []):
@@ -3929,6 +4917,15 @@ class Nursery:
                 if a["status"] == "retired":
                     bad("promote event on a retired claim in replay")
                 own = replay_candidacies.get(e[1]) or []
+                if own and own[-1]["outcome"] in (
+                        "refused", "mooted"):
+                    # The claim's own refusal or mooting
+                    # closed the direct road (live
+                    # _own_outcome_fate): the road back is a
+                    # re-presentation, never this event.
+                    bad("promote event on a claim its own "
+                        "candidacy closed by refusal or "
+                        "mooting")
                 if own and own[-1]["outcome"] is None:
                     # Execution on a verdict (design sections
                     # 2-3), replayed: a governing promote
@@ -4340,12 +5337,222 @@ class Nursery:
                                 target["duplicates"].append(claim)
                             break
                 if target is None:
-                    replay_candidacies.setdefault(claim, []).append(
-                        {"number": len(replay_candidacies.get(
-                            claim, [])) + 1,
+                    number = len(replay_candidacies.get(
+                        claim, [])) + 1
+                    replay_candidacies.setdefault(
+                        claim, []).append(
+                        {"number": number,
                          "filer": pair, "contributors": [],
                          "duplicates": [], "outcome": None})
                     replay_stage[claim] = 2
+                    replay_open_index[(claim, number)] = index
+                    # The re-filing discipline, replayed
+                    # (live present()): an opening over a
+                    # road a refusal, a mooting or a
+                    # withdrawal closed declares itself on
+                    # the state record -- the refusal named
+                    # by its hash, the newness real against
+                    # the road's baseline packets, the falls
+                    # and their successors exactly the log's,
+                    # and the materiality state the one the
+                    # falls compute. A prior duplicate of
+                    # the refused candidacy, observed before
+                    # it opened, opens as of right instead.
+                    sc = state_candidacy(claim, number)
+                    own_addr = replay_addressee(
+                        claim, before=number)
+                    twin_addr = None
+                    if own_addr is None:
+                        for other in state["candidacies"]:
+                            if other == claim or not \
+                                    _birth_match(
+                                        birth_pair(claim),
+                                        birth_pair(other)):
+                                continue
+                            a2 = replay_addressee(other)
+                            if a2 is not None:
+                                twin_addr = (other, a2[0],
+                                             a2[1])
+                                break
+                    addr = (claim, own_addr[0], own_addr[1]) \
+                        if own_addr is not None else twin_addr
+                    sc_ref = (sc or {}).get("refiling")
+                    if addr is None:
+                        if sc_ref is not None:
+                            bad("re-filing record on a "
+                                "candidacy with nothing to "
+                                "answer")
+                    else:
+                        prior_claim, prior_cand, akind = addr
+                        if sc_ref is None:
+                            as_of_right = (
+                                twin_addr is not None
+                                and claim in prior_cand[
+                                    "duplicates"]
+                                and first_obs_index.get(
+                                    claim, index)
+                                < replay_open_index.get(
+                                    (prior_claim,
+                                     prior_cand["number"]),
+                                    index))
+                            if not as_of_right:
+                                bad("presentation opens over "
+                                    "a closed road with no "
+                                    "re-filing record")
+                        else:
+                            if sc_ref["prior_claim"] \
+                                    != prior_claim or \
+                                    sc_ref["prior_candidacy"] \
+                                    != prior_cand["number"] or \
+                                    sc_ref["addressee"] != akind:
+                                bad("re-filing record "
+                                    "answers a different "
+                                    "candidacy than the "
+                                    "road's addressee")
+                            if akind == "refusal" and (
+                                    "refusal" not in prior_cand
+                                    or _packet_version(
+                                        prior_cand["refusal"])
+                                    != sc_ref[
+                                        "prior_refusal_hash"]):
+                                bad("re-filing hash does "
+                                    "not name the standing "
+                                    "refusal")
+                            if akind == "refusal":
+                                cited = [x["claim"] for x in
+                                         prior_cand["refusal"]
+                                         ["citations"]]
+                            elif akind == "mooting":
+                                cited = list(prior_cand[
+                                    "moot"]["citations"])
+                            else:
+                                cited = []
+                            packets = [prior_cand["packet"]]
+                            judged = set()
+                            for owner in {prior_claim,
+                                          claim}:
+                                for c2 in state[
+                                        "candidacies"].get(
+                                        owner, []):
+                                    if "refiling" not in c2:
+                                        continue
+                                    if owner == prior_claim \
+                                            and c2["number"] \
+                                            <= prior_cand[
+                                                "number"]:
+                                        continue
+                                    if owner == claim and \
+                                            c2["number"] \
+                                            == number:
+                                        continue
+                                    packets.append(
+                                        c2["packet"])
+                                    judged |= set(
+                                        c2["refiling"]
+                                        ["fall_events"])
+                            out_idx = -1
+                            for j in range(index - 1, -1, -1):
+                                ej = state["events"][j]
+                                if ej[0] in (
+                                        "refuse", "moot",
+                                        "withdraw") and \
+                                        ej[1] == prior_claim:
+                                    out_idx = j
+                                    break
+                            falls = [j for j in range(
+                                out_idx + 1, index)
+                                if state["events"][j][0] in (
+                                    "retire", "supersede",
+                                    "contradict")
+                                and state["events"][j][1]
+                                in cited and j not in judged]
+                            if sc_ref["fall_events"] != falls:
+                                bad("re-filing fall events "
+                                    "are not the log's")
+                            succ = sorted({
+                                state["events"][j][2]
+                                for j in falls
+                                if state["events"][j][0]
+                                == "supersede"})
+                            if sc_ref["successors"] != succ:
+                                bad("re-filing successors "
+                                    "are not the falls'")
+                            base_src = {s[0] for p in packets
+                                        for s in
+                                        p["sources"]}
+                            base_q = {_content_key(s[1])
+                                      for p in packets
+                                      for s in p["sources"]}
+                            base_a = {a for p in packets
+                                      for a in
+                                      p["associations"]}
+                            newness = set()
+                            for s in sc["packet"]["sources"]:
+                                if s[0] not in base_src:
+                                    newness.add("source")
+                                if _content_key(s[1]) \
+                                        not in base_q:
+                                    newness.add("quote")
+                            for a in sc["packet"][
+                                    "associations"]:
+                                if a not in base_a:
+                                    newness.add("witness")
+                            if falls:
+                                newness.add("standing")
+                            if not set(
+                                    sc_ref["newness"]) \
+                                    <= newness or (
+                                    "standing" in
+                                    sc_ref["newness"]) != bool(
+                                        falls):
+                                bad("re-filing newness the "
+                                    "record does not support")
+                            fell = {state["events"][j][1]
+                                    for j in range(
+                                        out_idx + 1, index)
+                                    if state["events"][j][0]
+                                    in ("retire", "supersede",
+                                        "contradict")
+                                    and state["events"][j][1]
+                                    in cited}
+                            exempt = bool(cited) and bool(
+                                falls) and all(
+                                x in fell for x in cited)
+                            if akind == "withdrawal" or (
+                                    akind == "mooting"
+                                    and prior_cand["moot"][
+                                        "relation"] == "for"):
+                                expected_mat = None
+                            else:
+                                expected_mat = "exempt" \
+                                    if exempt else "pending"
+                            # The state record carries the
+                            # materiality's FINAL value; what
+                            # recomputes here is its value at
+                            # opening -- pending, unless the
+                            # total fall exempted it -- from
+                            # which a reopened verdict or a
+                            # not-reopened ruling may since
+                            # have moved it.
+                            final_mat = sc.get("materiality")
+                            if expected_mat is None:
+                                if final_mat is not None:
+                                    bad("materiality state "
+                                        "does not recompute "
+                                        "from the falls")
+                            elif expected_mat == "exempt":
+                                if final_mat != "exempt":
+                                    bad("materiality state "
+                                        "does not recompute "
+                                        "from the falls")
+                            elif final_mat not in (
+                                    "pending", "reopened",
+                                    "closed"):
+                                bad("materiality state "
+                                    "does not recompute "
+                                    "from the falls")
+                            replay_candidacies[claim][-1][
+                                "materiality"] = expected_mat
                 elif pair != target["filer"] and \
                         pair not in target["contributors"]:
                     target["contributors"].append(pair)
@@ -4367,9 +5574,42 @@ class Nursery:
                 if e[3] == "dot" or e[4] == "dot":
                     bad("verdict event signed by the reserved "
                         "name")
-                if e[2] == "reopened":
+                # The materiality discipline, replayed
+                # (live verdict()): while a re-filing's
+                # materiality stands open, the reopened
+                # verdict is the candidacy's only verdict,
+                # its seat barred to the hand that signed
+                # the refusal (or the mooting) it answers;
+                # a reopened verdict anywhere else stands
+                # on nothing (slice D).
+                if cand.get("materiality") == "pending":
+                    if e[2] != "reopened":
+                        bad("verdict event on a candidacy "
+                            "whose materiality stands open")
+                    else:
+                        sc_v = state_candidacy(
+                            claim, cand["number"])
+                        ref_v = (sc_v or {}).get("refiling")
+                        prior_v = state_candidacy(
+                            ref_v["prior_claim"],
+                            ref_v["prior_candidacy"]) \
+                            if ref_v else None
+                        if prior_v is None:
+                            bad("reopened verdict with no "
+                                "re-filing behind it")
+                        barred_v = prior_v["refusal"][
+                            "grader"] if ref_v[
+                                "addressee"] == "refusal" \
+                            else prior_v["moot"]["actor"]
+                        if _pair_overlap(grader, barred_v):
+                            bad("reopened verdict signed "
+                                "by the hand that refused "
+                                "it")
+                        cand["materiality"] = "reopened"
+                elif e[2] == "reopened":
                     bad("verdict event carries the re-filing "
-                        "value before any re-filing stands")
+                        "value with no materiality standing "
+                        "open")
                 if e[5] == _EMPTY_REASON_DIGEST:
                     bad("verdict event carries the digest of "
                         "an empty reason")
@@ -4444,6 +5684,9 @@ class Nursery:
                 if not own or own[-1]["outcome"] is not None:
                     bad("moot event with no live candidacy")
                 cand = own[-1]
+                if cand.get("materiality") == "pending":
+                    bad("moot event on a candidacy whose "
+                        "materiality stands open")
                 settler, relation = e[2], e[3]
                 actor = [e[5], e[4]]
                 if relation not in ("for", "against"):
@@ -4561,6 +5804,201 @@ class Nursery:
                     "citations": citations,
                     "one_claim": one_claim,
                     "reason_digest": e[6]}
+            elif kind == "refuse":
+                claim = e[1]
+                ground = e[2]
+                executor = [e[4], e[3]]
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    bad("refuse event with no live candidacy")
+                cand = own[-1]
+                # The live rules, replayed (refuse()): the
+                # reserved name executes nothing, no refusal
+                # lands while a materiality stands open, the
+                # record in state carries the governing
+                # verdict's grader and digest, and the
+                # grounds -- citations or mechanics --
+                # recompute from the packet and the standing
+                # of the moment (slice D).
+                if e[3] == "dot" or e[4] == "dot":
+                    bad("refuse event signed by the reserved "
+                        "name")
+                if cand.get("materiality") == "pending":
+                    bad("refuse event on a candidacy whose "
+                        "materiality stands open")
+                sc = state_candidacy(claim, cand["number"])
+                srec = (sc or {}).get("refusal")
+                if srec is None:
+                    bad("refuse event with no refusal "
+                        "record in state")
+                if srec["ground"] != ground or \
+                        srec["executor"] != executor or \
+                        srec["reason_digest"] != e[5]:
+                    bad("refusal record does not match its "
+                        "event")
+                proms, refs = replay_governing_decisions(
+                    claim, cand)
+                if not refs:
+                    bad("refuse event with no governing "
+                        "refuse verdict")
+                gov_r = refs[-1]
+                full_v = state["verdicts"].get(claim, [])
+                at = gov_r.get("at")
+                full_rec = full_v[at] if isinstance(
+                    at, int) and 0 <= at < len(full_v) else None
+                if full_rec is None or full_rec["ground"] \
+                        != ground or srec["grader"] \
+                        != full_rec["grader"] or \
+                        srec["reason_digest"] \
+                        != full_rec["reason_digest"]:
+                    bad("refusal record does not carry the "
+                        "governing verdict")
+                claim_roots = [list(p) for p in
+                               obs[first_oid[claim]]["roots"]] \
+                    if claim in first_oid else []
+                if proms:
+                    if any(_pair_overlap(
+                            executor, r["grader"])
+                            for r in proms + refs):
+                        bad("conflicted refusal executed "
+                            "by a verdict's own signer")
+                    if executor[1] != KEEPER and any(
+                            _pair_overlap(executor, pr)
+                            for pr in conflict_closed(
+                                claim, cand)):
+                        bad("conflicted refusal executed "
+                            "by a hand the line closes out")
+                else:
+                    if any(_pair_overlap(
+                            executor, r["grader"])
+                            for r in refs):
+                        bad("refusal executed by its "
+                            "grader")
+                    if executor[1] != KEEPER:
+                        if not any(
+                                executor[0] == p[0]
+                                or executor[1] == p[1]
+                                for p in claim_roots):
+                            bad("refusal executed by a "
+                                "hand with no standing")
+                        if _pair_overlap(
+                                executor, cand["filer"]):
+                            bad("refusal executed by the "
+                                "filer")
+                    elif _pair_overlap(
+                            executor, cand["filer"]) and \
+                            not replay_keeper_only_roots(
+                                claim):
+                        bad("refusal executed by the "
+                            "filer without the keeper-born "
+                            "exception")
+                for other in replay:
+                    if other != claim and replay[other][
+                            "status"] == "working" and \
+                            _birth_match(birth_pair(claim),
+                                         birth_pair(other)):
+                        bad("refuse event on an exact "
+                            "duplicate of a standing claim")
+                if ground == "merits":
+                    pool = [k for k in sc["packet"][
+                        "associations"]
+                        if k in replay and replay[k][
+                            "status"] == "working"]
+                    pool.sort(key=lambda k: (
+                        -replay[k]["promotions"], k))
+                    expected = [{
+                        "claim": k, "drawer": "working",
+                        "promotions": replay[k][
+                            "promotions"]}
+                        for k in pool[:2]]
+                    if not expected or srec["citations"] \
+                            != expected or srec["one_claim"] \
+                            != (len(expected) == 1) or \
+                            srec["mechanics"] != []:
+                        bad("refusal citations do not "
+                            "recompute from the shelf of "
+                            "the moment")
+                    for cited in expected:
+                        roots_c = [list(p) for p in obs[
+                            first_oid[cited["claim"]]][
+                                "roots"]] if cited["claim"] \
+                            in first_oid else []
+                        if any(_pair_overlap(executor, pr)
+                               for pr in roots_c):
+                            bad("refusal executed by a "
+                                "root of a claim it cites")
+                else:
+                    if srec["citations"] != [] or \
+                            srec["one_claim"]:
+                        bad("inadmissibility refusal "
+                            "carrying citations")
+                    latest_m = {}
+                    for line in sc["packet"]["mechanics"]:
+                        latest_m[line["check"]] = line
+                    fails = [latest_m[k] for k in (
+                        "containment", "fidelity")
+                        if latest_m.get(k, {}).get(
+                            "result") == "fail"]
+                    if srec["mechanics"] != fails:
+                        bad("refusal mechanics do not "
+                            "recompute from the packet's "
+                            "latest lines")
+                if srec["packet_version"] != _packet_version(
+                        sc["packet"]):
+                    bad("refusal record's packet version "
+                        "does not recompute")
+                own[-1]["outcome"] = "refused"
+                own[-1]["refusal"] = srec
+            elif kind == "not_reopened":
+                claim = e[1]
+                actor = [e[3], e[2]]
+                own = replay_candidacies.get(claim) or []
+                if not own or own[-1]["outcome"] is not None:
+                    bad("not_reopened event with no live "
+                        "candidacy")
+                cand = own[-1]
+                # The live rules, replayed (not_reopened()):
+                # the ruling stands only on a candidacy
+                # whose materiality is open, signed clear of
+                # the conflict line and of the hand that
+                # signed the refusal (or mooting) it answers
+                # (slice D).
+                if e[2] == "dot" or e[3] == "dot":
+                    bad("not_reopened event signed by the "
+                        "reserved name")
+                if e[4] == _EMPTY_REASON_DIGEST:
+                    bad("not_reopened event carries the "
+                        "digest of an empty reason")
+                if cand.get("materiality") != "pending":
+                    bad("not_reopened event on a candidacy "
+                        "whose materiality does not stand "
+                        "open")
+                if any(_pair_overlap(actor, pr)
+                       for pr in conflict_closed(claim, cand)):
+                    bad("not_reopened event signed by a "
+                        "hand the conflict line closes out")
+                sc = state_candidacy(claim, cand["number"])
+                srec = (sc or {}).get("not_reopened")
+                if srec is None or srec["actor"] != actor \
+                        or srec["reason_digest"] != e[4]:
+                    bad("not-reopened record does not "
+                        "match its event")
+                ref_n = (sc or {}).get("refiling")
+                prior_n = state_candidacy(
+                    ref_n["prior_claim"],
+                    ref_n["prior_candidacy"]) if ref_n else None
+                if prior_n is None:
+                    bad("not_reopened event with no "
+                        "re-filing behind it")
+                barred_n = prior_n["refusal"]["grader"] \
+                    if ref_n["addressee"] == "refusal" \
+                    else prior_n["moot"]["actor"]
+                if _pair_overlap(actor, barred_n):
+                    bad("not_reopened event signed by the "
+                        "hand that refused it")
+                own[-1]["outcome"] = "not_reopened"
+                own[-1]["not_reopened"] = srec
+                cand["materiality"] = "closed"
             elif kind == "decay_edges":
                 try:
                     rate = float(e[1])
@@ -4725,7 +6163,16 @@ class Nursery:
                         "executor": mo["executor"],
                         "citations": mo["citations"],
                         "one_claim": mo["one_claim"],
-                        "reason_digest": mo["reason_digest"]}}
+                        "reason_digest": mo["reason_digest"]},
+                    # Refusal and the materiality ruling are
+                    # derived by their replay branches from
+                    # the events and compared whole, like the
+                    # moot record; the re-filing record,
+                    # materiality state, notes and mechanics
+                    # ride state under the fault layer, as
+                    # the packet does.
+                    "refusal": c.get("refusal"),
+                    "not_reopened": c.get("not_reopened")}
         if {k: [_candidacy_shape(c) for c in v]
                 for k, v in replay_candidacies.items() if v} != \
                 {k: [_candidacy_shape(c) for c in v]
@@ -5443,6 +6890,19 @@ class Nursery:
                     and _key_pair_ok((e[5], e[4])) \
                     and _is_packet_hash(e[6]):
                 pass
+            elif kind == "refuse" and len(e) == 6 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and e[2] in ("merits", "inadmissibility") \
+                    and _key_pair_ok((e[4], e[3])) \
+                    and _is_packet_hash(e[5]):
+                pass
+            elif kind == "not_reopened" and len(e) == 5 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and _key_pair_ok((e[3], e[2])) \
+                    and _is_packet_hash(e[4]):
+                pass
             elif kind == "decay_edges" \
                     and len(e) == (3 if legacy else 4) \
                     and ((legacy and _label(e[2], "source") == e[2])
@@ -6037,7 +7497,8 @@ def _migrate_legacy_snapshot(snapshot):
     _EVENT_LABEL_FIELDS = {
         "observe": (1, 2, 3, 4), "promote": (1, 2, 3),
         "present": (1, 2, 3), "verdict": (1, 3, 4),
-        "moot": (1, 2, 4, 5),
+        "moot": (1, 2, 4, 5), "refuse": (1, 3, 4),
+        "not_reopened": (1, 2, 3),
         "bridge_merge": (1, 2), "bridge_demote": (1,),
         "demote_margin": (1, 2), "restore_margin": (1,),
         "contradict": (1, 2, 3, 4), "resolve": (1, 2, 3, 4),

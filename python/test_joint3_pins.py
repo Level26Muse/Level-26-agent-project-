@@ -1766,10 +1766,812 @@ def pin_c10_migration_refuses_verdicts():
           "carrying verdicts", refused)
 
 
+# --- Slice D pins: refusal's execution and re-filing (design
+# sections 4-5). Written before the code, Dec 26, 2026.
+# Two open items the design leaves to this slice are decided
+# here: (1) mechanics results are recordable on the packet as
+# a signed checker line (record_mechanics: check kind, result,
+# checker pair, code identity, fold-canon version); a later
+# line for the same check supersedes an earlier one, and
+# refusal grounds are recomputed at execution. (2) The
+# duplicate-of-standing moot timing is refuse() time: an
+# exact duplicate of a standing claim is never refused --
+# refuse() fails with a named error and the candidacy stands
+# live for a signed moot -- never present() time, because
+# mooting is a signed judgment act, never automatic (section
+# 10), and at present() time no grader stands yet.
+
+def _refusable(associations=("gamma",), ground="merits"):
+    """alpha presented by filer-a with gamma standing and
+    linked; a governing refuse verdict signed by grader-a."""
+    n = born(Nursery())
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=list(associations))
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground=ground)
+    return n
+
+
+def _raises(fn, needle=None):
+    try:
+        fn()
+    except ValueError as e:
+        return needle is None or needle in str(e)
+    return False
+
+
+def pin_d1_refusal_executes_and_records():
+    n = _refusable()
+    out = n.refuse("alpha", actor=KEEPER)
+    rec = out["refusal"]
+    cand = n.candidacies("alpha")[-1]
+    check("pinD1: refusal ends the candidacy as refused",
+          cand["outcome"] == "refused"
+          and cand["refusal"] == rec)
+    check("pinD1: the record carries ground, grader, "
+          "executor, citations, digest, packet version",
+          rec["ground"] == "merits"
+          and rec["grader"] == ["grader-a", "grader-a"]
+          and rec["executor"] == [KEEPER, KEEPER]
+          and [c["claim"] for c in rec["citations"]]
+          == ["gamma"]
+          and rec["one_claim"] is True
+          and rec["citations"][0]["drawer"] == "working"
+          and rec["citations"][0]["promotions"] == 1
+          and rec["reason_digest"]
+          == n.verdicts("alpha")[0]["reason_digest"]
+          and len(rec["packet_version"]) == 64)
+    ev = [e for e in n.events if e[0] == "refuse"]
+    check("pinD1: the refuse event is the six-field shape",
+          len(ev) == 1 and len(ev[0]) == 6
+          and ev[0][1] == "alpha" and ev[0][2] == "merits"
+          and ev[0][3] == KEEPER
+          and ev[0][5] == rec["reason_digest"])
+    check("pinD1: the claim stays quarantined at stage 2 "
+          "with no live candidacy",
+          n.status("alpha") == "quarantine"
+          and n.stage("alpha") == 2
+          and not n.live("alpha"))
+    check("pinD1: a standing refusal closes the direct road",
+          not n.promote("alpha", actor=KEEPER)["eligible"])
+
+
+def pin_d2_refusal_distinctness_and_standing():
+    refused = 0
+    for actor in ("grader-a", "filer-a", "stranger-x", "dot"):
+        n = _refusable()
+        if _raises(lambda: n.refuse("alpha", actor=actor)):
+            refused += 1
+    check("pinD2: grader, filer, stranger and dot may not "
+          "execute a refusal", refused == 4)
+    # positive control: a birth root executes -- here the
+    # cited claim's roots are other names entirely, so the
+    # cited-root bar (pin D4) does not reach it.
+    n = born(Nursery())
+    n.observe("o2", "gamma", "the sky is green", "src-g",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-h",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=["gamma"])
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    out = n.refuse("alpha", actor="src-a")
+    check("pinD2: a birth root distinct from filer and "
+          "grader executes", out["refusal"]["executor"]
+          == ["src-a", "src-a"])
+    n = _judged()
+    check("pinD2: no governing refuse verdict, no refusal",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER),
+                  "no governing refuse verdict"))
+    n = _refusable()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="on reflection, it carries")
+    check("pinD2: a replaced (stale-side) refuse verdict "
+          "executes nothing",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER)))
+
+
+def pin_d3_keeper_born_exception():
+    # keeper-born, keeper-filed: the keeper executes as its
+    # root, filer = executor, grader distinct (section 3).
+    # Inadmissibility carries the case (merits would need a
+    # shelf; the exception is what is tested, not the
+    # ground).
+    n2 = Nursery()
+    n2.observe("o1", "solo", "a keeper-born claim", KEEPER,
+               parents=(), observed_at=1.0)
+    n2.present("solo", actor=KEEPER,
+               sources=[(KEEPER, "a keeper-born claim")])
+    n2.record_mechanics("solo", check="fidelity",
+                        result="fail", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    n2.verdict("solo", value="refuse", actor="grader-a",
+               reason="the packet fails on its face",
+               ground="inadmissibility")
+    out = n2.refuse("solo", actor=KEEPER)
+    check("pinD3: the keeper executes a refusal on a "
+          "keeper-born claim as its root",
+          out["refusal"]["executor"] == [KEEPER, KEEPER]
+          and n2.candidacies("solo")[-1]["outcome"]
+          == "refused")
+    # a later attacher is not a birth root: the exception
+    # still holds beside one (roots are the birth roots,
+    # the same definition the promotion gate uses).
+    n4 = Nursery()
+    n4.observe("o1", "solo2", "a keeper-born claim", KEEPER,
+               parents=(), observed_at=1.0)
+    n4.observe("o2", "solo2", "a keeper-born claim", "src-a",
+               parents=(), observed_at=2.0)
+    n4.present("solo2", actor=KEEPER,
+               sources=[(KEEPER, "a keeper-born claim")])
+    n4.record_mechanics("solo2", check="fidelity",
+                        result="fail", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    n4.verdict("solo2", value="refuse", actor="grader-a",
+               reason="the packet fails on its face",
+               ground="inadmissibility")
+    check("pinD3: an attacher beside the keeper's birth "
+          "does not close the exception",
+          n4.refuse("solo2", actor=KEEPER)["refusal"]
+          ["executor"] == [KEEPER, KEEPER])
+    # born of another root and merely filed by the keeper:
+    # no exception -- filer = executor fails, the birth
+    # root executes instead.
+    n3 = Nursery()
+    n3.observe("o1", "duo", "a claim born of src-a", "src-a",
+               parents=(), observed_at=1.0)
+    n3.present("duo", actor=KEEPER,
+               sources=[(KEEPER, "a claim born of src-a")])
+    n3.record_mechanics("duo", check="fidelity",
+                        result="fail", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    n3.verdict("duo", value="refuse", actor="grader-a",
+               reason="the packet fails on its face",
+               ground="inadmissibility")
+    check("pinD3: on a claim born of another root the "
+          "keeper may not execute their own filing",
+          _raises(lambda: n3.refuse("duo", actor=KEEPER)))
+    check("pinD3: the birth root executes instead",
+          n3.refuse("duo", actor="src-a")["refusal"]
+          ["executor"] == ["src-a", "src-a"])
+
+
+def pin_d4_citations_snapshot_and_cited_root_bar():
+    n = born(Nursery())
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    # gamma: promoted twice over (demote, sustained, fresh
+    # root, re-promote) -- the proven claim.
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    n.contradict("gamma", "c1", "a doubt", source_id="src-x")
+    n.resolve("gamma", "c1", source_id=KEEPER,
+              disposition="sustained",
+              reason="the doubt stands")
+    n.observe("o5", "gamma", "the sky is green", "src-c",
+              parents=(), observed_at=5.0)
+    n.promote("gamma", actor=KEEPER)
+    # delta: promoted once -- working, less proven.
+    n.observe("o6", "delta", "the sky is teal", "src-a",
+              parents=(), observed_at=6.0)
+    n.observe("o7", "delta", "the sky is teal", "src-b",
+              parents=(), observed_at=7.0)
+    n.promote("delta", actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=["delta", "gamma"])
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    check("pinD4: a birth root of a cited claim may not "
+          "execute the refusal citing it (src-a roots both "
+          "alpha and the cited gamma)",
+          _raises(lambda: n.refuse("alpha", actor="src-a")))
+    out = n.refuse("alpha", actor=KEEPER)
+    rec = out["refusal"]
+    check("pinD4: citations are the two best-proven, proven "
+          "first", [c["claim"] for c in rec["citations"]]
+          == ["gamma", "delta"]
+          and rec["citations"][0]["promotions"] == 2
+          and rec["citations"][1]["promotions"] == 1
+          and rec["one_claim"] is False)
+    n.contradict("gamma", "c2", "a later doubt",
+                 source_id="src-x")
+    check("pinD4: the snapshot stands after a citation "
+          "falls", n.candidacies("alpha")[-1]["refusal"]
+          ["citations"][0]["drawer"] == "working")
+
+
+def pin_d5_empty_shelf_notes_and_stays_live():
+    n = _refusable(associations=())
+    before = len(n.events)
+    check("pinD5: an empty-shelf merits refusal fails "
+          "with a named error",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER),
+                  "empty shelf"))
+    cand = n.candidacies("alpha")[-1]
+    check("pinD5: the candidate stands unproven, not "
+          "refused -- live, no outcome, no event",
+          cand["outcome"] is None and n.live("alpha")
+          and len(n.events) == before)
+    notes = cand.get("notes", [])
+    check("pinD5: the attempt is recorded as a note",
+          len(notes) == 1
+          and notes[0]["kind"] == "refusal_attempt"
+          and notes[0]["ground"] == "merits")
+    # the shelf fills; the same verdict then executes.
+    n.present("alpha", actor="helper-b", sources=PKT,
+              associations=["gamma"])
+    out = n.refuse("alpha", actor=KEEPER)
+    check("pinD5: once the shelf stands, the refusal "
+          "executes", out["refusal"]["citations"][0]
+          ["claim"] == "gamma")
+
+
+def pin_d6_inadmissibility_and_mechanics_grounds():
+    n = _refusable(associations=(), ground="inadmissibility")
+    check("pinD6: no mechanics line, no inadmissibility",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER),
+                  "mechanics"))
+    n.record_mechanics("alpha", check="containment",
+                       result="could-not-run",
+                       actor="checker-a", code="mech-1",
+                       canon="fold-1")
+    check("pinD6: a could-not-run is never grounds",
+          _raises(lambda: n.refuse("alpha", actor=KEEPER),
+                  "mechanics"))
+    n.record_mechanics("alpha", check="containment",
+                       result="fail", actor="checker-a",
+                       code="mech-1", canon="fold-1")
+    out = n.refuse("alpha", actor=KEEPER)
+    rec = out["refusal"]
+    check("pinD6: a containment fail refuses on an empty "
+          "shelf, the mechanics line snapshotted",
+          rec["ground"] == "inadmissibility"
+          and rec["citations"] == []
+          and len(rec["mechanics"]) == 1
+          and rec["mechanics"][0]["check"] == "containment"
+          and rec["mechanics"][0]["result"] == "fail"
+          and rec["mechanics"][0]["checker"]
+          == ["checker-a", "checker-a"]
+          and rec["mechanics"][0]["code"] == "mech-1"
+          and rec["mechanics"][0]["canon"] == "fold-1")
+    n2 = _refusable(associations=(), ground="inadmissibility")
+    n2.record_mechanics("alpha", check="fidelity",
+                        result="fail", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    check("pinD6: a fidelity fail also grounds it",
+          n2.refuse("alpha", actor=KEEPER)["refusal"]
+          ["ground"] == "inadmissibility")
+    n3 = _refusable(associations=(), ground="inadmissibility")
+    n3.record_mechanics("alpha", check="containment",
+                        result="fail", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    n3.record_mechanics("alpha", check="containment",
+                        result="pass", actor="checker-a",
+                        code="mech-1", canon="fold-1")
+    check("pinD6: a later pass supersedes the fail at "
+          "execution", _raises(
+              lambda: n3.refuse("alpha", actor=KEEPER),
+              "mechanics"))
+
+
+def pin_d7_mechanics_lines_recorded():
+    n = _judged()
+    refused = 0
+    for kw in (dict(check="bogus", result="fail"),
+               dict(check="containment", result="bogus"),
+               dict(check="containment", result="fail",
+                    actor="dot")):
+        kw.setdefault("actor", "checker-a")
+        kw.setdefault("code", "mech-1")
+        kw.setdefault("canon", "fold-1")
+        if _raises(lambda: n.record_mechanics("alpha", **kw)):
+            refused += 1
+    check("pinD7: bad kind, bad result and the reserved "
+          "name all refuse", refused == 3)
+    n.verdict("alpha", value="hold", actor="grader-a",
+              reason="wait for the checks")
+    line = n.record_mechanics("alpha", check="duplicate",
+                              result="pass", actor="checker-a",
+                              code="mech-1", canon="fold-1")
+    packet = n.candidacies("alpha")[-1]["packet"]
+    check("pinD7: the line rides the packet with its "
+          "checker, code and canon",
+          packet["mechanics"] == [line]
+          and line["checker"] == ["checker-a", "checker-a"])
+    check("pinD7: a mechanics line is evidence-since: it "
+          "stales a hold",
+          n.governing("alpha")["holds"][0]["stale"] is True)
+
+
+def pin_d8_duplicate_of_standing_mooted_not_refused():
+    n = Nursery()
+    n.observe("o2", "gamma", "the sky is green", "src-a",
+              parents=(), observed_at=2.0)
+    n.observe("o3", "gamma", "the sky is green", "src-b",
+              parents=(), observed_at=3.0)
+    n.promote("gamma", actor=KEEPER)
+    # beta: gamma's exact duplicate, born of the same source
+    # with the same text, still quarantined.
+    n.observe("o9", "beta", "the sky is green", "src-a",
+              parents=(), observed_at=9.0)
+    n.present("beta", actor="filer-b",
+              sources=[("src-a", "the sky is green")],
+              associations=["gamma"])
+    check("pinD8: present() does not moot it automatically: "
+          "the candidacy stands live",
+          n.live("beta")
+          and n.candidacies("beta")[-1]["outcome"] is None)
+    n.verdict("beta", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    check("pinD8: refuse() fails with the mooted-for "
+          "error and the candidacy stays live",
+          _raises(lambda: n.refuse("beta", actor=KEEPER),
+                  "mooted-for") and n.live("beta"))
+    out = n.moot("beta", settler="gamma", relation="for",
+                 actor=KEEPER,
+                 reason="the Castle already believes it")
+    check("pinD8: a signed moot-for on the standing twin "
+          "ends it", out["moot"]["settler"] == "gamma"
+          and n.candidacies("beta")[-1]["outcome"]
+          == "mooted")
+
+
+def _refused_nursery():
+    n = _refusable()
+    n.refuse("alpha", actor=KEEPER)
+    return n
+
+
+def _refusal_hash(n, claim="alpha", index=0):
+    from nursery import _packet_version
+    rec = n.candidacies(claim)[index]["refusal"]
+    return _packet_version(rec)
+
+
+def pin_d9_refiling_pending_and_reopened():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    check("pinD9: a re-filing without the signed line "
+          "fails", _raises(lambda: n.present(
+              "alpha", actor="filer-a", sources=PKT,
+              prior_refusal=h)))
+    check("pinD9: a wrong refusal hash fails",
+          _raises(lambda: n.present(
+              "alpha", actor="filer-a", sources=PKT,
+              prior_refusal="0" * 64,
+              line="a fresh look")))
+    check("pinD9: the same evidence again is no newness",
+          _raises(lambda: n.present(
+              "alpha", actor="filer-a", sources=PKT,
+              prior_refusal=h, line="the same packet again"),
+              "no new evidence"))
+    out = n.present("alpha", actor="filer-a",
+                    sources=[("src-c", "the sky is blue")],
+                    prior_refusal=h,
+                    line="a new source bears on the point")
+    cand = n.candidacies("alpha")[-1]
+    check("pinD9: a re-filing opens a live candidacy in "
+          "the materiality-pending state",
+          out["candidacy"] == 2 and n.live("alpha")
+          and cand["materiality"] == "pending"
+          and cand["refiling"]["prior_refusal_hash"] == h
+          and cand["refiling"]["newness"] == ["source"]
+          and cand["refiling"]["addressee"] == "refusal")
+    check("pinD9: the direct road stays closed while "
+          "pending", not n.promote(
+              "alpha", actor=KEEPER)["eligible"])
+    check("pinD9: no verdict but the materiality verdict "
+          "stands while pending",
+          _raises(lambda: n.verdict(
+              "alpha", value="promote", actor="grader-b",
+              reason="too soon")))
+    check("pinD9: the prior refusal's grader is barred "
+          "from the materiality seat",
+          _raises(lambda: n.verdict(
+              "alpha", value="reopened", actor="grader-a",
+              reason="I refused it; I reopen it")))
+    r = n.verdict("alpha", value="reopened",
+                  actor="grader-b",
+                  reason="the new source bears on the point")
+    check("pinD9: reopened clears the pending state and "
+          "the candidacy proceeds",
+          r["value"] == "reopened"
+          and n.candidacies("alpha")[-1]["materiality"]
+          == "reopened" and n.live("alpha"))
+    n.verdict("alpha", value="promote", actor="grader-b",
+              reason="now it carries")
+    check("pinD9: after reopening, the ordinary door works",
+          n.promote("alpha", actor=KEEPER)["eligible"]
+          and n.status("alpha") == "working")
+
+
+def pin_d10_not_reopened_ends_and_refusal_stands():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h,
+              line="a new source bears on the point")
+    check("pinD10: the filer may not sign the not-"
+          "reopened", _raises(lambda: n.not_reopened(
+              "alpha", actor="filer-a",
+              reason="my own filing, my own call")))
+    check("pinD10: the prior refusal's grader may not "
+          "sign it either", _raises(lambda: n.not_reopened(
+              "alpha", actor="grader-a",
+              reason="I refused it; it stays")))
+    out = n.not_reopened("alpha", actor="grader-b",
+                         reason="the new source does not "
+                                "bear on the refusal")
+    cand = n.candidacies("alpha")[-1]
+    check("pinD10: not reopened ends the candidacy, its "
+          "own kind and record",
+          cand["outcome"] == "not_reopened"
+          and cand["not_reopened"]["actor"]
+          == ["grader-b", "grader-b"]
+          and not n.live("alpha"))
+    ev = [e for e in n.events if e[0] == "not_reopened"]
+    check("pinD10: the not_reopened event is the "
+          "five-field shape", len(ev) == 1 and len(ev[0])
+          == 5 and ev[0][2] == "grader-b")
+    check("pinD10: the prior refusal stands untouched and "
+          "the road stays closed",
+          n.candidacies("alpha")[0]["outcome"] == "refused"
+          and "refusal" in n.candidacies("alpha")[0]
+          and not n.promote("alpha", actor=KEEPER)
+          ["eligible"])
+    check("pinD10: no second not-reopened on an ended "
+          "candidacy", _raises(lambda: n.not_reopened(
+              "alpha", actor="grader-b", reason="again")))
+
+
+def pin_d11_further_new_evidence_after_not_reopened():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h, line="a new source")
+    n.not_reopened("alpha", actor="grader-b",
+                   reason="it does not bear")
+    check("pinD11: the judged evidence cannot be "
+          "re-presented as new",
+          _raises(lambda: n.present(
+              "alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h, line="the same source again"),
+              "no new evidence"))
+    out = n.present("alpha", actor="filer-a",
+                    sources=[("src-d", "the sky is blue")],
+                    prior_refusal=h,
+                    line="a further source, unjudged")
+    check("pinD11: further new evidence opens a fresh "
+          "pending candidacy",
+          out["candidacy"] == 3
+          and n.candidacies("alpha")[-1]["materiality"]
+          == "pending")
+
+
+def _two_citation_refusal():
+    n = born(Nursery())
+    n.observe("o4", "alpha", "the sky is blue", "src-b",
+              parents=(), observed_at=4.0)
+    for claim, text, o1, o2 in (
+            ("gamma", "the sky is green", "o2", "o3"),
+            ("delta", "the sky is teal", "o6", "o7")):
+        n.observe(o1, claim, text, "src-a", parents=(),
+                  observed_at=2.0)
+        n.observe(o2, claim, text, "src-b", parents=(),
+                  observed_at=3.0)
+        n.promote(claim, actor=KEEPER)
+    n.present("alpha", actor="filer-a", sources=PKT,
+              associations=["delta", "gamma"])
+    n.verdict("alpha", value="refuse", actor="grader-a",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    n.refuse("alpha", actor=KEEPER)
+    return n
+
+
+def pin_d12_total_fall_exemption():
+    n = _two_citation_refusal()
+    h = _refusal_hash(n)
+    n.contradict("gamma", "fall-1", "the shelf moved",
+                 source_id="src-x")
+    out = n.present("alpha", actor="filer-a", sources=PKT,
+                    prior_refusal=h,
+                    line="one of the two citations has "
+                         "fallen")
+    cand = n.candidacies("alpha")[-1]
+    check("pinD12: a change to one of two citations goes "
+          "through materiality",
+          cand["materiality"] == "pending"
+          and cand["refiling"]["newness"] == ["standing"])
+    out2 = n.not_reopened("alpha", actor="grader-b",
+                          reason="one fall is not the "
+                                 "shelf changing")
+    check("pinD12: and it can receive a not-reopened",
+          out2["not_reopened"]["actor"]
+          == ["grader-b", "grader-b"])
+    n.contradict("delta", "fall-2", "the shelf moved",
+                 source_id="src-x")
+    out3 = n.present("alpha", actor="filer-a", sources=PKT,
+                     prior_refusal=h,
+                     line="now every cited claim has "
+                          "fallen")
+    cand3 = n.candidacies("alpha")[-1]
+    check("pinD12: the total fall skips materiality: no "
+          "pending state, no not-reopened possible",
+          cand3["materiality"] == "exempt"
+          and _raises(lambda: n.not_reopened(
+              "alpha", actor="grader-b",
+              reason="nothing to judge")))
+    r = n.verdict("alpha", value="promote",
+                  actor="grader-b",
+                  reason="the shelf that refused it is "
+                         "gone")
+    check("pinD12: the exempt candidacy proceeds as an "
+          "ordinary examination", r["value"] == "promote")
+
+
+def pin_d13_supersession_names_successor():
+    n = _two_citation_refusal()
+    h = _refusal_hash(n)
+    n.observe("o20", "gamma-2", "the sky is green", "src-a",
+              parents=(), observed_at=20.0)
+    n.request_supersession("gamma", "gamma-2",
+                           reason="a better statement",
+                           source_id="src-a")
+    n.request_supersession("gamma", "gamma-2",
+                           reason="a better statement",
+                           source_id="src-b")
+    for i in range(210):
+        n.observe(f"pad{i}", f"pad-{i}", "padding", "src-x",
+                  parents=(), observed_at=30.0 + i)
+    n.supersede("gamma", "gamma-2", source_id=KEEPER,
+                reason="a better statement")
+    check("pinD13: a supersession fall without the "
+          "successor named fails",
+          _raises(lambda: n.present(
+              "alpha", actor="filer-a", sources=PKT,
+              prior_refusal=h,
+              line="a citation fell by supersession")))
+    out = n.present("alpha", actor="filer-a", sources=PKT,
+                    prior_refusal=h,
+                    line="gamma fell to gamma-2",
+                    successors=["gamma-2"])
+    cand = n.candidacies("alpha")[-1]
+    check("pinD13: naming the successor opens the "
+          "re-filing, the name on the record",
+          cand["materiality"] == "pending"
+          and cand["refiling"]["successors"] == ["gamma-2"]
+          and cand["refiling"]["newness"] == ["standing"])
+
+
+def pin_d14_mooting_addressee_refiling():
+    # mooted-for: the fall of the settler is itself the new
+    # evidence, and the road back is an ordinary
+    # re-presentation (section 6's lighter road).
+    n = _judged()
+    n.moot("alpha", settler="gamma", relation="for",
+           actor=KEEPER, reason="gamma settles it")
+    check("pinD14: a mooted claim's direct road is closed",
+          not n.promote("alpha", actor=KEEPER)["eligible"])
+    check("pinD14: re-presentation on the same evidence "
+          "does not open", _raises(lambda: n.present(
+              "alpha", actor="filer-a", sources=PKT,
+              line="nothing has changed"),
+              "no new evidence"))
+    n.contradict("gamma", "fall-1", "the settler fell",
+                 source_id="src-x")
+    out = n.present("alpha", actor="filer-a", sources=PKT,
+                    line="the settler has fallen")
+    cand = n.candidacies("alpha")[-1]
+    check("pinD14: the settler's fall alone re-opens, an "
+          "ordinary candidacy with no materiality seat",
+          out["candidacy"] == 2 and "materiality" not in cand
+          and cand["refiling"]["addressee"] == "mooting"
+          and cand["refiling"]["newness"] == ["standing"])
+    # mooted-against: refusal's road back -- materiality,
+    # skipped when every cited claim has fallen.
+    n2 = _judged()
+    n2.moot("alpha", settler="gamma", relation="against",
+            actor="grader-a", executor=KEEPER,
+            reason="gamma settles it the other way")
+    out = n2.present("alpha", actor="filer-a",
+                     sources=[("src-c", "the sky is blue")],
+                     line="a new source bears on the point")
+    cand2 = n2.candidacies("alpha")[-1]
+    check("pinD14: a mooted-against re-presentation goes "
+          "through materiality",
+          cand2["materiality"] == "pending"
+          and cand2["refiling"]["addressee"] == "mooting")
+    n3 = _judged()
+    n3.moot("alpha", settler="gamma", relation="against",
+            actor="grader-a", executor=KEEPER,
+            reason="gamma settles it the other way")
+    n3.contradict("gamma", "fall-1", "the settler fell",
+                  source_id="src-x")
+    out = n3.present("alpha", actor="filer-a", sources=PKT,
+                     line="every claim the mooting cited "
+                          "has fallen")
+    check("pinD14: the mooting's total fall skips "
+          "materiality", n3.candidacies("alpha")[-1]
+          ["materiality"] == "exempt")
+
+
+def pin_d15_refusal_and_refiling_replay():
+    import copy
+    # the full arc, rolled back whole
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h, line="a new source")
+    n.verdict("alpha", value="reopened", actor="grader-b",
+              reason="it bears")
+    n.verdict("alpha", value="promote", actor="grader-b",
+              reason="now it carries")
+    n.promote("alpha", actor=KEEPER)
+    snap = n.snapshot()
+    fresh = Nursery()
+    fresh.rollback(snap)
+    check("pinD15: refusal, re-filing, reopening and "
+          "promotion replay whole",
+          fresh.canonical_hash() == n.canonical_hash()
+          and fresh.candidacies("alpha")[0]["refusal"]
+          ["ground"] == "merits")
+    # the not-reopened arc
+    n2 = _refused_nursery()
+    h2 = _refusal_hash(n2)
+    n2.present("alpha", actor="filer-a",
+               sources=[("src-c", "the sky is blue")],
+               prior_refusal=h2, line="a new source")
+    n2.not_reopened("alpha", actor="grader-b",
+                    reason="it does not bear")
+    fresh2 = Nursery()
+    fresh2.rollback(n2.snapshot())
+    check("pinD15: a not-reopened history replays whole",
+          fresh2.candidacies("alpha")[-1]["outcome"]
+          == "not_reopened"
+          and not fresh2.live("alpha"))
+    # forgeries refuse
+    def forged(mutate):
+        s = copy.deepcopy(n.snapshot())
+        mutate(s)
+        blob = __import__("json").dumps(
+            s["state"], sort_keys=True,
+            allow_nan=False).encode()
+        s["sha256"] = __import__("hashlib").sha256(
+            blob).hexdigest()
+        return _rollback_refused(s)
+    check("pinD15: a refusal record naming the filer as "
+          "executor refuses rollback", forged(lambda s:
+              s["state"]["candidacies"]["alpha"][0]
+              ["refusal"].__setitem__(
+                  "executor", ["filer-a", "filer-a"])))
+    n4 = _two_citation_refusal()
+    s4 = copy.deepcopy(n4.snapshot())
+    cites = s4["state"]["candidacies"]["alpha"][0] \
+        ["refusal"]["citations"]
+    s4["state"]["candidacies"]["alpha"][0]["refusal"] \
+        ["citations"] = list(reversed(cites))
+    blob = __import__("json").dumps(
+        s4["state"], sort_keys=True,
+        allow_nan=False).encode()
+    s4["sha256"] = __import__("hashlib").sha256(
+        blob).hexdigest()
+    check("pinD15: swapped citations refuse rollback",
+          _rollback_refused(s4))
+    check("pinD15: a refusal record whose ground the "
+          "verdict does not carry refuses rollback",
+          forged(lambda s: s["state"]["candidacies"]
+                 ["alpha"][0]["refusal"].__setitem__(
+                     "ground", "inadmissibility")))
+    check("pinD15: a tampered re-filing hash refuses "
+          "rollback", forged(lambda s:
+              s["state"]["candidacies"]["alpha"][1]
+              ["refiling"].__setitem__(
+                  "prior_refusal_hash", "0" * 64)))
+    n3 = _judged()
+    n3.verdict("alpha", value="hold", actor="grader-a",
+               reason="wait")
+    s3 = copy.deepcopy(n3.snapshot())
+    s3["state"]["verdicts"]["alpha"][0]["value"] = "reopened"
+    blob = __import__("json").dumps(
+        s3["state"], sort_keys=True,
+        allow_nan=False).encode()
+    s3["sha256"] = __import__("hashlib").sha256(
+        blob).hexdigest()
+    check("pinD15: a reopened verdict on no re-filing "
+          "refuses rollback", _rollback_refused(s3))
+
+
+def pin_d16_conflict_decider_executes_refusal():
+    n = _judged()
+    n.verdict("alpha", value="promote", actor="grader-a",
+              reason="walk it through")
+    n.verdict("alpha", value="refuse", actor="grader-b",
+              reason="the shelf answers otherwise",
+              ground="merits")
+    check("pinD16: a signer of the conflict executes "
+          "neither side", _raises(
+              lambda: n.refuse("alpha", actor="grader-a")))
+    out = n.refuse("alpha", actor=KEEPER)
+    check("pinD16: the keeper who authored neither "
+          "verdict decides by executing the refusal",
+          out["refusal"]["grader"] == ["grader-b",
+                                       "grader-b"]
+          and n.candidacies("alpha")[-1]["outcome"]
+          == "refused")
+    # the keeper signs first (the keeper may not CREATE a
+    # conflict, but may stand inside one another grader
+    # made); a grader who signed neither decides.
+    n2 = _judged()
+    n2.verdict("alpha", value="refuse", actor=KEEPER,
+               reason="the shelf answers otherwise",
+               ground="merits")
+    n2.verdict("alpha", value="promote", actor="grader-a",
+               reason="walk it through")
+    out2 = n2.refuse("alpha", actor="grader-c")
+    check("pinD16: where the keeper authored a verdict, "
+          "an eligible grader who signed neither decides",
+          out2["refusal"]["executor"] == ["grader-c",
+                                          "grader-c"]
+          and out2["refusal"]["grader"] == [KEEPER,
+                                            KEEPER])
+
+
+def pin_d17_refiling_counts():
+    n = _refused_nursery()
+    h = _refusal_hash(n)
+    n.present("alpha", actor="filer-a",
+              sources=[("src-c", "the sky is blue")],
+              prior_refusal=h, line="a new source")
+    n.not_reopened("alpha", actor="grader-b",
+                   reason="it does not bear")
+    n.present("alpha", actor="filer-a",
+              sources=[("src-d", "the sky is blue")],
+              prior_refusal=h, line="a further source")
+    counts = n.refilings("alpha")
+    check("pinD17: re-filings counted by key, failed "
+          "attempts separate",
+          counts["by_key"] == {"filer-a": 2}
+          and counts["failed"] == 1
+          and counts["total"] == 2)
+    check("pinD17: re-filings ride the presentations "
+          "meter", n.presentations().get("filer-a", 0)
+          >= 3)
+
+
+def pin_d18_v10_kinds_registered():
+    kinds = Nursery._V10_KINDS
+    check("pinD18: the v10 kind registry names all 24 "
+          "kinds", len(kinds) == 24
+          and "refuse" in kinds and "not_reopened" in kinds
+          and "withdraw" in kinds and "moot" in kinds)
+
+
 if __name__ == "__main__":
-    # Slice A and B pins hold (Dec 26, 2026), and baseline pin 1
-    # with them. Baseline pins 2-3 still fail, as designed,
-    # until slices D and F land.
+    # Slice A, B and C pins hold (Dec 26, 2026), and baseline
+    # pin 1 with them. Baseline pin 2 (refuse() exists) lands
+    # with slice D; baseline pin 3's written checks pass, its
+    # governing substance -- the dot gate -- waits on slice F.
     pin_a1_snapshot_v10_mark_zero()
     pin_a2_observe_carries_pair()
     pin_a3_decay_carries_pair()
@@ -1827,6 +2629,24 @@ if __name__ == "__main__":
     pin_c23_replay_moot_for_current_graders()
     pin_c24_replay_promote_recomputes_staleness()
     pin_c25_stale_check_binds_the_verdict_occurrence()
+    pin_d1_refusal_executes_and_records()
+    pin_d2_refusal_distinctness_and_standing()
+    pin_d3_keeper_born_exception()
+    pin_d4_citations_snapshot_and_cited_root_bar()
+    pin_d5_empty_shelf_notes_and_stays_live()
+    pin_d6_inadmissibility_and_mechanics_grounds()
+    pin_d7_mechanics_lines_recorded()
+    pin_d8_duplicate_of_standing_mooted_not_refused()
+    pin_d9_refiling_pending_and_reopened()
+    pin_d10_not_reopened_ends_and_refusal_stands()
+    pin_d11_further_new_evidence_after_not_reopened()
+    pin_d12_total_fall_exemption()
+    pin_d13_supersession_names_successor()
+    pin_d14_mooting_addressee_refiling()
+    pin_d15_refusal_and_refiling_replay()
+    pin_d16_conflict_decider_executes_refusal()
+    pin_d17_refiling_counts()
+    pin_d18_v10_kinds_registered()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
