@@ -7828,9 +7828,14 @@ def pin_fg29_signing_door_tripwire():
 
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
-    # pin 1 with them. Baseline pin 2 (refuse() exists) lands
-    # with slice D; baseline pin 3's written checks pass, its
-    # governing substance -- the dot gate -- waits on slice F.
+    # pin 1 with them. Baseline pin 2 (refuse() exists) landed
+    # with slice D; slices D, E and F have all landed since, and
+    # their pins are enabled below. Baseline pin 3's written
+    # checks pass. (Comment corrected Dec 28, 2026: the earlier
+    # text still spoke of slice D as pending and the dot gate
+    # as waiting on slice F after both had landed -- Leaf
+    # Wick's reachability audit, section 12, maintenance
+    # finding.)
     pin_a1_snapshot_v10_mark_zero()
     pin_a2_observe_carries_pair()
     pin_a3_decay_carries_pair()
