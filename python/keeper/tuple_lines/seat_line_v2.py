@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """seat_line v2: the seat line of the two-keeper checksum tuple.
 
 Criteria fixed before code (peer room, 21-24 Dec 2026; Glimmer's pick:

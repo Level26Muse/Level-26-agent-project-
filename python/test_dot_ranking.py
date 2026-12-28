@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-19
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Falsifiable checks for the Dot ranking choke (Dec 19, 2026).
 
 Withdrawal, pre-stated: withdraw the choke claim if any bee admits

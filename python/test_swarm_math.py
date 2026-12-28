@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-21
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Falsifiable checks: bee quorum/stop, bird many-wrongs/ballast."""
 import sys
 from pathlib import Path

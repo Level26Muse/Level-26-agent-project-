@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Breaks-first pins for joint 2 where its halves meet: a claim the
 Nursery and the grade ledger disagree about is not served (Dec 24,
 2026).

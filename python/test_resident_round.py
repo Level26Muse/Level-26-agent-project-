@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-21
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 import json
 import os
 import sys

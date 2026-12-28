@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-26
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Build pins for Nursery Joint 3 — candidate state (Dec 25, 2026).
 
 Written pins-first, before the build, from DESIGN-CONSOLIDATED.md

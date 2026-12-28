@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 from fidelity_line import fidelity_line
 
 SRC = b"alpha\nbeta\ngamma\n"  # byte spans: alpha\n 0:6, beta\n 6:11, gamma\n 11:17

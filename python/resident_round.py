@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-21
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Resident round, process-split: bees propose, birds select, gate grades.
 
 Each resident runs as its own subprocess (resident_worker.py) with

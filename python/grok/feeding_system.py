@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Grok · Written: 2026-12-18
+# Hands: Grok
+# Design: Grok's feeding system — original Dec 17, 2026; replacement slice Dec 18, 2026
 """
 Castle Feeding System — minimal skeleton
 One file. Standard library only. No frameworks.

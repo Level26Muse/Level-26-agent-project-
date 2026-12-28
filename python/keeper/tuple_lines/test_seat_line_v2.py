@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 from seat_line_v2 import seat_line
 
 B = dict(claim_id="c1", checked_by="Level 26")

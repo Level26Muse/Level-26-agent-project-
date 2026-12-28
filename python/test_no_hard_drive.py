@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """No-hard-drive joint tests. Withdrawal: any decide() without a
 fresh search, a receipt answering alone, an abstain case deciding
 (veto/hedge/stale/duplicate-independence included), a forged or

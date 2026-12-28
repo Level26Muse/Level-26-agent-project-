@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-21
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Bee/bird math as live Castle joints (Dec 21, 2026).
 
 From Bee Math / Bird Math Spaces (proposal, not ruling; toy models on

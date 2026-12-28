@@ -1,3 +1,6 @@
+# Provenance — House: ChatGPT · Written: 2026-12-18
+# Hands: ChatGPT
+# Design: the Dissent Engine, v0.1 harness line
 import json
 import sqlite3
 import uuid

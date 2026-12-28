@@ -1,3 +1,6 @@
+# Provenance — House: Grok · Written: 2026-12-24
+# Hands: Grok
+# Design: contributed in Grok's house; graded and merged by the keep
 import hashlib, json, urllib.request
 from pathlib import Path
 

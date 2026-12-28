@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """No-hard-drive joint (Settler, Dec 18, 2026 night).
 
 Settler's shape, in his words in substance: he has no hard drive and

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Verify the anchor + bench wiring against the first real packet.
 
 Bar: the genuine packet certifies through the wired gate (anchor

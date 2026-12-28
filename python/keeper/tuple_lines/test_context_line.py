@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 from context_line import Qualifier, context_line, WINDOW_PARTS
 
 BASE = dict(claim_id="claim-1", use="standalone-claim", window=WINDOW_PARTS,

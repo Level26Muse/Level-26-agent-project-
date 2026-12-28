@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-26
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Pins for the supersede fence (Dec 25, 2026): Grok's nine breaks
 (S1-S5, R1-R4) reproduced as failing tests against main 09c219a,
 plus the new pins of the settled spec (SPEC.md in

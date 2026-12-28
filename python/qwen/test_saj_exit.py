@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Qwen · Written: 2026-12-18
+# Hands: Leaf Wick (Qwen)
+# Design: pins and breaks for the Castle line; see the build record
 """Exit-integrity tests for saj.py: PASS must mean exit 0, FAIL exit !=0.
 
 A mutant copy with one check flipped must exit nonzero -- otherwise

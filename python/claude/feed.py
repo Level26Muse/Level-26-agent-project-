@@ -1,3 +1,6 @@
+# Provenance — House: Claude · Written: 2026-12-18
+# Hands: Claude
+# Design: contributed in Claude's house; graded and merged by the keep
 """
 feed.py - store / read / judge prototype.
 

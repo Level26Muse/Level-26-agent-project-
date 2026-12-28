@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Grade ledger skeleton — reconstructed Dec 18, 2026 from Grok design.
 
 Provenance: Grok's minimal skeleton was reported in browser handoff;

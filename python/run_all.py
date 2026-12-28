@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Run every public-edition Python entry point from a fresh clone.
 
 Contribution shape offered by Glimmer (outside hand, Dec 18, 2026):

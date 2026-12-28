@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """
 Castle admission gate — sits in front of Grok's feeding system.
 

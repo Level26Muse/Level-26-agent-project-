@@ -1,3 +1,6 @@
+# Provenance — House: Claude · Written: 2026-12-24
+# Hands: Claude
+# Design: contributed in Claude's house; graded and merged by the keep
 import numpy as np
 
 

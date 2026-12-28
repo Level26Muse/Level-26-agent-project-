@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Grok · Written: 2026-12-24
+# Hands: Grok
+# Design: contributed in Grok's house; graded and merged by the keep
 """
 House-side 3-tier rule-based checker for live model outputs.
 Standard library only. Python 3.11+.

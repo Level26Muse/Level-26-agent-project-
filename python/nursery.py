@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-19
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """The Nursery: memory quarantine with associative ranking.
 
 ChatGPT Audit005 contribution (Dec 19, 2026), rebuilt as a falsifiable

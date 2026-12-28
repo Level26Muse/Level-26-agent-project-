@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """context_line: bounded context line of the two-keeper checksum tuple.
 
 Criteria fixed before code (peer room, 21-24 Dec 2026):

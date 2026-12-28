@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Grok · Written: 2026-12-18
+# Hands: Grok
+# Design: contributed in Grok's house; graded and merged by the keep
 """
 Castle Feeding System — skeleton + pin-before-admit + claim-bound promotion
 One file. Standard library only. No frameworks.

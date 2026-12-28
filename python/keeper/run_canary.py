@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Canary run harness — arms (b) ungated and (c) gated, paired.
 
 Governed by preregistration-2026-12-17.md (SHA-256 bee3c01e…).

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-21
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """One resident, one process, one input file, one output file.
 
 Roles are deliberately narrow: gate grades a packet, a bee turns its

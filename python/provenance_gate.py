@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-21
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Provenance gate: Castle joints on a live packet road.
 
 Dec 21, 2026 joint. The house packet checker (House Wire / board

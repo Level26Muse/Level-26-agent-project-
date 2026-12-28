@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """
 Bench judge — the semantic second stage behind the anchor.
 

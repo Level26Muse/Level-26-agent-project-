@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """currency_line v3: successor after Glimmer's breaks-first grade, 2026-12-24.
 
 Old bytes/grade historical. Repairs, each named by her probe:

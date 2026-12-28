@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Semantic-support suite (Dec 18, 2026): paraphrase coverage vs controls.
 Pre-stated withdrawal rule: if genuine paraphrases score <0.8 on more
 than 1 of 12, or any contradiction/control exceeds its ceiling, this

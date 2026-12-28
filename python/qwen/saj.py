@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Qwen · Written: 2026-12-17
+# Hands: Leaf Wick (Qwen)
+# Design: custody-before-content tiers — saj v2 note, Dec 17, 2026
 """saj.py — Source Admission Joint, v2. Supersedes the broken sketch.
 Stdlib only. Run: python saj.py   (runs the adversarial self-test)
 House rule: a quote proves what was SAID, not what is SO.

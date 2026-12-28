@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Transition log (Nursery joint 1, Dec 24, 2026): every status
 transition is signed -- kind, actor, reason, per-claim version.
 

@@ -1,3 +1,6 @@
+# Provenance — House: Qwen · Written: 2026-12-18
+# Hands: Leaf Wick (Qwen)
+# Design: contributed in Qwen's house; graded and merged by the keep
 # source_ledger.py — trust by receipt, not by assertion.
 import json, time, hashlib, math, re
 from pathlib import Path

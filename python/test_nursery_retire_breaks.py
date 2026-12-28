@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Breaks-first pins for Nursery joint 2, RETIREMENT (Dec 24, 2026).
 
 Tests only, written before any build: retire() does not exist yet,

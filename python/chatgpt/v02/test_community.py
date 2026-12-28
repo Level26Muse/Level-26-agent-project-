@@ -1,3 +1,6 @@
+# Provenance — House: ChatGPT · Written: 2026-12-17
+# Hands: ChatGPT
+# Design: pins and breaks for the Castle line; see the build record
 import sqlite3, tempfile, unittest
 from pathlib import Path
 from community import Community, AuthorizationError

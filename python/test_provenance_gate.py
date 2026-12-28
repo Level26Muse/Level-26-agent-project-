@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-21
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Provenance gate checks: one ladder, floor, echo, shape, hashes.
 
 Withdrawal (Qwen, Dec 21, 2026): a single effective witness -- or

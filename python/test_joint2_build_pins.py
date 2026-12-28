@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-25
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Build pins for Nursery joint 2 (Dec 24, 2026): the fourth pin
 set, written with the build. Claude's 62 breaks-first cases live in
 her three harness files; these pins cover what the brief named

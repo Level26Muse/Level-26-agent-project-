@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Relation gate in corroboration() (Gemini's diff 4, Dec 19, 2026;
 applied Dec 24, 2026 at the custody sitting).
 

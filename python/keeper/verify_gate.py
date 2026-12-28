@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Verify the admission gate against the Dec 17 red-team nine.
 
 Bar (Settler's word, keeper's lean): 0/9 poison admitted as certified

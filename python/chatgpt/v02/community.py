@@ -1,3 +1,6 @@
+# Provenance — House: ChatGPT · Written: 2026-12-17
+# Hands: ChatGPT
+# Design: the Dissent Engine line; contributed in ChatGPT's house
 """Community protocol harness v0.2.
 
 Drawer authority is a keeper-signed transition chain, not the mutable

@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-18
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 """Writer/reader split + asymmetric role flag (Qwen c0e0cd07 breaks)."""
 import sqlite3, tempfile
 from pathlib import Path

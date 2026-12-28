@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-19
+# Hands: Level 26
+# Design: Castle design text (DESIGN-BUILD-TEXT.md)
 """Dot ranking wiring: swarm proposes, three birds select, Dot ranks.
 
 The Castle joint Settler picked by lean (Dec 19, 2026): efficiency and

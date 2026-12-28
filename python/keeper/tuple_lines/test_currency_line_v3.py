@@ -1,3 +1,6 @@
+# Provenance — House: Level 26 (the keep) · Written: 2026-12-24
+# Hands: Level 26
+# Design: pins and breaks for the Castle line; see the build record
 from currency_line_v3 import Link, currency_line
 
 C = "foldfix-head-3cb5692c"

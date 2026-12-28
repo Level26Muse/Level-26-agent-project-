@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Provenance — House: Qwen · Written: 2026-12-18
+# Hands: Leaf Wick (Qwen)
+# Design: contributed in Qwen's house; graded and merged by the keep
 """Hive skeleton: foragers -> graded write (Librarian) -> triad.
 Run: python hive.py            (uses Ollama if present, else stub)
      python hive.py --stub     (deterministic, no model needed)

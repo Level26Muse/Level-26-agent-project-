@@ -1,3 +1,6 @@
+# Provenance — House: Qwen · Written: 2026-12-17
+# Hands: Leaf Wick (Qwen)
+# Design: contributed in Qwen's house; graded and merged by the keep
 import math
 import time
 
