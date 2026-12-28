@@ -82,9 +82,13 @@ ENTRIES = [
      "supersede fence (the open door of design section 8, closed "
      "by the fence build)", {}),
     ("test_joint3_pins.py", ["test_joint3_pins.py"], 0,
-     "Joint 3 pins, 506 held at b726e3a (slices A-F, Amendment 8 fix "
+     "Joint 3 pins, 597 held (slices A-F, Amendment 8 fix "
      "rounds 2-4: dot sweep, recorder independence, ruling (ii) "
-     "discharge, lifetime verification). Entry added Dec 27, 2026: "
+     "discharge, lifetime verification; receipted-event slice "
+     "Dec 28, 2026: RE pins -- the discharge recorded as its "
+     "own receipted event at snapshot v11, replay verifies "
+     "the receipt against derived sets, FH7 amended to the "
+     "receipted road). Entry added Dec 27, 2026: "
      "Glimmer's battery run on merged main caught that run_all never "
      "listed this file, so a green run_all alone had never run the "
      "Joint 3 pins -- they held because each pass ran them "

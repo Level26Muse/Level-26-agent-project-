@@ -145,7 +145,7 @@ from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded",
             "retired")
-SNAPSHOT_VERSION = 10
+SNAPSHOT_VERSION = 11
 KEEPER = "keeper"
 KEEPER_KEYS = (KEEPER, KEEPER)
 
@@ -1757,6 +1757,21 @@ def _packet_version(packet):
     return hashlib.sha256(blob).hexdigest()
 
 
+def _record_hash(record):
+    """The canonical hash of any record the snapshot
+    carries -- a mechanics line, a refusal record: the
+    sha256 of its canonical JSON form, the construction
+    _packet_version applies to a packet, named for the
+    receipt that binds records by it (receipted-event
+    slice, Dec 28, 2026). A mechanics line has no stable
+    identity a later append cannot re-point, so the
+    receipt references its lines by this hash: reference
+    by hash cannot drift."""
+    blob = json.dumps(record, sort_keys=True,
+                      allow_nan=False).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
 def _signing_flag_count(packet, target_pv):
     """How many of the packet's source_flags stood when
     the packet hashed to target_pv -- the flag state a
@@ -1796,6 +1811,49 @@ def _signing_flag_count(packet, target_pv):
                                 == target_pv:
                             return k
     return None
+
+
+def _packet_version_with_mechanics(packet, mech_count,
+                                   target_pv):
+    """Whether some packet this packet has carried --
+    its sources and source_flags grown by append only,
+    its associations a subset of the final list, and
+    its mechanics EXACTLY the first mech_count lines --
+    hashes to target_pv (receipted-event slice,
+    Dec 28, 2026). The carried-set doctrine of
+    _signing_flag_count with the mechanics dimension
+    held fixed: a discharge receipt names the packet
+    version of the moment its completing line landed,
+    and the packet of that moment is derivable from
+    the packet as it stands only with the mechanics
+    prefix held -- the other fields' states at that
+    moment are a prefix or a subset of the final ones,
+    as the fault layer's note check already derives.
+    False where the version names material this
+    packet never carried, and False past the
+    enumeration bound: the caller fails closed."""
+    import itertools as _it
+    srcs = packet["sources"]
+    assocs = packet["associations"]
+    flags = packet.get("source_flags") or []
+    mechs = packet["mechanics"][:mech_count]
+    space = (len(srcs) + 1) * (len(flags) + 1) \
+        * (2 ** len(assocs))
+    if space > (1 << 20):
+        return False
+    for i in range(len(srcs) + 1):
+        for k in range(len(flags) + 1):
+            for t in range(len(assocs) + 1):
+                for sub in _it.combinations(assocs, t):
+                    cand_pkt = dict(packet)
+                    cand_pkt["sources"] = srcs[:i]
+                    cand_pkt["associations"] = list(sub)
+                    cand_pkt["mechanics"] = mechs
+                    cand_pkt["source_flags"] = flags[:k]
+                    if _packet_version(cand_pkt) \
+                            == target_pv:
+                        return True
+    return False
 
 
 def _wait_over_gone(packet, verdict_rec):
@@ -2298,6 +2356,12 @@ class Nursery:
         self._mark = 0               # joint 3 header mark: events before
         # it keep their legacy shapes; fresh nurseries lock it at 0,
         # migration sets it to the carried event count.
+        self._receipt_mark = 0       # receipted-event slice boundary
+        # (Dec 28, 2026): events at or after it are post-slice, and a
+        # section-5 discharge among them stands only on its
+        # discharge_receipt event; fresh nurseries lock it at 0 (every
+        # event post-slice), migration from version 10 sets it to the
+        # carried event count (every carried discharge pre-slice).
         self.retrievals = 0
         self.transition_log = []     # signed audit of status transitions
         # (joint 1, Dec 24, 2026): every transition records its kind,
@@ -4586,6 +4650,14 @@ class Nursery:
             # seat whatever its packet carries (reading
             # 8 in AMENDMENT-8-NOTES.md).
             cand["materiality"] = "discharged"
+            # The receipt (receipted-event slice,
+            # Dec 28, 2026): the discharge is recorded
+            # as its own receipted event at the moment
+            # it completes, by this door and no other --
+            # replay verifies the receipt instead of
+            # reconstructing this moment from the
+            # candidacy's lifetime (_discharge_receipt).
+            self._discharge_receipt(claim_key, cand)
         import copy as _copy
         return _copy.deepcopy(line)
 
@@ -5183,6 +5255,70 @@ class Nursery:
         return _joint_pass_at(latest, root_pairs,
                               filers,
                               cand["packet"]["sources"])
+
+    def _discharge_receipt(self, claim_key, cand):
+        """The receipt the live section-5 discharge
+        leaves (receipted-event slice, Dec 28, 2026:
+        Vesper's proposal, ruled YES by Patrick,
+        Dec 27, 2026; her design check's bindings):
+        an event of the new kind "discharge_receipt"
+        -- the working name is the design check's
+        offering -- written by the live door at the
+        discharge and at no other moment: no repair
+        path writes one, replay writes none, and a
+        receipt appearing anywhere else is a forgery
+        the replay judges refuse. The event stamps
+        what the live act judged, in strings, as every
+        event is carried: the claim and the candidacy
+        number; the packet version of the packet as
+        it stands with the completing line on it; the
+        prior refusal's hash, naming the refusal this
+        candidacy answered (a ground word alone is a
+        label; the hash names the refusal); the ground
+        answered; the root-and-filer sets AS JUDGED,
+        full key pairs, no digests; the anchor both
+        governing lines stand on; and both governing
+        lines BY REFERENCE -- each line's content
+        hash, since a mechanics line has no stable
+        identity a later append cannot re-point, with
+        each line's own checker, the checker being
+        plural. Replay verifies the stamp against the
+        record (discharge_verified_state in
+        _replay_events): the recorded sets must EQUAL
+        the sets derived from state at this event's
+        position, because recorded sets can lie -- a
+        forged receipt recording empty sets proves
+        nothing -- and independence is verified
+        against the derived sets, per line."""
+        latest = {}
+        for line in cand["packet"]["mechanics"]:
+            latest[line["check"]] = line
+        root_pairs, filers = self._independence_sets(
+            claim_key)
+        refiling = cand.get("refiling") or {}
+        prior_rec = None
+        for prior in self._candidacies.get(
+                refiling.get("prior_claim"), []):
+            if prior["number"] == refiling.get(
+                    "prior_candidacy"):
+                prior_rec = prior.get("refusal")
+        refs = []
+        for k in ("containment", "fidelity"):
+            line = latest[k]
+            refs.append([k, _record_hash(line),
+                         list(line["checker"])])
+        anchor = _pass_anchor(latest["containment"])
+        self.events.append(
+            ("discharge_receipt", claim_key,
+             str(cand["number"]),
+             _packet_version(cand["packet"]),
+             _record_hash(prior_rec),
+             "inadmissibility",
+             json.dumps(sorted(
+                 [list(p) for p in root_pairs])),
+             json.dumps([list(f) for f in filers]),
+             json.dumps(list(anchor)),
+             json.dumps(refs)))
 
     def _refiling_refusal_ground(self, cand):
         """The ground of the refusal a re-filing
@@ -6617,6 +6753,7 @@ class Nursery:
         return {
             "version": SNAPSHOT_VERSION,
             "mark": self._mark,
+            "receipt_mark": self._receipt_mark,
             "config": self._config(),
             "observations": {
                 obs_id: {
@@ -6723,6 +6860,7 @@ class Nursery:
         state.pop("events")
         state.pop("retrievals")
         state.pop("mark")
+        state.pop("receipt_mark")
         blob = json.dumps(state, sort_keys=True, allow_nan=False).encode()
         return hashlib.sha256(blob).hexdigest()
 
@@ -6927,6 +7065,153 @@ class Nursery:
                     return c
             return None
 
+        def receipt_verified(claim, sc, prior_rec,
+                             r_idx, rec_event, opened,
+                             end):
+            """The receipted discharge, verified
+            (receipted-event slice, Dec 28, 2026): the
+            stamp checked against the record, the
+            discharge never re-judged. Every element
+            the live door stamped is re-derived or
+            re-found, and any failure refuses -- the
+            discharge does not stand on a bad receipt:
+
+            - the receipt stands inside this
+              candidacy's lifetime (after its opening,
+              before its close) and on the new side of
+              the receipt boundary -- receipts exist
+              only post-slice;
+            - the ground it answers is the ground of
+              the refusal it names, and the prior
+              refusal's hash names the refusal record
+              of the candidacy this re-filing answered
+              (found standing by the caller);
+            - the recorded root-and-filer sets EQUAL
+              the sets derived from state at the
+              receipt's position -- the roots on the
+              claim's observations standing before the
+              receipt, the filers of its candidacies
+              opened before it (the design check's
+              load-bearing amendment: recorded sets can
+              lie, so the stamp is checked against the
+              record, and a receipt recording empty
+              sets where the derived sets are not empty
+              proves nothing);
+            - both referenced lines stand on the
+              packet, found by their content hashes,
+              and are the governing lines at the prefix
+              they complete -- a later line for the
+              same check inside that prefix would
+              supersede one, and fails the receipt;
+            - each line's checker as recorded on the
+              receipt is the line's own checker, and
+              the joint pass holds at that prefix under
+              the DERIVED sets (_joint_pass_at: each
+              line counts, each checker independent of
+              the derived roots and filers, both on the
+              one anchor) -- the checker is plural, and
+              independence is verified per line;
+            - the anchor on the receipt is the anchor
+              the governing lines stand on;
+            - the packet version on the receipt names
+              a packet this packet has carried with
+              exactly the completing mechanics prefix
+              (_packet_version_with_mechanics).
+
+            Later mechanics lines after the completing
+            prefix -- a fail recorded the next day --
+            do not reach this verification: the
+            discharge is a fact of its moment, as a
+            reopened verdict is a fact of its signing
+            (break 2's priced choice, stated here
+            before its pin asserts it)."""
+            import json as _json
+            try:
+                if r_idx <= opened or r_idx >= end \
+                        or r_idx < state["receipt_mark"]:
+                    return False
+                if rec_event[5] != "inadmissibility" \
+                        or rec_event[5] \
+                        != prior_rec.get("ground") \
+                        or rec_event[4] != _record_hash(
+                            prior_rec):
+                    return False
+                rec_roots = _json.loads(rec_event[6])
+                rec_filers = _json.loads(rec_event[7])
+                rec_anchor = _json.loads(rec_event[8])
+                rec_refs = _json.loads(rec_event[9])
+                events = state["events"]
+                derived_roots = set()
+                for j in range(r_idx):
+                    e2 = events[j]
+                    if e2[0] == "observe" \
+                            and e2[2] == claim:
+                        derived_roots |= {
+                            tuple(p) for p in
+                            obs[e2[1]]["roots"]}
+                if not derived_roots and \
+                        replay_keeper_only_roots(claim):
+                    derived_roots.add(KEEPER_KEYS)
+                derived_filers = [
+                    c2["filer"] for c2 in
+                    state["candidacies"].get(claim, [])
+                    if replay_open_index.get(
+                        (claim, c2["number"]), r_idx)
+                    < r_idx]
+                if sorted(rec_roots) != sorted(
+                        [list(p) for p in
+                         derived_roots]) \
+                        or sorted(rec_filers) != sorted(
+                            [list(f) for f in
+                             derived_filers]):
+                    return False
+                mechs = sc["packet"]["mechanics"]
+                by_hash = {}
+                for i, line in enumerate(mechs):
+                    by_hash.setdefault(
+                        _record_hash(line), i)
+                refs = {}
+                for entry in rec_refs:
+                    if not isinstance(entry, list) \
+                            or len(entry) != 3:
+                        return False
+                    refs[entry[0]] = entry
+                if set(refs) != {"containment",
+                                 "fidelity"}:
+                    return False
+                idxs = []
+                for k in ("containment", "fidelity"):
+                    if refs[k][1] not in by_hash:
+                        return False
+                    idxs.append(by_hash[refs[k][1]])
+                prefix_end = max(idxs)
+                latest = {}
+                for line in mechs[:prefix_end + 1]:
+                    latest[line["check"]] = line
+                for k in ("containment", "fidelity"):
+                    line = latest.get(k)
+                    if line is None \
+                            or _record_hash(line) \
+                            != refs[k][1] \
+                            or list(line["checker"]) \
+                            != list(refs[k][2]):
+                        return False
+                if list(_pass_anchor(
+                        latest["containment"])) \
+                        != list(rec_anchor):
+                    return False
+                if not _joint_pass_at(
+                        latest, derived_roots,
+                        derived_filers,
+                        sc["packet"]["sources"]):
+                    return False
+                return _packet_version_with_mechanics(
+                    sc["packet"], prefix_end + 1,
+                    rec_event[3])
+            except (ValueError, TypeError, KeyError,
+                    IndexError, AttributeError):
+                return False
+
         def discharge_verified_state(claim, sc):
             """Amendment 8, the section-5 discharge,
             verified in replay (live record_mechanics):
@@ -6999,7 +7284,24 @@ class Nursery:
             the principle). The filers are this
             candidacy's and its elders' -- the sets the
             live trigger read, as of the candidacy's
-            opening."""
+            opening.
+
+            The receipted road (receipted-event slice,
+            Dec 28, 2026) stands in front of this
+            judge: where a discharge_receipt event
+            stands for the candidacy, receipt_verified
+            checks the stamp against the record and
+            this lifetime reconstruction is not run --
+            FH7's honest-history refusal dies on that
+            road, as the proposal said it would,
+            because the receipt carries the moment the
+            reconstruction could not order. Where no
+            receipt stands, a candidacy opened at or
+            after the snapshot's receipt boundary is
+            post-slice and fails closed (D2), and only
+            a candidacy opened before the boundary --
+            pre-slice history, no receipt anywhere in
+            it -- reaches the lifetime judge below."""
             ref = sc.get("refiling") or {}
             if ref.get("addressee") != "refusal" \
                     or ref.get("prior_claim") in (
@@ -7072,6 +7374,45 @@ class Nursery:
                             and e2[1] == claim:
                         end = j + 1
                         break
+            receipts = [(j, e) for j, e in
+                        enumerate(events)
+                        if e[0] == "discharge_receipt"
+                        and e[1] == claim
+                        and e[2] == str(sc["number"])]
+            if receipts:
+                # The receipted road (receipted-event
+                # slice, Dec 28, 2026): a receipt stands
+                # for this candidacy, so the discharge
+                # is verified against the stamp, never
+                # re-judged -- and a receipt that does
+                # not verify verifies nothing. The
+                # stated rule: a second receipt for the
+                # same discharge is refused, never
+                # idempotent.
+                if len(receipts) > 1:
+                    return False
+                r_idx, rec_event = receipts[0]
+                return receipt_verified(
+                    claim, sc, rec, r_idx, rec_event,
+                    opened, end)
+            if opened >= state["receipt_mark"]:
+                # Post-slice and unstamped (D2, fail
+                # closed): the live door has written a
+                # receipt at every discharge since the
+                # receipt boundary, so a discharge
+                # claimed -- or earned -- on a candidacy
+                # opened at or after it, with no receipt
+                # standing, does not stand. Inheritance
+                # stands; nothing is refused and nothing
+                # is lost that cannot be re-earned by
+                # presentation.
+                return False
+            # Pre-slice: the candidacy opened before
+            # the receipt boundary, in a history no
+            # receipt was ever written for. Its
+            # discharge re-judges exactly as before
+            # the slice, under the lifetime sets
+            # below.
             root_pairs = set()
             for j in range(end):
                 e2 = events[j]
@@ -8398,6 +8739,39 @@ class Nursery:
                                 bad("materiality state "
                                     "does not recompute "
                                     "from the falls")
+                            elif any(
+                                    e[0]
+                                    == "discharge_receipt"
+                                    and e[1] == claim
+                                    and e[2] == str(
+                                        sc["number"])
+                                    for e in
+                                    state["events"]) \
+                                    and not \
+                                    discharge_verified_state(
+                                        claim, sc):
+                                # A receipt stands for
+                                # this candidacy but does
+                                # not verify (the
+                                # discharged arm above is
+                                # the verified case, and
+                                # the pending arm the
+                                # suppressed one): a
+                                # receipt is written by
+                                # the live door only, at
+                                # a discharge, so an
+                                # unverifying one is a
+                                # forgery wherever the
+                                # candidacy's materiality
+                                # stands -- it does not
+                                # ride a pending, closed
+                                # or reopened candidacy
+                                # either (receipted-
+                                # event slice, Dec 28,
+                                # 2026).
+                                bad("materiality state "
+                                    "does not recompute "
+                                    "from the falls")
                             elif final_mat not in (
                                     "pending", "reopened",
                                     "closed"):
@@ -9137,6 +9511,35 @@ class Nursery:
                 a["margin_demoted"] = False
             elif kind == "retrieve":
                 retrieve_events += 1
+            elif kind == "discharge_receipt":
+                # The receipted discharge (receipted-
+                # event slice, Dec 28, 2026): the walk
+                # itself judges nothing here -- the
+                # receipt is verified where the discharge
+                # is judged, in discharge_verified_state,
+                # which scans the event log directly
+                # because the receipt stands after the
+                # candidacy's opening this walk is
+                # replaying. The walk prices only the
+                # event's shape: ten string fields, the
+                # stamped hashes hash-shaped, and the
+                # four stamped structures parseable --
+                # a receipt whose fields do not parse is
+                # malformed history, refused here rather
+                # than carried.
+                import json as _json
+                if len(e) != 10 \
+                        or not _is_packet_hash(e[3]) \
+                        or not _is_packet_hash(e[4]) \
+                        or e[5] != "inadmissibility":
+                    bad("discharge_receipt event "
+                        "malformed in replay")
+                try:
+                    for _f in e[6:10]:
+                        _json.loads(_f)
+                except ValueError:
+                    bad("discharge_receipt event "
+                        "malformed in replay")
             else:
                 bad(f"unknown event {kind!r} in replay")
             for _a in note_shelf_claims:
@@ -9413,6 +9816,7 @@ class Nursery:
         if set(state) != {"version", "config", "observations",
                           "associations", "edges", "edge_sources",
                           "events", "retrievals", "rests", "mark",
+                          "receipt_mark",
                           "candidacies", "presentations",
                           "verdicts"}:
             bad("state keys")
@@ -9442,6 +9846,29 @@ class Nursery:
                 "a nursery holding mark-0 events may not adopt a "
                 "migrated snapshot: migration enters through a "
                 "fresh Nursery")
+        # The receipt boundary (receipted-event slice,
+        # Dec 28, 2026), under the mark's own discipline:
+        # it sits inside the hashed state, and rollback
+        # never crosses it -- a nursery that has lived
+        # past its own boundary takes only snapshots
+        # carrying the same one, and a nursery holding
+        # boundary-0 events may not adopt a migrated
+        # snapshot at all.
+        receipt_mark = state["receipt_mark"]
+        if type(receipt_mark) is not int \
+                or not 0 <= receipt_mark <= len(state["events"]):
+            bad("receipt_mark outside its log")
+        if self._receipt_mark > 0:
+            if receipt_mark != self._receipt_mark \
+                    or len(state["events"]) < self._receipt_mark:
+                raise ValueError(
+                    "rollback across the receipt boundary: "
+                    "refusing")
+        elif self.events and receipt_mark != 0:
+            raise ValueError(
+                "a nursery holding receipt-boundary-0 events "
+                "may not adopt a migrated snapshot: migration "
+                "enters through a fresh Nursery")
         if not isinstance(state["config"], dict) or \
                 state["config"] != self._config() or any(
                 type(state["config"][k]) is not type(v)
@@ -10101,6 +10528,19 @@ class Nursery:
                     and _key_pair_ok((e[3], e[2])) \
                     and _is_packet_hash(e[4]):
                 pass
+            elif kind == "discharge_receipt" \
+                    and len(e) == 10 \
+                    and not legacy \
+                    and e[1] in assocs \
+                    and _is_packet_hash(e[3]) \
+                    and _is_packet_hash(e[4]) \
+                    and e[5] == "inadmissibility":
+                # The receipted discharge's event
+                # (receipted-event slice, Dec 28, 2026):
+                # its shape is priced here; its truth is
+                # verified in replay, where the
+                # discharge is judged.
+                pass
             elif kind == "decay_edges" \
                     and len(e) == (3 if legacy else 4) \
                     and ((legacy and _label(e[2], "source") == e[2])
@@ -10197,6 +10637,7 @@ class Nursery:
             target._presentations = dict(state["presentations"])
             target._verdicts = copy.deepcopy(state["verdicts"])
             target._mark = state["mark"]
+            target._receipt_mark = state["receipt_mark"]
             target.retrievals = retrievals
             target.rests = rests
 
@@ -10338,6 +10779,23 @@ def migrate_legacy_snapshot(snapshot):
           packet its empty list and recomputes the
           packet versions under (vii)'s discipline
           exactly.
+    (ix)  the version-10 conversion (receipted-event
+          slice, Dec 28, 2026): a version-10 snapshot's
+          shapes ARE the version-11 shapes -- Joint 3
+          state, the mark, rests and all -- so its
+          conversion is the version bump and the
+          receipt boundary: state["receipt_mark"] is
+          stamped at the end of its event log, every
+          carried event pre-slice, and its mark is kept
+          as written. No receipt is minted for a
+          carried discharge: minting one would stamp a
+          moment nobody witnessed, and pre-slice
+          discharges re-judge under the lifetime judge
+          forever. A version-10 snapshot carrying a
+          discharge_receipt event is refused -- that
+          version never wrote one. Versions 6-9 gain
+          the same boundary stamp at the end of their
+          logs on their way through.
 
     A version-6, version-7 or version-8 snapshot is converted
     first, logged as migrate_version. Version 8 differs from the
@@ -10400,11 +10858,12 @@ def _migrate_legacy_snapshot(snapshot):
         refuse("snapshot hash mismatch: integrity failure, "
                "migration does not launder hashes")
     state = copy.deepcopy(snapshot["state"])
-    if state.get("version") not in (6, 7, 8, 9, SNAPSHOT_VERSION):
+    if state.get("version") not in (6, 7, 8, 9, 10,
+                                    SNAPSHOT_VERSION):
         refuse(f"snapshot version {state.get('version')!r}: repairs "
                f"are state repairs at version {SNAPSHOT_VERSION}, "
-               "with conversion paths from versions 6, 7, 8 "
-               "and 9 only")
+               "with conversion paths from versions 6, 7, 8, "
+               "9 and 10 only")
     config = state.get("config")
     if not isinstance(config, dict):
         refuse("config missing")
@@ -10435,11 +10894,12 @@ def _migrate_legacy_snapshot(snapshot):
     # key. Events gain their actor bare keys the same derived way.
     pre_actions = []
     old_version = state.get("version")
-    if old_version != SNAPSHOT_VERSION and "mark" in state:
+    if old_version != SNAPSHOT_VERSION and old_version != 10 \
+            and "mark" in state:
         refuse("a legacy snapshot carries a mark: versions "
                "before 10 never wrote one, and migration does "
-               "not launder it into the v10 stamp")
-    if old_version != SNAPSHOT_VERSION and (
+               "not launder it into the new stamp")
+    if old_version != SNAPSHOT_VERSION and old_version != 10 and (
             "candidacies" in state or "presentations" in state
             or "verdicts" in state
             or any(isinstance(a, dict) and "stage" in a
@@ -10448,13 +10908,27 @@ def _migrate_legacy_snapshot(snapshot):
                "versions before 10 never wrote candidacies, "
                "presentations, verdicts or a stage, and "
                "migration does not launder them into v10")
+    if old_version != SNAPSHOT_VERSION and isinstance(
+            state.get("events"), list) and any(
+            isinstance(e, list) and e
+            and e[0] == "discharge_receipt"
+            for e in state["events"]):
+        refuse("a legacy snapshot carries a discharge "
+               "receipt: versions before 11 never wrote "
+               "one, and migration does not launder it "
+               "into the v11 stamp")
     flagged, ambiguous = set(), set()
     # Version 9 skips the conversion block entirely: its shapes
     # ARE the legacy shapes v10 replay accepts before the mark,
     # so nothing is derived and no event changes shape. The tail
     # below stamps the version and the mark (and keeps its rests:
     # v9 wrote them, the older versions never did).
-    if old_version != SNAPSHOT_VERSION and old_version != 9:
+    # Version 10 skips it likewise (receipted-event slice,
+    # Dec 28, 2026): its shapes ARE the current shapes -- Joint 3
+    # state, the mark, rests and all -- so the tail only stamps
+    # the version and the receipt boundary, and keeps its mark.
+    if old_version != SNAPSHOT_VERSION and old_version != 9 \
+            and old_version != 10:
 
         def _derive(label):
             if isinstance(label, str):
@@ -10550,11 +11024,20 @@ def _migrate_legacy_snapshot(snapshot):
             state["events"] = converted
     if old_version != SNAPSHOT_VERSION:
         state["version"] = SNAPSHOT_VERSION
-        if old_version != 9:
+        if old_version not in (9, 10):
             state["rests"] = []
         if not isinstance(state.get("events"), list):
             refuse("events must be a list")
-        state["mark"] = len(state["events"])
+        if old_version != 10:
+            state["mark"] = len(state["events"])
+        # The receipt boundary (receipted-event slice):
+        # every event the legacy snapshot carries is
+        # pre-slice, so the boundary stamps at the end
+        # of its log; discharges in the carried history
+        # re-judge under the lifetime judge forever,
+        # and no receipt is minted for them -- minting
+        # one would stamp a moment nobody witnessed.
+        state["receipt_mark"] = len(state["events"])
         state.setdefault("candidacies", {})
         state.setdefault("presentations", {})
         state.setdefault("verdicts", {})
@@ -10761,6 +11244,13 @@ def _migrate_legacy_snapshot(snapshot):
         # actor's two keys are labels; the reason (index 5) is
         # not, like the reasons above.
         "supersede_request": (1, 2, 3, 4),
+        # The receipted-event slice's kind (Dec 28, 2026):
+        # the claim at index 1 is a label; the candidacy
+        # number, the stamped hashes, the ground and the
+        # JSON-carried sets, anchor and line references
+        # are values, never rewritten, like the digests
+        # above.
+        "discharge_receipt": (1,),
     }
     if isinstance(state.get("events"), list):
         new_events = []
@@ -10857,10 +11347,11 @@ def _migrate_legacy_snapshot(snapshot):
             a["status"] = "quarantine"
             actions.append(("demote_unearned_working", key,
                             "working", "quarantine"))
-    # (vii): packet source pairs, v10 inputs only (see the
-    # docstring). Runs after the label refold, so the stored
-    # full keys it derives pairs from are canonical.
-    if old_version == SNAPSHOT_VERSION:
+    # (vii): packet source pairs, version 10 and
+    # current inputs (see the docstring). Runs after
+    # the label refold, so the stored full keys it
+    # derives pairs from are canonical.
+    if old_version in (10, SNAPSHOT_VERSION):
         for claim, lst in (state.get("candidacies")
                            or {}).items():
             if not isinstance(lst, list):
@@ -10936,10 +11427,12 @@ def _migrate_legacy_snapshot(snapshot):
                         note["packet_version"] = _repv(
                             note["packet_version"],
                             "a note's packet version")
-    # (viii): packet source-flag lists, v10 inputs only.
+    # (viii): packet source-flag lists, version 10
+    # and current inputs.
     # Slice E gave every packet a "source_flags" list
-    # from birth; a v10 snapshot written before the slice
-    # carries packets without one. The repair gives the
+    # from birth; a v10
+    # snapshot written before the slice carries
+    # packets without one. The repair gives the
     # packet its (empty) flag list and recomputes the
     # packet versions that named the packet without it,
     # under (vii)'s discipline exactly: a version naming
@@ -10947,7 +11440,7 @@ def _migrate_legacy_snapshot(snapshot):
     # other names an earlier packet state the conversion
     # cannot recompute -- migration refuses rather than
     # change its meaning.
-    if old_version == SNAPSHOT_VERSION:
+    if old_version in (10, SNAPSHOT_VERSION):
         for claim, lst in (state.get("candidacies")
                            or {}).items():
             if not isinstance(lst, list):

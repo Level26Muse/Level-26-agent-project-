@@ -58,8 +58,10 @@ def pin_3_replay_promote_carries_actor():
     n = born(Nursery())
     snap = n.snapshot()
     kinds = [e[0] for e in snap["state"]["events"]]
-    check("pin3: snapshot is v10", snap["state"]["version"] == 10)
+    check("pin3: snapshot is v11", snap["state"]["version"] == 11)
     check("pin3: a header mark exists", "mark" in snap["state"])
+    check("pin3: a receipt boundary exists",
+          "receipt_mark" in snap["state"])
 
 
 # --- Slice A pins (format, §9): written pins-first, Dec 26, 2026.
@@ -74,6 +76,7 @@ def _legacy_v9(n):
     snap = copy.deepcopy(n.snapshot())
     snap["state"]["version"] = 9
     snap["state"].pop("mark", None)
+    snap["state"].pop("receipt_mark", None)
     snap["state"].pop("candidacies", None)
     snap["state"].pop("presentations", None)
     snap["state"].pop("verdicts", None)
@@ -90,12 +93,19 @@ def _legacy_v9(n):
 
 
 def pin_a1_snapshot_v10_mark_zero():
+    # Amended at the version-11 bump (receipted-event
+    # slice, Dec 28, 2026): the version this pin names
+    # is the current stamp, and a fresh nursery now
+    # also locks its receipt boundary at 0.
     n = born(Nursery())
     snap = n.snapshot()
-    check("pinA1: new snapshots are version 10",
-          snap["state"]["version"] == 10)
+    check("pinA1: new snapshots are version 11",
+          snap["state"]["version"] == 11)
     check("pinA1: a fresh nursery's mark is 0",
           snap["state"].get("mark") == 0)
+    check("pinA1: a fresh nursery's receipt boundary "
+          "is 0",
+          snap["state"].get("receipt_mark") == 0)
 
 
 def pin_a2_observe_carries_pair():
@@ -142,15 +152,19 @@ def pin_a6_migration_through_fresh_nursery():
     fresh = Nursery()
     fresh.rollback(migrated)
     snap = fresh.snapshot()
-    check("pinA6: a migrated snapshot is version 10",
-          snap["state"]["version"] == 10)
+    check("pinA6: a migrated snapshot is version 11",
+          snap["state"]["version"] == 11)
     check("pinA6: migration sets the mark at the event count",
           snap["state"].get("mark") == len(snap["state"]["events"]))
+    check("pinA6: migration sets the receipt boundary "
+          "at the event count (receipted-event slice)",
+          snap["state"].get("receipt_mark")
+          == len(snap["state"]["events"]))
     check("pinA6: no pre-mark event changes shape",
           [len(e) for e in snap["state"]["events"]]
           == [len(e) for e in legacy["state"]["events"]])
     check("pinA6: the migration is on the action list",
-          ("migrate_version", 9, 10) in _actions)
+          ("migrate_version", 9, 11) in _actions)
 
 
 def pin_a7_rollback_across_mark_refused():
@@ -6201,6 +6215,17 @@ def pin_fg36_receiptless_pass_ends_nothing():
             for line in c["packet"]["mechanics"]:
                 line.pop("source_version", None)
                 line.pop("location", None)
+        # Amended at the receipted-event slice
+        # (Dec 28, 2026): the history this forge models
+        # -- lines written before the anchor receipt
+        # existed -- carries no discharge_receipt event
+        # either; the event is the slice's own receipt,
+        # and a receipt left standing over stripped
+        # lines is a forgery of a different shape,
+        # priced by pin RE9, not by this pin.
+        state["events"] = [
+            e for e in state["events"]
+            if e[0] != "discharge_receipt"]
     snap = _forge_snap(n, strip_receipts)
     check("pinFG36: a discharge claimed on "
           "receipt-less lines no longer verifies: "
@@ -7172,6 +7197,25 @@ def pin_fh7_priced_divergence_inside_lifetime():
     # toward accepting it. On d6c7e43 this pin fails
     # the other way: the present-time judge accepted
     # the snapshot whole.
+    #
+    # AMENDED at the receipted-event slice (Dec 28,
+    # 2026), on the authority the proposal itself
+    # carried: Vesper's receipted event exists
+    # precisely so replay verifies a receipt instead
+    # of reconstructing this moment, and her proposal
+    # names the consequence -- "FH7's honest-history
+    # refusal dies." The line's moment IS recorded
+    # now, by the receipt event the live door wrote
+    # at the discharge, so on the receipted road the
+    # snapshot verifies: the sets derived at the
+    # receipt's position are the sets live judged
+    # against, and the later attachment stands
+    # outside them. The price is still paid in full
+    # on the pre-slice road, where no receipt was
+    # ever written and the lifetime judge still
+    # reconstructs: the second arm below builds the
+    # same history at version 10, migrates it, and
+    # the refusal stands there exactly as before.
     n, ref_hash = _fh_refused_c1()
     _fh_refiling_c2(n, ref_hash)
     _fh_pass(n, "c2")
@@ -7181,15 +7225,34 @@ def pin_fh7_priced_divergence_inside_lifetime():
           == "discharged")
     n.observe("o_late", "c2", "sky is blue",
               "x_checker", parents=(), observed_at=4.0)
-    check("pinFH7: the priced divergence: replay "
-          "refuses the snapshot the live nursery "
-          "honestly sealed, because the attachment "
-          "stands inside the candidacy's lifetime and "
-          "the line's moment inside it is not "
-          "recorded",
-          _raises(lambda: Nursery().rollback(
-              n.snapshot()),
-              "materiality state does not recompute"))
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinFH7: the receipted road: replay "
+          "verifies the receipt the live door wrote "
+          "at the discharge -- the attachment after "
+          "it stands outside the sets derived at the "
+          "receipt's position, and the divergence "
+          "priced above is dead on this road, as the "
+          "proposal said it would be",
+          m.candidacies("c2")[-1]["materiality"]
+          == "discharged")
+
+    def as_v10(state):
+        state["version"] = 10
+        state.pop("receipt_mark", None)
+        state["events"] = [
+            e for e in state["events"]
+            if e[0] != "discharge_receipt"]
+    from nursery import migrate_legacy_snapshot
+    snap10 = _forge_snap(n, as_v10)
+    check("pinFH7: the pre-slice road: the same "
+          "history at version 10 is refused at the "
+          "migration door itself -- migration "
+          "validates by rollback, the lifetime judge "
+          "still refuses the discharge there, and no "
+          "receipt records the line's moment",
+          _raises(lambda: migrate_legacy_snapshot(
+              snap10), "migration refused"))
 
 
 # --- Fix round 4 (Dec 27, 2026): Grok's HOLD on 658d9cc. --
@@ -7826,6 +7889,403 @@ def pin_fg29_signing_door_tripwire():
           ranker == set())
 
 
+# --- Receipted-event slice pins (RE): Vesper's proposal,
+# ruled YES by Patrick Dec 27, 2026; design check by
+# Vesper (buildable after amendment); amended plan
+# PLAN-DRAFT-AMENDED-2026-12-28.md. Written pins-first,
+# Dec 28, 2026. The slice records the section-5
+# discharge as its own receipted event (the new kind
+# "discharge_receipt", working name per the design
+# check's offering; SNAPSHOT_VERSION 11), and replay
+# VERIFIES the receipt instead of re-judging the
+# discharge: packet hash against the packet at the
+# receipt's position, referenced lines present and
+# governing at their completing prefix, anchor
+# matching, the recorded root-and-filer sets EQUAL to
+# the sets derived from state at the event's position
+# (recorded sets can lie -- the design check's
+# load-bearing amendment), each line's checker outside
+# the derived sets, and the prior refusal's hash
+# naming the refusal this candidacy answered. Stated
+# rules the pins below price, stated here before they
+# assert them: a SECOND receipt for the same discharge
+# is REFUSED, never idempotent; later mechanics lines
+# failing after the discharge leave the receipt
+# standing (the discharge is a fact of its moment);
+# a receipt is written by the live door only, at the
+# discharge and at no other moment; a post-slice
+# discharge with no receipt fails closed, while a
+# pre-slice discharge (a candidacy opened before the
+# snapshot's receipt boundary) re-judges exactly as
+# before. ------
+
+
+def _re_discharged():
+    """The FG honest copy, discharged: twin-s refused
+    on inadmissibility, twin-h re-filed under section 5
+    and carrying an independent joint pass on its own
+    packet. Returns the nursery; twin-h's candidacy
+    stands discharged."""
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS)
+    return n
+
+
+def _re_receipts(n):
+    return [e for e in n.events
+            if e[0] == "discharge_receipt"]
+
+
+def _re_state_receipts(state):
+    return [e for e in state["events"]
+            if e[0] == "discharge_receipt"]
+
+
+def pin_re1_receipt_written_at_the_discharge():
+    n = _re_discharged()
+    receipts = _re_receipts(n)
+    check("pinRE1: the live section-5 discharge writes "
+          "exactly one discharge_receipt event",
+          len(receipts) == 1)
+    e = receipts[0]
+    check("pinRE1: the receipt names its claim and "
+          "candidacy, and the ground it answers",
+          e[1] == "twin-h" and e[2] == "1"
+          and e[5] == "inadmissibility")
+    check("pinRE1: the snapshot is version 11 and "
+          "carries its receipt boundary",
+          n.snapshot()["state"]["version"] == 11
+          and n.snapshot()["state"]["receipt_mark"] == 0)
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinRE1: replay verifies the receipt: the "
+          "rolled-back candidacy stands discharged, "
+          "and rollback itself wrote no second receipt",
+          m.candidacies("twin-h")[-1]["materiality"]
+          == "discharged"
+          and len(_re_receipts(m)) == 1)
+
+
+def pin_re2_forged_empty_sets_refused():
+    # Vesper's first missing pin, the load-bearing
+    # amendment priced: a receipt recording empty
+    # root-and-filer sets, where the sets derived from
+    # state at the event's position are not empty,
+    # is refused at replay.
+    import json as _json
+    n = _re_discharged()
+
+    def edit(state):
+        for e in state["events"]:
+            if e[0] == "discharge_receipt":
+                e[6] = _json.dumps([])
+                e[7] = _json.dumps([])
+    snap = _forge_snap(n, edit)
+    check("pinRE2: a receipt recording empty sets "
+          "refuses rollback: recorded sets are checked "
+          "against the sets derived at the receipt's "
+          "position, never trusted",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+
+def pin_re3_wrong_prior_refusal_refused():
+    # Vesper's second missing pin: the receipt names
+    # the refusal it lifts BY HASH; a receipt naming
+    # another refusal -- or no refusal that stands --
+    # is refused.
+    from nursery import _packet_version
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS)
+    _n2, merits_ref = _fg_refused_twin("merits")
+    wrong = _packet_version(merits_ref)
+
+    def edit(state):
+        for e in state["events"]:
+            if e[0] == "discharge_receipt":
+                e[4] = wrong
+    snap = _forge_snap(n, edit)
+    check("pinRE3: a receipt naming a merits refusal "
+          "it does not answer refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+    def edit2(state):
+        for e in state["events"]:
+            if e[0] == "discharge_receipt":
+                e[4] = "0" * 64
+    snap2 = _forge_snap(n, edit2)
+    check("pinRE3: a receipt naming no refusal that "
+          "stands refuses rollback",
+          _raises(lambda: Nursery().rollback(snap2),
+                  "materiality state does not recompute"))
+
+
+def _re_split_copy(n, ref, fidelity_actor):
+    """The honest copy with SPLIT checkers: containment
+    recorded by checker-1, fidelity by the given hand,
+    on twin-h's own packet."""
+    from nursery import _packet_version
+    n.observe("h1", "twin-h", "fire is hot", "real-src",
+              parents=(), observed_at=2.0)
+    n.observe("h1b", "twin-h", "fire is hot",
+              "real-src-2", parents=(), observed_at=2.1)
+    n.present("twin-h", actor="filer-h",
+              sources=[("real-src", "fire is hot")],
+              prior_refusal=_packet_version(ref),
+              line="the same words, from the source "
+                   "that holds them")
+    receipt = {"source": "real-src",
+               "source_version": "real-src-v1",
+               "location": "real-src, the quoted "
+                           "passage"}
+    n.record_mechanics("twin-h", check="containment",
+                       result="pass", actor="checker-1",
+                       code="mech-v1", canon="fold-v1",
+                       **receipt)
+    n.record_mechanics("twin-h", check="fidelity",
+                       result="pass", actor=fidelity_actor,
+                       code="mech-v1", canon="fold-v1",
+                       **receipt)
+    return n
+
+
+def pin_re4_split_checkers_each_verified():
+    # Vesper's third missing pin: the checker is
+    # plural -- each line's checker rides the receipt
+    # and is verified against the derived sets
+    # independently.
+    import json as _json
+    n, ref = _fg_refused_twin("inadmissibility")
+    _re_split_copy(n, ref, "checker-2")
+    receipts = _re_receipts(n)
+    lines = n.candidacies("twin-h")[-1]["packet"][
+        "mechanics"]
+    check("pinRE4: a discharge on split checkers is "
+          "written, and the receipt carries each "
+          "line's own checker",
+          len(receipts) == 1
+          and n.candidacies("twin-h")[-1]["materiality"]
+          == "discharged"
+          and {tuple(r[2]) for r in _json.loads(
+              receipts[0][9])}
+          == {tuple(l["checker"]) for l in lines}
+          and len({tuple(l["checker"])
+                   for l in lines}) == 2)
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinRE4: replay verifies each split checker "
+          "independently: the honest split stands",
+          m.candidacies("twin-h")[-1]["materiality"]
+          == "discharged")
+
+    def edit(state):
+        for e in state["events"]:
+            if e[0] == "discharge_receipt":
+                refs = _json.loads(e[9])
+                refs[1][2] = ["real-src", "real-src"]
+                e[9] = _json.dumps(refs)
+    snap = _forge_snap(n, edit)
+    check("pinRE4: a receipt whose fidelity checker "
+          "is rewritten to a root of the claim refuses "
+          "rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+    n2, ref2 = _fg_refused_twin("inadmissibility")
+    _re_split_copy(n2, ref2, "real-src")
+    check("pinRE4: live, a fidelity pass recorded by "
+          "a root of the claim earns no discharge and "
+          "writes no receipt",
+          n2.candidacies("twin-h")[-1]["materiality"]
+          == "pending" and _re_receipts(n2) == [])
+
+
+def pin_re5_absent_receipt_two_arms():
+    # Vesper's fourth missing pin, D2 as ruled into
+    # the build: both arms, same history shape.
+    from nursery import migrate_legacy_snapshot
+    n = _re_discharged()
+
+    def drop_receipt(state):
+        state["events"] = [
+            e for e in state["events"]
+            if e[0] != "discharge_receipt"]
+    snap = _forge_snap(n, drop_receipt)
+    check("pinRE5: post-slice arm: a discharge whose "
+          "receipt is erased fails closed -- rollback "
+          "refuses, the discharge does not stand",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+    def as_v10(state):
+        state["version"] = 10
+        state.pop("receipt_mark", None)
+        state["events"] = [
+            e for e in state["events"]
+            if e[0] != "discharge_receipt"]
+    snap10 = _forge_snap(n, as_v10)
+    migrated, actions = migrate_legacy_snapshot(snap10)
+    check("pinRE5: pre-slice arm: the same history at "
+          "version 10 migrates to 11, stamping the "
+          "receipt boundary at the end of its log",
+          ("migrate_version", 10, 11) in actions
+          and migrated["state"]["receipt_mark"]
+          == len(migrated["state"]["events"]))
+    m = Nursery()
+    m.rollback(migrated)
+    check("pinRE5: pre-slice arm: the migrated "
+          "discharge re-judges exactly as before and "
+          "stands",
+          m.candidacies("twin-h")[-1]["materiality"]
+          == "discharged")
+
+
+def pin_re6_old_code_new_kind_fails_closed():
+    # Vesper's fifth missing pin, in the only forms
+    # this repo can price: the version gate, the
+    # migration fence, and the boundary itself.
+    from nursery import migrate_legacy_snapshot
+    n = _re_discharged()
+    check("pinRE6: the slice's snapshot stamps "
+          "version 11 and carries the receipt "
+          "boundary inside the hashed state",
+          n.snapshot()["state"]["version"] == 11
+          and "receipt_mark"
+          in n.snapshot()["state"])
+
+    def stamp10(state):
+        state["version"] = 10
+    snap = _forge_snap(n, stamp10)
+    check("pinRE6: a receipt-bearing state wearing "
+          "version 10 refuses direct rollback: the "
+          "old version takes only the migration road",
+          _raises(lambda: Nursery().rollback(snap),
+                  "version mismatch"))
+    check("pinRE6: and migration refuses it too: "
+          "version 10 never wrote a discharge "
+          "receipt, and migration does not launder "
+          "one into the new stamp",
+          _raises(lambda: migrate_legacy_snapshot(snap),
+                  "migration refused"))
+
+    def past_boundary(state):
+        state["receipt_mark"] = len(state["events"])
+    snap2 = _forge_snap(n, past_boundary)
+    check("pinRE6: a receipt standing before the "
+          "receipt boundary refuses rollback: "
+          "receipts exist only on the new side of it",
+          _raises(lambda: Nursery().rollback(snap2),
+                  "materiality state does not recompute"))
+
+
+def pin_re7_second_receipt_refused():
+    # Vesper's sixth missing pin, under the rule
+    # stated at this section's head: a second receipt
+    # for the same discharge is REFUSED.
+    n = _re_discharged()
+
+    def duplicate(state):
+        for e in list(state["events"]):
+            if e[0] == "discharge_receipt":
+                state["events"].append(list(e))
+    snap = _forge_snap(n, duplicate)
+    check("pinRE7: a second receipt for the same "
+          "discharge refuses rollback, by the stated "
+          "rule, not by accident",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+
+
+def pin_re8_later_mechanics_fail_receipt_stands():
+    # Vesper's seventh missing pin, under the rule
+    # stated at this section's head (break 2's priced
+    # choice): later mechanics failing after the
+    # discharge leaves the receipt standing.
+    n, ref = _fg_refused_twin("inadmissibility")
+    _re_split_copy(n, ref, "checker-1")
+    check("pinRE8: the premise, live: the discharge "
+          "fired and its receipt stands",
+          n.candidacies("twin-h")[-1]["materiality"]
+          == "discharged" and len(_re_receipts(n)) == 1)
+    n.record_mechanics("twin-h", check="fidelity",
+                       result="fail", actor="checker-1",
+                       code="mech-v1", canon="fold-v1")
+    check("pinRE8: a later failing line does not "
+          "unwrite the discharge live",
+          n.candidacies("twin-h")[-1]["materiality"]
+          == "discharged")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinRE8: and replay honours the receipt "
+          "over the later fail: verification reads "
+          "the completing prefix, not the final "
+          "packet",
+          m.candidacies("twin-h")[-1]["materiality"]
+          == "discharged")
+
+
+def pin_re9_receipt_only_at_the_live_door():
+    # Plan intent 5 and D3: the live door writes the
+    # receipt at the discharge and at no other
+    # moment -- not replay, not repair, not by hand.
+    n = _re_discharged()
+    check("pinRE9: no receipt rides any other claim: "
+          "the refused twin itself carries none",
+          all(e[1] != "twin-s"
+              for e in _re_receipts(n)))
+    n2, ref2 = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n2, ref2, (("containment", "pass"),))
+    check("pinRE9: a candidacy with no live discharge "
+          "carries no receipt",
+          _re_receipts(n2) == []
+          and n2.candidacies("twin-h")[-1]["materiality"]
+          != "discharged")
+    honest = _re_receipts(n)[0]
+
+    def transplant(state):
+        state["events"].append(list(honest))
+    snap = _forge_snap(n2, transplant)
+    check("pinRE9: a receipt transplanted by hand "
+          "onto a candidacy that never discharged "
+          "refuses rollback: the door is the only "
+          "writer",
+          _raises(lambda: Nursery().rollback(snap)))
+
+
+def pin_re10_receipt_binds_packet_and_anchor():
+    # Plan intent 2: a receipt whose hash, line
+    # references or anchor do not match the packet
+    # at the discharge position refuses at replay.
+    from nursery import _packet_version
+    n, ref = _fg_refused_twin("inadmissibility")
+    _fg_honest_copy(n, ref, _PASS)
+    other_pv = _packet_version(
+        n.candidacies("twin-s")[-1]["packet"])
+
+    def edit(state):
+        for e in state["events"]:
+            if e[0] == "discharge_receipt":
+                e[3] = other_pv
+    snap = _forge_snap(n, edit)
+    check("pinRE10: a receipt naming another "
+          "packet's version refuses rollback",
+          _raises(lambda: Nursery().rollback(snap),
+                  "materiality state does not recompute"))
+    import json as _json
+
+    def edit2(state):
+        for e in state["events"]:
+            if e[0] == "discharge_receipt":
+                anchor = _json.loads(e[8])
+                anchor[4] = "somewhere else entirely"
+                e[8] = _json.dumps(anchor)
+    snap2 = _forge_snap(n, edit2)
+    check("pinRE10: a receipt whose anchor does not "
+          "match the governing lines refuses rollback",
+          _raises(lambda: Nursery().rollback(snap2),
+                  "materiality state does not recompute"))
+
+
 if __name__ == "__main__":
     # Slice A, B and C pins hold (Dec 26, 2026), and baseline
     # pin 1 with them. Baseline pin 2 (refuse() exists) landed
@@ -8052,6 +8512,16 @@ if __name__ == "__main__":
     pin_fi6_contributor_present_withdrawn_guard()
     pin_fi7_two_candidacies_contributor_present()
     pin_fi8_contributor_present_honest_pending()
+    pin_re1_receipt_written_at_the_discharge()
+    pin_re2_forged_empty_sets_refused()
+    pin_re3_wrong_prior_refusal_refused()
+    pin_re4_split_checkers_each_verified()
+    pin_re5_absent_receipt_two_arms()
+    pin_re6_old_code_new_kind_fails_closed()
+    pin_re7_second_receipt_refused()
+    pin_re8_later_mechanics_fail_receipt_stands()
+    pin_re9_receipt_only_at_the_live_door()
+    pin_re10_receipt_binds_packet_and_anchor()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()
