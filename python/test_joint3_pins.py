@@ -55,10 +55,13 @@ def pin_2_refuse_exists():
 
 
 def pin_3_replay_promote_carries_actor():
+    # Amended at the version-12 bump (contests slice,
+    # Dec 28, 2026): the version this pin names is the
+    # current stamp.
     n = born(Nursery())
     snap = n.snapshot()
     kinds = [e[0] for e in snap["state"]["events"]]
-    check("pin3: snapshot is v11", snap["state"]["version"] == 11)
+    check("pin3: snapshot is v12", snap["state"]["version"] == 12)
     check("pin3: a header mark exists", "mark" in snap["state"])
     check("pin3: a receipt boundary exists",
           "receipt_mark" in snap["state"])
@@ -96,11 +99,14 @@ def pin_a1_snapshot_v10_mark_zero():
     # Amended at the version-11 bump (receipted-event
     # slice, Dec 28, 2026): the version this pin names
     # is the current stamp, and a fresh nursery now
-    # also locks its receipt boundary at 0.
+    # also locks its receipt boundary at 0. Amended
+    # again at the version-12 bump (contests slice,
+    # Dec 28, 2026): the stamp moved; the mark and
+    # receipt-boundary checks stand as written.
     n = born(Nursery())
     snap = n.snapshot()
-    check("pinA1: new snapshots are version 11",
-          snap["state"]["version"] == 11)
+    check("pinA1: new snapshots are version 12",
+          snap["state"]["version"] == 12)
     check("pinA1: a fresh nursery's mark is 0",
           snap["state"].get("mark") == 0)
     check("pinA1: a fresh nursery's receipt boundary "
@@ -146,14 +152,18 @@ def pin_a5_delay_rulings():
 
 
 def pin_a6_migration_through_fresh_nursery():
+    # Amended at the version-12 bump (contests slice,
+    # Dec 28, 2026): the version literals this pin
+    # names are the current stamp; the mark and
+    # receipt-boundary checks stand as written.
     from nursery import migrate_legacy_snapshot
     legacy = _legacy_v9(born(Nursery()))
     migrated, _actions = migrate_legacy_snapshot(legacy)
     fresh = Nursery()
     fresh.rollback(migrated)
     snap = fresh.snapshot()
-    check("pinA6: a migrated snapshot is version 11",
-          snap["state"]["version"] == 11)
+    check("pinA6: a migrated snapshot is version 12",
+          snap["state"]["version"] == 12)
     check("pinA6: migration sets the mark at the event count",
           snap["state"].get("mark") == len(snap["state"]["events"]))
     check("pinA6: migration sets the receipt boundary "
@@ -164,7 +174,7 @@ def pin_a6_migration_through_fresh_nursery():
           [len(e) for e in snap["state"]["events"]]
           == [len(e) for e in legacy["state"]["events"]])
     check("pinA6: the migration is on the action list",
-          ("migrate_version", 9, 11) in _actions)
+          ("migrate_version", 9, 12) in _actions)
 
 
 def pin_a7_rollback_across_mark_refused():
@@ -7819,6 +7829,9 @@ def pin_fg29_signing_door_tripwire():
     watch = {"actor", "source_id", "source", "executor"}
     status = {
         "consolidate": "barred",
+        "contest": "barred (contests slice, Dec 28, "
+                   "2026: the section-7 door signs as "
+                   "its actor; the gate signs no pointer)",
         "contradict": "barred",
         "decay_edges": "barred (live FG4c; replay FG21)",
         "flag_source": "actor barred; the `source` "
@@ -7942,6 +7955,10 @@ def _re_state_receipts(state):
 
 
 def pin_re1_receipt_written_at_the_discharge():
+    # Amended at the version-12 bump (contests slice,
+    # Dec 28, 2026): the version literal below is the
+    # current stamp; the receipt checks stand as
+    # written.
     n = _re_discharged()
     receipts = _re_receipts(n)
     check("pinRE1: the live section-5 discharge writes "
@@ -7952,9 +7969,9 @@ def pin_re1_receipt_written_at_the_discharge():
           "candidacy, and the ground it answers",
           e[1] == "twin-h" and e[2] == "1"
           and e[5] == "inadmissibility")
-    check("pinRE1: the snapshot is version 11 and "
+    check("pinRE1: the snapshot is version 12 and "
           "carries its receipt boundary",
-          n.snapshot()["state"]["version"] == 11
+          n.snapshot()["state"]["version"] == 12
           and n.snapshot()["state"]["receipt_mark"] == 0)
     m = Nursery()
     m.rollback(n.snapshot())
@@ -8103,6 +8120,9 @@ def pin_re4_split_checkers_each_verified():
 def pin_re5_absent_receipt_two_arms():
     # Vesper's fourth missing pin, D2 as ruled into
     # the build: both arms, same history shape.
+    # Amended at the version-12 bump (contests slice,
+    # Dec 28, 2026): the migration target below is
+    # the current stamp; both arms stand as written.
     from nursery import migrate_legacy_snapshot
     n = _re_discharged()
 
@@ -8126,9 +8146,9 @@ def pin_re5_absent_receipt_two_arms():
     snap10 = _forge_snap(n, as_v10)
     migrated, actions = migrate_legacy_snapshot(snap10)
     check("pinRE5: pre-slice arm: the same history at "
-          "version 10 migrates to 11, stamping the "
+          "version 10 migrates to 12, stamping the "
           "receipt boundary at the end of its log",
-          ("migrate_version", 10, 11) in actions
+          ("migrate_version", 10, 12) in actions
           and migrated["state"]["receipt_mark"]
           == len(migrated["state"]["events"]))
     m = Nursery()
@@ -8144,12 +8164,15 @@ def pin_re6_old_code_new_kind_fails_closed():
     # Vesper's fifth missing pin, in the only forms
     # this repo can price: the version gate, the
     # migration fence, and the boundary itself.
+    # Amended at the version-12 bump (contests slice,
+    # Dec 28, 2026): the version literal below is the
+    # current stamp; the fences stand as written.
     from nursery import migrate_legacy_snapshot
     n = _re_discharged()
     check("pinRE6: the slice's snapshot stamps "
-          "version 11 and carries the receipt "
+          "version 12 and carries the receipt "
           "boundary inside the hashed state",
-          n.snapshot()["state"]["version"] == 11
+          n.snapshot()["state"]["version"] == 12
           and "receipt_mark"
           in n.snapshot()["state"])
 
@@ -8284,6 +8307,302 @@ def pin_re10_receipt_binds_packet_and_anchor():
           "match the governing lines refuses rollback",
           _raises(lambda: Nursery().rollback(snap2),
                   "materiality state does not recompute"))
+
+
+# --- Contests slice pins (S7): design section 7's
+# contests pointer, the whole section IN TEXT with
+# NO PIN and the mechanism absent from nursery.py
+# (Leaf Wick's reachability audit, section 7, Dec 28,
+# 2026). Written pins-first, Dec 28, 2026, against the
+# keeper's leans in castle-contests-slice/
+# DECISIONS-LEAN-2026-12-28.md -- the leans are the
+# keeper's, labelled there; Patrick settles or vetoes.
+# The leans as built: the link is a snapshot event
+# kind (working string "contest", Q1), addable by any
+# peer with no prior contradict() required (Q2), its
+# actor priced in the event's own key pair (Q3),
+# visible by pull from either candidate (Q4), the
+# settled name Patrick's (Q5). SNAPSHOT_VERSION 12:
+# the receipted slice took 11 this morning, so this
+# slice's bump is 11 -> 12. Stated here, not priced,
+# because the design text is silent on both: duplicate
+# links (a second link on the same pair is a second
+# recorded assertion -- a second event, no added
+# weight) and self-links (the door refuses one as a
+# shape matter, on the rest_on / consolidate
+# precedent that a two-claim event names two claims;
+# no pin asserts the refusal and no semantics ride on
+# it either way). ------
+
+
+def _s7_pair():
+    """Two candidates on the record, nothing else:
+    alpha observed by src-a, beta by src-b, each an
+    origin (parents=()), neither promoted, neither
+    contradicted."""
+    n = Nursery()
+    n.observe("o1", "alpha", "the sky is blue", "src-a",
+              parents=(), observed_at=1.0)
+    n.observe("o2", "beta", "the sky is green", "src-b",
+              parents=(), observed_at=1.0)
+    return n
+
+
+def _s7_links(n):
+    return [e for e in n.events if e[0] == "contest"]
+
+
+def pin_s7_link_exists():
+    n = _s7_pair()
+    check("pinS7-1: the contest door and its read "
+          "exist",
+          hasattr(n, "contest") and hasattr(n, "contests"))
+    n.contest("alpha", "beta", actor="peer-x")
+    links = _s7_links(n)
+    check("pinS7-1: two candidates pointing opposite "
+          "ways are linked by a contests association: "
+          "one contest event stands on the log, naming "
+          "both candidates",
+          len(links) == 1 and links[0][1] == "alpha"
+          and links[0][2] == "beta")
+    read = n.contests("alpha")
+    check("pinS7-1: the link is retrievable afterwards",
+          len(read) == 1
+          and read[0]["claims"] == ["alpha", "beta"]
+          and read[0]["actor"] == "peer-x")
+
+
+def pin_s7_any_peer_adds():
+    n = _s7_pair()
+    check("pinS7-2: the contest door exists",
+          hasattr(n, "contest"))
+    # peer-x holds nothing in this nursery: no
+    # observation, no root on either candidate, no
+    # candidacy on either.
+    n.contest("alpha", "beta", actor="peer-x")
+    check("pinS7-2: a peer who is neither candidate's "
+          "filer nor a root on either candidate adds "
+          "the link successfully",
+          len(_s7_links(n)) == 1)
+    check("pinS7-2: no contradict() stands between "
+          "the pair: the link never waited on a merits "
+          "act (Q2's lean)",
+          not n.associations["alpha"].contradictions
+          and not n.associations["beta"].contradictions)
+
+
+def pin_s7_actor_recorded():
+    from nursery import _event_actor
+    n = _s7_pair()
+    check("pinS7-3: the contest door exists",
+          hasattr(n, "contest"))
+    n.contest("alpha", "beta", actor="peer-x")
+    e = _s7_links(n)[0]
+    check("pinS7-3: the link's recorded actor is the "
+          "adding peer's full key, read back from the "
+          "event by the replay reader (_event_actor), "
+          "not from a caller-supplied label",
+          _event_actor(e) == "peer-x")
+    check("pinS7-3: the read path reports the same "
+          "actor",
+          n.contests("beta")[0]["actor"] == "peer-x")
+    m = Nursery()
+    m.rollback(n.snapshot())
+    check("pinS7-3: the actor survives snapshot and "
+          "replay: it rides the event, not the "
+          "instance",
+          m.contests("alpha")[0]["actor"] == "peer-x")
+
+
+def pin_s7_forged_actor_refused():
+    n = _s7_pair()
+    check("pinS7-4: the contest door exists",
+          hasattr(n, "contest"))
+    n.contest("alpha", "beta", actor="peer-x")
+
+    def borrow(state):
+        for e in state["events"]:
+            if e[0] == "contest":
+                # The bare key of another hand under
+                # peer-x's full key: a borrowed actor.
+                e[4] = "src-a"
+    snap = _forge_snap(n, borrow)
+    check("pinS7-4: a contest event whose actor pair "
+          "is not one key's own pair refuses rollback: "
+          "a link with a borrowed actor does not "
+          "settle",
+          _raises(lambda: Nursery().rollback(snap),
+                  "malformed"))
+
+    def blank(state):
+        for e in state["events"]:
+            if e[0] == "contest":
+                e[3] = ""
+                e[4] = ""
+    snap2 = _forge_snap(n, blank)
+    check("pinS7-4: a contest event with a blank actor "
+          "refuses rollback: a link with no actor does "
+          "not settle",
+          _raises(lambda: Nursery().rollback(snap2),
+                  "malformed"))
+
+
+def pin_s7_visible_from_either_side():
+    n = _s7_pair()
+    n.observe("o3", "gamma", "the sky is grey", "src-c",
+              parents=(), observed_at=1.0)
+    check("pinS7-5: the contests read exists",
+          hasattr(n, "contests"))
+    n.contest("alpha", "beta", actor="peer-x")
+    a = n.contests("alpha")
+    b = n.contests("beta")
+    check("pinS7-5: the grader-facing read keyed to "
+          "candidate A returns the link",
+          len(a) == 1)
+    check("pinS7-5: the same read keyed to candidate B "
+          "returns the link",
+          len(b) == 1)
+    check("pinS7-5: both reads return the same link: "
+          "same pair, same actor -- visible to the "
+          "grader of either candidate, priced whole",
+          a == b and a[0]["claims"] == ["alpha", "beta"]
+          and a[0]["actor"] == "peer-x")
+    check("pinS7-5: a candidate carrying no pointer "
+          "reads empty, not an error",
+          n.contests("gamma") == [])
+
+
+def pin_s7_never_a_witness():
+    # Prices section 7 rule 5 AND section 2 spine
+    # item 10 -- one pin, cross-referenced to both
+    # sections, as the slice's plan allows.
+    plain = _s7_pair()
+    linked = _s7_pair()
+    check("pinS7-6: the contest door exists",
+          hasattr(linked, "contest"))
+    linked.contest("alpha", "beta", actor="peer-x")
+    check("pinS7-6: the pointer changes no witness or "
+          "root accounting: the linked candidate's "
+          "promotion_check is the unlinked nursery's, "
+          "whole",
+          linked.promotion_check("alpha")
+          == plain.promotion_check("alpha"))
+    check("pinS7-6: roots read identically with and "
+          "without the pointer",
+          linked.roots_for("alpha")
+          == plain.roots_for("alpha")
+          and linked.root_keys_for("alpha")
+          == plain.root_keys_for("alpha"))
+    check("pinS7-6: the canonical hash -- state with "
+          "history excluded -- is byte-identical: the "
+          "pointer touched no state a witness count "
+          "could read",
+          linked.canonical_hash()
+          == plain.canonical_hash())
+    check("pinS7-6: an attempt to present the pointer "
+          "as a witness changes nothing: eligibility "
+          "stands exactly where it stood",
+          linked.promotion_check("alpha")["eligible"]
+          == plain.promotion_check("alpha")["eligible"])
+
+
+def pin_s7_no_displacement():
+    n = _s7_pair()
+    check("pinS7-7: the contest door exists",
+          hasattr(n, "contest"))
+    before = {k: (n.status(k), n.stage(k),
+                  n.associations[k].superseded_by)
+              for k in ("alpha", "beta")}
+    state_before = n.snapshot()["state"]
+    n.contest("alpha", "beta", actor="peer-x")
+    after = {k: (n.status(k), n.stage(k),
+                 n.associations[k].superseded_by)
+             for k in ("alpha", "beta")}
+    check("pinS7-7: after the link is added, both "
+          "candidates' stage and status are unchanged",
+          before == after)
+    check("pinS7-7: neither candidate supersedes or "
+          "is superseded by the other: the link is not "
+          "waiting-room supersession in disguise "
+          "(Joint 4's boundary)",
+          n.associations["alpha"].superseded_by == ""
+          and n.associations["beta"].superseded_by == ""
+          and n.associations["alpha"].supersedes == []
+          and n.associations["beta"].supersedes == [])
+    state_after = n.snapshot()["state"]
+    check("pinS7-7: the link displaces nothing in "
+          "state: associations, candidacies, "
+          "presentations and verdicts are identical; "
+          "only the event log grew, by the link itself",
+          state_after["associations"]
+          == state_before["associations"]
+          and state_after["candidacies"]
+          == state_before["candidacies"]
+          and state_after["presentations"]
+          == state_before["presentations"]
+          and state_after["verdicts"]
+          == state_before["verdicts"]
+          and len(state_after["events"])
+          == len(state_before["events"]) + 1)
+
+
+def pin_s7_unknown_candidate_refused():
+    n = _s7_pair()
+    check("pinS7-8: the contest door exists",
+          hasattr(n, "contest"))
+    events_before = len(n.events)
+    check("pinS7-8: a link naming a claim that does "
+          "not exist is refused, on either side",
+          _raises(lambda: n.contest("alpha", "ghost",
+                                    actor="peer-x"))
+          and _raises(lambda: n.contest("ghost", "alpha",
+                                        actor="peer-x")))
+    check("pinS7-8: no dangling pointer was written",
+          len(n.events) == events_before
+          and _s7_links(n) == [])
+
+
+def pin_s7_replay_round_trip():
+    from nursery import migrate_legacy_snapshot
+    n = _s7_pair()
+    check("pinS7-9: the contest door exists",
+          hasattr(n, "contest"))
+    n.contest("alpha", "beta", actor="peer-x")
+    n.contest("beta", "alpha", actor="peer-y")
+    snap = n.snapshot()
+    check("pinS7-9: the slice's snapshot stamps "
+          "version 12",
+          snap["state"]["version"] == 12)
+    m = Nursery()
+    check("pinS7-9: rollback of a contest-carrying "
+          "snapshot is validation-clean and returns "
+          "its hash",
+          m.rollback(snap) == snap["sha256"])
+    check("pinS7-9: links and actors survive the "
+          "round trip whole, read from either side",
+          m.contests("alpha") == n.contests("alpha")
+          and m.contests("beta") == n.contests("beta")
+          and len(m.contests("alpha")) == 2)
+    check("pinS7-9: the restored nursery snapshots to "
+          "the same hash: an event on the log is "
+          "replay-visible by construction (Q1's lean, "
+          "priced)",
+          m.snapshot()["sha256"] == snap["sha256"])
+
+    def stamp11(state):
+        state["version"] = 11
+    snap11 = _forge_snap(n, stamp11)
+    check("pinS7-9: a contest-bearing state wearing "
+          "version 11 refuses direct rollback: the old "
+          "version takes only the migration road",
+          _raises(lambda: Nursery().rollback(snap11),
+                  "version mismatch"))
+    check("pinS7-9: and migration refuses it too: "
+          "versions before 12 never wrote a contest "
+          "event, and migration does not launder one "
+          "into the new stamp",
+          _raises(lambda: migrate_legacy_snapshot(snap11),
+                  "migration refused"))
 
 
 if __name__ == "__main__":
@@ -8522,6 +8841,15 @@ if __name__ == "__main__":
     pin_re8_later_mechanics_fail_receipt_stands()
     pin_re9_receipt_only_at_the_live_door()
     pin_re10_receipt_binds_packet_and_anchor()
+    pin_s7_link_exists()
+    pin_s7_any_peer_adds()
+    pin_s7_actor_recorded()
+    pin_s7_forged_actor_refused()
+    pin_s7_visible_from_either_side()
+    pin_s7_never_a_witness()
+    pin_s7_no_displacement()
+    pin_s7_unknown_candidate_refused()
+    pin_s7_replay_round_trip()
     pin_1_stage_and_present_exist()
     pin_2_refuse_exists()
     pin_3_replay_promote_carries_actor()

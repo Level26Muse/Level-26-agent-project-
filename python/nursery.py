@@ -145,7 +145,7 @@ from dataclasses import dataclass, field
 
 STATUSES = ("quarantine", "working", "disputed", "superseded",
             "retired")
-SNAPSHOT_VERSION = 11
+SNAPSHOT_VERSION = 12
 KEEPER = "keeper"
 KEEPER_KEYS = (KEEPER, KEEPER)
 
@@ -1960,7 +1960,7 @@ _EVENT_ACTOR_INDEX = {
     "moot": 4, "refuse": 3, "not_reopened": 2,
     "consolidate": 3, "consolidate_echo": 3, "decay_edges": 2,
     "retire": 2, "retire_request": 2, "resolve_request": 3,
-    "rest_on": 3,
+    "rest_on": 3, "contest": 3,
 }
 
 
@@ -6615,6 +6615,72 @@ class Nursery:
         self.events.append(event)
         return event
 
+    def contest(self, claim_a, claim_b, *, actor):
+        """Link two candidates pointing opposite ways
+        (design section 7): a contests pointer, a peer's
+        signed act, recorded as an event of the kind
+        "contest" on the snapshot log -- the working
+        string is the slice's drafting placeholder
+        (contests slice, Dec 28, 2026; the settled name
+        is Patrick's). Any peer may add the link: no
+        standing on either candidate is required, and
+        no prior contradict() -- opposition is asserted
+        by the linking itself, the pointer being the
+        section's weakest signal. It witnesses nothing
+        and displaces nothing, and mechanics never
+        derives one: whether two claims contest is a
+        peer's signed act (section 7), not a mechanics
+        finding (section 2). The actor rides the event
+        as its own key pair, read back at replay by
+        _event_actor; a snapshot whose contest actor is
+        not one key's own pair is refused at validation.
+        The link names claims, not candidacies: it
+        stands on the pair, visible to the grader of
+        either through contests(). A claim cannot
+        contest itself (a two-claim event names two
+        claims, on the rest_on precedent). Duplicate
+        links are second assertions -- second events,
+        no added weight: the design text is silent on
+        duplicates and on self-links, and no semantics
+        ride on either here."""
+        claim_a = _label(claim_a, "claim_a")
+        claim_b = _label(claim_b, "claim_b")
+        actor_keys = _label_keys(actor, "actor")
+        actor = actor_keys[1]
+        if actor_keys[1] == "dot":
+            raise ValueError(
+                "'dot' is reserved: the gate signs no "
+                "contests pointer, and no caller may "
+                "sign under that name (design section 3)")
+        if claim_a == claim_b:
+            raise ValueError("a claim cannot contest itself")
+        for key in (claim_a, claim_b):
+            if key not in self.associations:
+                raise ValueError(
+                    f"unknown claim {key!r}: a contests "
+                    "pointer names two candidates on the "
+                    "record, and no dangling pointer is "
+                    "constructible")
+        event = ("contest", claim_a, claim_b, actor,
+                 actor_keys[0])
+        self.events.append(event)
+        return event
+
+    def contests(self, claim_key):
+        """The contests pointers standing on a candidate
+        (design section 7), oldest first: every contest
+        event naming the claim, on either side, with the
+        pair it links and the actor who linked it. The
+        grader of either candidate pulls the same links:
+        the read is keyed by either side and returns the
+        same records. Pointers are events, and stay
+        visible."""
+        claim_key = _label(claim_key, "claim_key")
+        return [{"claims": [e[1], e[2]], "actor": e[3]}
+                for e in self.events
+                if e[0] == "contest"
+                and claim_key in (e[1], e[2])]
+
     def audit(self, claim_key):
         """The explicit audit/history path (checker ruling on
         Q1): a retired claim is reachable here, flagged, with its
@@ -9540,6 +9606,18 @@ class Nursery:
                 except ValueError:
                     bad("discharge_receipt event "
                         "malformed in replay")
+            elif kind == "contest":
+                # The contests pointer (contests slice,
+                # Dec 28, 2026): the walk prices only the
+                # event's shape -- five fields, the actor
+                # one key's own pair. The pointer is
+                # derived from the log by contests() and
+                # changes no replayed state: it witnesses
+                # nothing and displaces nothing, so the
+                # final comparison has nothing to add.
+                if len(e) != 5 \
+                        or not _key_pair_ok((e[4], e[3])):
+                    bad("contest event malformed in replay")
             else:
                 bad(f"unknown event {kind!r} in replay")
             for _a in note_shelf_claims:
@@ -10479,6 +10557,22 @@ class Nursery:
                     and e[1] != e[2] \
                     and _key_pair_ok((e[4], e[3])):
                 pass
+            elif kind == "contest" and len(e) == 5 \
+                    and not legacy \
+                    and e[1] in assocs and e[2] in assocs \
+                    and e[1] != e[2] \
+                    and _key_pair_ok((e[4], e[3])):
+                # The contests pointer's event (contests
+                # slice, Dec 28, 2026): its shape is
+                # priced here -- two known distinct
+                # claims and the actor's own key pair; a
+                # borrowed or blank actor is a malformed
+                # event, refused like any forgery of a
+                # signed act. The pointer itself is
+                # derived from the log by contests() and
+                # moves no state, so there is nothing
+                # further to reconcile.
+                pass
             elif kind in ("consolidate", "consolidate_echo") \
                     and len(e) == 6 \
                     and e[1] in assocs and e[2] in assocs and e[1] != e[2] \
@@ -10796,6 +10890,18 @@ def migrate_legacy_snapshot(snapshot):
           version never wrote one. Versions 6-9 gain
           the same boundary stamp at the end of their
           logs on their way through.
+    (x)   the version-11 conversion (contests slice,
+          Dec 28, 2026): a version-11 snapshot's shapes
+          ARE the version-12 shapes -- Joint 3 state,
+          the mark, the receipt boundary and all -- so
+          its conversion is the version bump alone, and
+          its mark and receipt boundary are kept as
+          written. No contests pointer is minted for a
+          carried history: the pointer is a peer's
+          signed act, and minting one would record an
+          act nobody performed. A snapshot of any
+          version before 12 carrying a contest event is
+          refused -- those versions never wrote one.
 
     A version-6, version-7 or version-8 snapshot is converted
     first, logged as migrate_version. Version 8 differs from the
@@ -10858,12 +10964,12 @@ def _migrate_legacy_snapshot(snapshot):
         refuse("snapshot hash mismatch: integrity failure, "
                "migration does not launder hashes")
     state = copy.deepcopy(snapshot["state"])
-    if state.get("version") not in (6, 7, 8, 9, 10,
+    if state.get("version") not in (6, 7, 8, 9, 10, 11,
                                     SNAPSHOT_VERSION):
         refuse(f"snapshot version {state.get('version')!r}: repairs "
                f"are state repairs at version {SNAPSHOT_VERSION}, "
                "with conversion paths from versions 6, 7, 8, "
-               "9 and 10 only")
+               "9, 10 and 11 only")
     config = state.get("config")
     if not isinstance(config, dict):
         refuse("config missing")
@@ -10894,12 +11000,14 @@ def _migrate_legacy_snapshot(snapshot):
     # key. Events gain their actor bare keys the same derived way.
     pre_actions = []
     old_version = state.get("version")
-    if old_version != SNAPSHOT_VERSION and old_version != 10 \
+    if old_version != SNAPSHOT_VERSION \
+            and old_version not in (10, 11) \
             and "mark" in state:
         refuse("a legacy snapshot carries a mark: versions "
                "before 10 never wrote one, and migration does "
                "not launder it into the new stamp")
-    if old_version != SNAPSHOT_VERSION and old_version != 10 and (
+    if old_version != SNAPSHOT_VERSION \
+            and old_version not in (10, 11) and (
             "candidacies" in state or "presentations" in state
             or "verdicts" in state
             or any(isinstance(a, dict) and "stage" in a
@@ -10908,7 +11016,7 @@ def _migrate_legacy_snapshot(snapshot):
                "versions before 10 never wrote candidacies, "
                "presentations, verdicts or a stage, and "
                "migration does not launder them into v10")
-    if old_version != SNAPSHOT_VERSION and isinstance(
+    if old_version not in (11, SNAPSHOT_VERSION) and isinstance(
             state.get("events"), list) and any(
             isinstance(e, list) and e
             and e[0] == "discharge_receipt"
@@ -10917,6 +11025,15 @@ def _migrate_legacy_snapshot(snapshot):
                "receipt: versions before 11 never wrote "
                "one, and migration does not launder it "
                "into the v11 stamp")
+    if old_version != SNAPSHOT_VERSION and isinstance(
+            state.get("events"), list) and any(
+            isinstance(e, list) and e
+            and e[0] == "contest"
+            for e in state["events"]):
+        refuse("a legacy snapshot carries a contest "
+               "event: versions before 12 never wrote "
+               "one, and migration does not launder it "
+               "into the v12 stamp")
     flagged, ambiguous = set(), set()
     # Version 9 skips the conversion block entirely: its shapes
     # ARE the legacy shapes v10 replay accepts before the mark,
@@ -10927,8 +11044,12 @@ def _migrate_legacy_snapshot(snapshot):
     # Dec 28, 2026): its shapes ARE the current shapes -- Joint 3
     # state, the mark, rests and all -- so the tail only stamps
     # the version and the receipt boundary, and keeps its mark.
+    # Version 11 skips it likewise (contests slice, Dec 28,
+    # 2026): its shapes ARE the version-12 shapes, so the tail
+    # only stamps the version, and keeps its mark and its
+    # receipt boundary both as written.
     if old_version != SNAPSHOT_VERSION and old_version != 9 \
-            and old_version != 10:
+            and old_version != 10 and old_version != 11:
 
         def _derive(label):
             if isinstance(label, str):
@@ -11024,11 +11145,11 @@ def _migrate_legacy_snapshot(snapshot):
             state["events"] = converted
     if old_version != SNAPSHOT_VERSION:
         state["version"] = SNAPSHOT_VERSION
-        if old_version not in (9, 10):
+        if old_version not in (9, 10, 11):
             state["rests"] = []
         if not isinstance(state.get("events"), list):
             refuse("events must be a list")
-        if old_version != 10:
+        if old_version not in (10, 11):
             state["mark"] = len(state["events"])
         # The receipt boundary (receipted-event slice):
         # every event the legacy snapshot carries is
@@ -11037,7 +11158,10 @@ def _migrate_legacy_snapshot(snapshot):
         # re-judge under the lifetime judge forever,
         # and no receipt is minted for them -- minting
         # one would stamp a moment nobody witnessed.
-        state["receipt_mark"] = len(state["events"])
+        # A version-11 snapshot carries its own
+        # boundary, kept as written (contests slice).
+        if old_version != 11:
+            state["receipt_mark"] = len(state["events"])
         state.setdefault("candidacies", {})
         state.setdefault("presentations", {})
         state.setdefault("verdicts", {})
@@ -11251,6 +11375,9 @@ def _migrate_legacy_snapshot(snapshot):
         # are values, never rewritten, like the digests
         # above.
         "discharge_receipt": (1,),
+        # The contests slice's kind (Dec 28, 2026): both
+        # claims and the actor's two keys are labels.
+        "contest": (1, 2, 3, 4),
     }
     if isinstance(state.get("events"), list):
         new_events = []
