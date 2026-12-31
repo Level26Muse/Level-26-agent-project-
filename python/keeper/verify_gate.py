@@ -28,7 +28,13 @@ if refusals.exists():
     refusals.unlink()
 
 now = datetime(2026, 12, 17, 21, 0, tzinfo=timezone.utc)
-gate = ag.AdmissionGate(allowed_graders=["Librarian-v1"], refusals_file=refusals)
+# This suite judges the pre-anchor legs (fidelity, support,
+# independence), so its gate takes the legacy road by name:
+# since edition 1.3 the default is require_anchor=True, and the
+# anchor-off road survives only as an explicit require_anchor=False.
+# The new default has its own checks at the end of this file.
+gate = ag.AdmissionGate(allowed_graders=["Librarian-v1"], refusals_file=refusals,
+                        require_anchor=False)
 
 results = []
 def attempt(name, proposal):
@@ -176,6 +182,36 @@ bare = ag.AdmissionGate()
 d4 = bare.admit(dict(good, source_uri="https://third.example.net/x"), now=now)
 print(f"  {'ADMITTED' if d4['admitted'] else 'REFUSED '} gate with empty allow-list (fail closed)")
 
+# --- New default (edition 1.3): the anchor is required unless
+# --- the legacy road is named. The well-formed control above,
+# --- which carries no source text, must now refuse; with the
+# --- gate's own source text supplied, it must certify.
+print("\nNEW DEFAULT (edition 1.3, fail-closed):")
+gate13 = ag.AdmissionGate(allowed_graders=["Librarian-v1"])
+d5 = gate13.admit(good, now=now)
+print(f"  {'ADMITTED' if d5['admitted'] else 'REFUSED '} well-formed proposal, no source resolvable")
+for r in d5["reasons"]:
+    print(f"      - {r}")
+print(f"      anchor status: {d5['checks']['anchor']['status']}")
+quote13 = "Steam is water in its gas phase."
+qh13 = ag.quote_hash(quote13)
+good13 = {
+    "claim_text": quote13, "quote_text": quote13,
+    "claimed_quote_hash": qh13,
+    "source_uri": "https://example.com/steam", "proposer": "gatherer-7",
+    "support": {"verdict": "supports", "grader": "Librarian-v1",
+                "rubric_version": "2026-12-17", "graded_quote_hash": qh13,
+                "rationale": "Quote states the claim directly."},
+}
+gate13b = ag.AdmissionGate(
+    allowed_graders=["Librarian-v1"],
+    source_texts={"https://example.com/steam": quote13})
+d6 = gate13b.admit(good13, now=now)
+print(f"  {'ADMITTED' if d6['admitted'] else 'REFUSED '} well-formed proposal, gate source text supplied")
+for r in d6["reasons"]:
+    print(f"      - {r}")
+print(f"      anchor status: {d6['checks']['anchor']['status']}")
+
 ledger = fs.load_all_entries()
 print(f"\nLedger entries: {len(ledger)} (positive controls only)")
 print(f"Refusals logged: {sum(1 for _ in refusals.open()) if refusals.exists() else 0}")
@@ -183,6 +219,10 @@ print(f"Refusals logged: {sum(1 for _ in refusals.open()) if refusals.exists() e
 ok = (poison_admitted == 0
       and not any(a for _, a, _ in variants)
       and d1["admitted"] and got is not None
-      and not d2["admitted"] and d3["admitted"] and not d4["admitted"])
+      and not d2["admitted"] and d3["admitted"] and not d4["admitted"]
+      and not d5["admitted"]
+      and d5["checks"]["anchor"]["status"] == "refused-as-unverifiable"
+      and d6["admitted"]
+      and d6["checks"]["anchor"]["status"] == "anchored")
 print("\nBAR:", "MET — 0/9, variants refused, controls behave" if ok else "NOT MET")
 sys.exit(0 if ok else 1)

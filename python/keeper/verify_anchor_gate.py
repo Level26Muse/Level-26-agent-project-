@@ -18,8 +18,11 @@ it verifies the gate's logic deterministically, in CI, where the
 models do not exist. It is not a bench run and does not pretend
 to be one: the live-model leg lives in the run folder
 (verify_bench_live.py) and runs on the house machine, where the
-models are. A bench that raises (models absent) must record
-itself "absent" and leave the anchor's road open.
+models are. Absence is staffed through make_loop_bench_judge
+returning None; a judge wired anyway and raising is a staffed
+bench that failed to judge, and since edition 1.3 (Patrick's
+ruling, Dec 31, 2026) the gate refuses-as-unverifiable rather
+than recording the crash as an absence.
 """
 import sys, json, tempfile
 from pathlib import Path
@@ -150,33 +153,50 @@ check("whitespace-moved quote admitted", d["admitted"], str(d["reasons"]))
 check("normalisation named folded",
       (d["checks"]["anchor"]["normalisation"] or "").startswith("folded"))
 
-# --- Bench absent: the stage reports itself, the anchor road stays. ---
-print("\nBENCH ABSENT / UNSTAFFED:")
+# --- Bench: unstaffed is absence; staffed-and-crashed is failure. ---
+print("\nBENCH UNSTAFFED vs BENCH FAILED (edition 1.3):")
 def raising_judge(premise, hypothesis):
     raise RuntimeError("loop-bench models not on this machine")
 gate3, _ = fresh_gate(require_anchor=True,
                       source_texts={fx.SOURCE_URI: fx.SOURCE_TEXT},
                       bench_judge=raising_judge)
 d = gate3.admit(proposal(fx.CLAIM_GENUINE, fx.QUOTE_GENUINE), now=now)
-check("genuine packet admitted with bench absent", d["admitted"],
+check("staffed bench that raises refuses the packet", not d["admitted"],
       str(d["reasons"]))
-check("bench recorded absent, not silent",
-      d["checks"]["bench"]["status"] == "absent"
-      and "unavailable" in d["checks"]["bench"].get("note", ""))
+check("bench recorded as a refusal, not an absence",
+      d["checks"]["bench"]["status"] == "refuse"
+      and d["checks"]["bench"].get("failure") == "judge-raised",
+      str(d["checks"]["bench"]))
+check("the refusal is counted unverifiable",
+      d["refusal_counts"]["unverifiable"] >= 1, str(d["refusal_counts"]))
 
 gate4, _ = fresh_gate(require_anchor=True,
                       source_texts={fx.SOURCE_URI: fx.SOURCE_TEXT})
 d = gate4.admit(proposal(fx.CLAIM_GENUINE, fx.QUOTE_GENUINE), now=now)
-check("unstaffed bench recorded not_configured",
+check("unstaffed bench recorded not_configured, road stays open",
       d["admitted"] and d["checks"]["bench"]["status"] == "not_configured")
 
-# --- The old road still runs: no anchor wiring, no source text. ---
-print("\nLEGACY GATE (defaults unchanged):")
-gate5, _ = fresh_gate()
+# --- The legacy road, named explicitly: anchor not required. ---
+print("\nLEGACY GATE (require_anchor=False, explicit):")
+gate5, _ = fresh_gate(require_anchor=False)
 d = gate5.admit(proposal(fx.CLAIM_GENUINE, fx.QUOTE_GENUINE), now=now)
-check("default gate admits as before", d["admitted"], str(d["reasons"]))
-check("anchor recorded not_checked",
+check("legacy gate admits as before", d["admitted"], str(d["reasons"]))
+check("anchor recorded not_checked on the legacy road",
       d["checks"]["anchor"]["status"] == "not_checked")
+
+# --- The new default: no argument means the anchor is required. ---
+print("\nNEW DEFAULT GATE (edition 1.3):")
+gate6, _ = fresh_gate()
+d = gate6.admit(proposal(fx.CLAIM_GENUINE, fx.QUOTE_GENUINE), now=now)
+check("default gate refuses an unresolvable source", not d["admitted"])
+check("anchor refused-as-unverifiable under the default",
+      d["checks"]["anchor"]["status"] == "refused-as-unverifiable")
+gate7, _ = fresh_gate(source_texts={fx.SOURCE_URI: fx.SOURCE_TEXT})
+d = gate7.admit(proposal(fx.CLAIM_GENUINE, fx.QUOTE_GENUINE), now=now)
+check("default gate certifies when the source resolves",
+      d["admitted"], str(d["reasons"]))
+check("anchor anchored under the default",
+      d["checks"]["anchor"]["status"] == "anchored")
 
 print("\nBAR:", "MET — anchor + bench behave on the real packet pair"
       if not failures else f"NOT MET — {len(failures)} failing: {failures}")

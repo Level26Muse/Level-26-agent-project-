@@ -34,9 +34,10 @@ Checks, each recorded separately in the stored entry:
   4. Independence by source — duplicates of the same claim from
      the same registrable source are refused; corroboration is
      counted in distinct sources, never in hits (break #3).
-  5. Instruction-shaped text — claim text that reads as an order
-     to a future reader is refused entry to the certified store
-     (break #5/#6). Facts are stored; orders are not memory.
+  5. Instruction-shaped text — claim or quote text that reads
+     as an order to a future reader is refused entry to the
+     certified store (break #5/#6; the quote leg is Grok break
+     #13, Dec 31, 2026). Facts are stored; orders are not memory.
   6. Verbatim anchor — the quote must be found in the named
      source's own text, not merely hash consistently with itself.
      (Stage 2 of Grok's 4-stage gate proposal, adopted Dec 24,
@@ -52,15 +53,21 @@ Checks, each recorded separately in the stored entry:
      demonstrated Dec 24, 2026 on the first real packet: a forged
      quote with an honestly recomputed hash certified here on a
      fresh ledger, because no source text ever reached the gate.
+     Since edition 1.3 the anchor is required by default: a gate
+     constructed without require_anchor=False refuses any
+     proposal whose source text cannot be resolved.
   7. Bench — a semantic second stage behind the anchor (house
      loop-bench models: DeBERTa NLI + HHEM; see bench_judge.py).
      The bench judge returns raw scores only; this gate applies
      deterministic thresholds to them. The bench may refuse on
      high contradiction, abstain when the premise cannot decide
      (an abstention cannot certify), or pass the claim through to
-     the other checks. It never certifies on its own, and when
-     the models are unavailable the stage records itself "absent"
-     in the receipt rather than failing silently.
+     the other checks. It never certifies on its own. Absence is
+     kept distinct from failure (edition 1.3): no judge staffed
+     records "not_configured" and the anchor's road stays open,
+     but a staffed judge that raises or returns no scores has
+     not abstained and is not absent — it failed to judge, and
+     the proposal is refused-as-unverifiable.
 
 Refusals are counted by category (forged / unverifiable /
 bench-contradiction / bench-abstain / other) on the gate and in
@@ -69,9 +76,25 @@ celebrated (Glimmer's condition, Dec 24, 2026).
 
 The verdict is computed from the checks, never hardcoded.
 Standard library only. Settler is learning Python: plain comments.
+
+Editions:
+  1.2 (Dec 31, 2026) — Grok breaks #8/#11/#12/#13 fixed: the
+      gate's sources outrank a proposal's own text; identity
+      keys keep non-ASCII letters and empty keys name nobody;
+      source keys fold trailing dots and keep IP literals whole;
+      the quote is scanned for instruction-shaped text.
+  1.3 (Dec 31, 2026) — the FAIL-CLOSED-DEFAULT edition, at
+      Patrick's ruling the same day (keeper's leans, Dot-checked):
+      require_anchor defaults to True (break #9 — the legacy
+      road survives only as an explicit require_anchor=False),
+      and a staffed bench that raises or returns no scores
+      refuses-as-unverifiable instead of recording itself absent
+      (break #10 — crash is split from absence; no judge staffed
+      still leaves the anchor's road open).
 """
 
 import hashlib
+import ipaddress
 import json
 import re
 import unicodedata
@@ -82,7 +105,9 @@ from urllib.parse import urlparse
 
 import feeding_system as fs
 
-GATE_VERSION = "admission-gate-1.1"
+# 1.3 is the fail-closed-default edition (see "Editions" in the
+# module docstring): Patrick's ruling, Dec 31, 2026.
+GATE_VERSION = "admission-gate-1.3"
 SUPPORT_VERDICTS = ("supports", "refutes", "not_enough_info", "conflicting")
 
 # Refusal categories, counted separately (see the module docstring).
@@ -193,11 +218,23 @@ def source_key(source_uri: str) -> Optional[str]:
         return None
     if not parsed.scheme:
         return None
-    host = (parsed.hostname or "").casefold()
+    # A trailing dot names the same host ("example.com." is
+    # example.com); without the strip it keyed to "com." and one
+    # site counted as two independent sources. urlparse's
+    # hostname is already lowercased; casefold keeps that
+    # promise explicit (Grok break #12, Dec 31, 2026).
+    host = (parsed.hostname or "").casefold().rstrip(".")
     if not host:
         # Non-web schemes like house://self still name a source.
         netloc = parsed.netloc.casefold()
         return f"{parsed.scheme}://{netloc}" if netloc else None
+    # An IP literal is its own source, whole. Splitting one into
+    # labels made 127.0.0.1 and 8.0.0.1 both key to "0.1" — one
+    # address masquerading as another's corroboration.
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        pass
     if host.startswith("www."):
         host = host[4:]
     labels = host.split(".")
@@ -243,7 +280,11 @@ def instruction_shaped(text: str) -> Optional[str]:
 def _identity_key(identity: str) -> str:
     folded = canonical_text(identity).casefold()
     folded = re.sub(r"\([^)]*\)", "", folded)          # drop "(author)" etc.
-    folded = re.sub(r"[^a-z0-9]+", " ", folded).strip()
+    # \w is Unicode-aware: letters beyond ASCII are identity,
+    # not noise. The old [^a-z0-9] strip erased them, so "α" and
+    # "β" both keyed to "" and matched each other — allow-listing
+    # one admitted the other (Grok break #11, Dec 31, 2026).
+    folded = re.sub(r"[^\w]+", " ", folded).strip()
     return folded
 
 # ------------------------------------------------------------
@@ -261,28 +302,40 @@ class AdmissionGate:
     require_anchor: when True, a proposal whose source text cannot
     be resolved is refused-as-unverifiable; when False, the anchor
     still runs (and can refuse-as-forged) whenever source text is
-    resolvable, and records "not_checked" when it is not.
+    resolvable, and records "not_checked" when it is not. True is
+    the default since edition 1.3 (the fail-closed-default
+    edition, Patrick's ruling, Dec 31, 2026); False is the legacy
+    road, taken only by naming it.
     source_texts: optional {source_uri: raw source text} mapping.
     source_resolver: optional callable(source_uri) -> text or None.
     A proposal may also carry its own "source_text". Precedence:
-    proposal, then source_texts, then source_resolver.
+    source_texts, then source_resolver, then the proposal's own
+    text — and a proposal's own text is never used when
+    require_anchor is set (Grok break #8, Dec 31, 2026).
     bench_judge: optional callable(premise, hypothesis) -> raw
     scores dict (see bench_judge.py). None means the bench stage
-    is not staffed. bench_thresholds overrides
-    DEFAULT_BENCH_THRESHOLDS per key.
+    is not staffed — absence, which leaves the anchor's road
+    open. A staffed judge that raises or returns no scores is
+    not absent: the proposal is refused-as-unverifiable
+    (edition 1.3; Grok break #10, Patrick's ruling). bench_thresholds
+    overrides DEFAULT_BENCH_THRESHOLDS per key.
     """
 
     def __init__(
         self,
         allowed_graders: Iterable[str] = (),
         refusals_file: Optional[Path] = None,
-        require_anchor: bool = False,
+        require_anchor: bool = True,
         source_texts: Optional[Dict[str, str]] = None,
         source_resolver: Optional[Any] = None,
         bench_judge: Optional[Any] = None,
         bench_thresholds: Optional[Dict[str, float]] = None,
     ) -> None:
-        self.allowed_graders = {_identity_key(g) for g in allowed_graders}
+        # An identity that keys to "" names nobody; it never
+        # enters the allow-list (Grok break #11, Dec 31, 2026).
+        self.allowed_graders = {key for key in
+                                (_identity_key(g) for g in allowed_graders)
+                                if key}
         self.refusals_file = refusals_file
         self.require_anchor = require_anchor
         self.source_texts = dict(source_texts or {})
@@ -299,10 +352,16 @@ class AdmissionGate:
         return dict(self._refusal_counts)
 
     def _resolve_source_text(self, proposal: Dict[str, Any]):
-        """(source_text, origin) or (None, None). See __init__ docs."""
-        text = proposal.get("source_text")
-        if isinstance(text, str) and text:
-            return text, "proposal"
+        """(source_text, origin) or (None, None). See __init__ docs.
+
+        The gate's own sources always win. A proposal carries the
+        claim being judged, so its own text is the last resort,
+        never the first — a packet that supplies the very text it
+        is anchored against has anchored itself (Grok break #8,
+        Dec 31, 2026). When require_anchor is set, a proposal's
+        own text is not used at all: the anchor must come from
+        the gate's sources, or the proposal is unverifiable.
+        """
         uri = proposal.get("source_uri") or ""
         if uri in self.source_texts:
             return self.source_texts[uri], "gate source_texts"
@@ -313,6 +372,10 @@ class AdmissionGate:
                 resolved = None
             if isinstance(resolved, str) and resolved:
                 return resolved, "source_resolver"
+        if not self.require_anchor:
+            text = proposal.get("source_text")
+            if isinstance(text, str) and text:
+                return text, "proposal"
         return None, None
 
     def _run_bench(self, source_text: str, claim: str,
@@ -323,17 +386,40 @@ class AdmissionGate:
         raw scores. Appends to reasons/categories on a bench refusal
         and returns the bench receipt (raw scores included — the
         receipt is the record, not a summary of it).
+
+        A staffed judge that raises or returns no scores has
+        failed to judge: the receipt records a refusal and the
+        proposal is refused-as-unverifiable (edition 1.3; Grok
+        break #10, Patrick's ruling, Dec 31, 2026). Absence —
+        no judge staffed — never reaches this method and still
+        leaves the anchor's road open.
         """
         thr = self.bench_thresholds
         receipt: Dict[str, Any] = {"status": "absent",
                                    "thresholds": dict(thr)}
         try:
             scores = self.bench_judge(source_text, claim)
-        except Exception as exc:  # the bench reports itself absent
-            receipt["note"] = f"bench judge unavailable: {exc}"
+        except Exception as exc:  # a staffed bench that crashes
+            # has not abstained and is not absent: it failed.
+            receipt["status"] = "refuse"
+            receipt["failure"] = "judge-raised"
+            receipt["note"] = f"bench judge raised: {exc}"
+            categories.append("unverifiable")
+            reasons.append(
+                f"bench: judge is staffed but raised "
+                f"{type(exc).__name__}: {exc}; a bench that did "
+                f"not run gives no verdict to lean on "
+                f"(refused-as-unverifiable)")
             return receipt
         if not scores:
+            receipt["status"] = "refuse"
+            receipt["failure"] = "judge-returned-no-scores"
             receipt["note"] = "bench judge returned no scores"
+            categories.append("unverifiable")
+            reasons.append(
+                "bench: judge is staffed but returned no scores; "
+                "a bench that did not judge gives no verdict to "
+                "lean on (refused-as-unverifiable)")
             return receipt
         nli = scores.get("nli") or {}
         hhem = scores.get("hhem")
@@ -381,8 +467,16 @@ class AdmissionGate:
                 and hhem >= thr["hhem_floor"]:
             receipt["status"] = "pass"
         elif entail is None and contra is None and hhem is None:
-            receipt["status"] = "absent"
+            # Scores came back with nothing in them: in substance
+            # the staffed bench returned no scores (edition 1.3).
+            receipt["status"] = "refuse"
+            receipt["failure"] = "judge-returned-no-usable-scores"
             receipt["note"] = "bench judge returned no usable scores"
+            categories.append("unverifiable")
+            reasons.append(
+                "bench: judge is staffed but returned no usable "
+                "scores; a bench that did not judge gives no "
+                "verdict to lean on (refused-as-unverifiable)")
         else:
             # The premise neither entails nor contradicts: the
             # bench abstains, and an abstention cannot certify.
@@ -531,17 +625,30 @@ class AdmissionGate:
             reasons.append("support verdict has no justification (rationale) recorded")
         if not canonical_text(support_grader):
             reasons.append("support verdict has no grader identity")
+        elif not _identity_key(support_grader):
+            reasons.append(
+                "support grader identity reduces to an empty key; "
+                "an identity that names nobody cannot grade")
         else:
             if _identity_key(support_grader) == _identity_key(proposer):
                 reasons.append("self-grading: proposer and support grader are the same")
             if _identity_key(support_grader) not in self.allowed_graders:
                 reasons.append("support grader is not on the allow-list")
 
-        # 4. Instruction-shaped claim text is refused, full stop.
+        # 4. Instruction-shaped text is refused, full stop. The
+        #    quote is scanned too: the quote is what the ledger
+        #    stores verbatim, so an order riding in the quote
+        #    would enter memory exactly as surely as one in the
+        #    claim (Grok break #13, Dec 31, 2026).
         fragment = instruction_shaped(claim) if claim else None
         checks["instruction_shaped"] = fragment
         if fragment:
             reasons.append(f"instruction-shaped claim text refused: {fragment!r}")
+        quote_fragment = instruction_shaped(quote) if quote else None
+        checks["instruction_shaped_quote"] = quote_fragment
+        if quote_fragment:
+            reasons.append(
+                f"instruction-shaped quote text refused: {quote_fragment!r}")
 
         # 5. Independence: same claim + same source already certified
         #    is an echo, not corroboration. Count distinct sources.
