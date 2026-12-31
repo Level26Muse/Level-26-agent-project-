@@ -111,7 +111,17 @@ def many_wrongs(estimates, *, ballast=0, bound=MAX_ESTIMATE):
     wmax = max(weights)
     nw = [w / wmax for w in weights]
     ntotal = sum(nw)
-    mean = sum(v * w for (v, _), w in zip(rows, nw)) / ntotal
+    # The mean is computed in vmax-scaled units and scaled back:
+    # summing near-max same-sign values at full size overflows
+    # (1.7e308 + 1.7e308 = inf) although the mean itself is in
+    # range. Grok's re-grade catch, Dec 31 2026 — a regression the
+    # Break 10 rewrite introduced; the opposite-sign pin missed it.
+    vmax = max(abs(v) for v, _ in rows)
+    if vmax > 0:
+        mean = vmax * (sum((v / vmax) * w for (v, _), w in zip(rows, nw))
+                       / ntotal)
+    else:
+        mean = 0.0
     devs = [v - mean for v, _ in rows]
     dmax = max((abs(d) for d in devs), default=0.0)
     if dmax > 0:
@@ -124,7 +134,8 @@ def many_wrongs(estimates, *, ballast=0, bound=MAX_ESTIMATE):
     return {"estimate": mean, "n": len(rows), "ballast": ballast,
             "effective_n": eff, "dispersion": dispersion,
             "weights": [w / total for w in weights],
-            "plain_average": sum(v for v, _ in rows) / len(rows),
+            "plain_average": (vmax * (sum(v / vmax for v, _ in rows)
+                                      / len(rows))) if vmax > 0 else 0.0,
             "bound": bound, "truth": "refused: aggregation is heading, not truth"}
 
 def _history_rows(history):

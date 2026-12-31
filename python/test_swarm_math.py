@@ -120,3 +120,11 @@ check("weightcap extreme ratio honest route keeps half", many_wrongs([(10.0,1.0)
 check("weightcap extreme ratio estimate is midpoint", many_wrongs([(10.0,1.0),(20.0,1e-16)])["estimate"]==15.0)
 check("weightcap sub-float ratio still capped", max(many_wrongs([(10.0,1.0),(20.0,1e-300)])["weights"])<=0.5+1e-9)
 print(f"weight-cap checks PASS ({C} total)")
+
+# Regression pins (Grok's re-grade, Dec 31 2026): the Break 10
+# rewrite overflowed on near-max SAME-SIGN values, which the
+# opposite-sign pin did not cover.
+check("regression same-sign near-max finite", many_wrongs([(1.7e308,1.0),(1.7e308,0.5)],bound=1.79e308)["estimate"]==1.7e308)
+check("regression same-sign near-max dispersion zero", many_wrongs([(1.7e308,1.0),(1.7e308,0.5)],bound=1.79e308)["dispersion"]==0.0)
+check("regression negative same-sign near-max finite", many_wrongs([(-1.7e308,1.0),(-1.7e308,0.5)],bound=1.79e308)["estimate"]==-1.7e308)
+print(f"regression checks PASS ({C} total)")
