@@ -20,6 +20,18 @@ outside the write discipline.  The host adds no caller, signer,
 or standing of its own; the reserved names `dot` and `keeper`
 receive exactly the library's own treatment.
 
+The wire has no caller authentication, deliberately, and the
+consequence is named so nobody mistakes it for an oversight:
+any process on the box that can open a loopback connection can
+call every verb the host dispatches, state-changing ones
+included, under any signer name the library itself accepts.
+Caller identity and its key registry are H2's scope (design
+sections 1 and 9), and H1 does not fake them in the meantime.
+Ruled by Patrick, Dec 31, 2026: this design stands -- caller
+identity is H2's founding job when H2 is commissioned, not an
+H1 patch. The boundaries H1 actually holds are the loopback
+bind, the single-writer lock, and the write discipline above.
+
 Choices the design paper leaves open (recorded in RESULT.md):
 the wire is newline-delimited JSON over TCP on 127.0.0.1, the
 default port is 8791, and a first-ever snapshot is created only
@@ -171,10 +183,21 @@ class Host:
         path = os.path.join(self.state_dir, JOURNAL_NAME)
         self.journal_seq = 0
         if os.path.exists(path):
+            # The sequence resumes from the highest sequence in
+            # the file, never from a line count: a call appends
+            # more than one record, so lines and sequences part
+            # company (audit H1.2, Dec 31 2026).
             with open(path, "rb") as f:
                 for line in f:
-                    if line.strip():
-                        self.journal_seq += 1
+                    if not line.strip():
+                        continue
+                    try:
+                        seq = json.loads(line.decode())["seq"]
+                    except Exception:
+                        continue   # a torn line spends no number
+                    if isinstance(seq, int) \
+                            and seq > self.journal_seq:
+                        self.journal_seq = seq
         self._journal = open(path, "a", buffering=1)
 
     def clean_temps(self):
@@ -208,12 +231,21 @@ class Host:
         current = os.path.join(self.state_dir, CURRENT_NAME)
         previous = os.path.join(self.state_dir, PREVIOUS_NAME)
         if os.path.exists(current):
-            prev_tmp = tmp + ".prev"
-            shutil.copyfile(current, prev_tmp)
-            with open(prev_tmp, "rb") as f:
-                os.fsync(f.fileno())
-            os.replace(prev_tmp, previous)
-            fsync_dir(self.state_dir)
+            # Previous is the last verified generation, and only a
+            # current that itself verifies may be promoted into it:
+            # after a corrupt current falls back to previous, the
+            # first write must not copy the corrupt bytes over the
+            # one good generation left (audit H1.1, Dec 31 2026).
+            if read_generation(self.module, current) is not None:
+                prev_tmp = tmp + ".prev"
+                shutil.copyfile(current, prev_tmp)
+                with open(prev_tmp, "rb") as f:
+                    os.fsync(f.fileno())
+                os.replace(prev_tmp, previous)
+                fsync_dir(self.state_dir)
+            else:
+                log("current generation does not verify; previous "
+                    "generation left untouched")
         os.replace(tmp, current)
         fsync_dir(self.state_dir)
 
@@ -269,12 +301,22 @@ class Host:
             return result            # read-only: nothing is written
         snap = self.nursery.snapshot()
         seq = self.journal_seq + 1
+        record = {"seq": seq, "verb": verb, "args": list(args),
+                  "kwargs": kwargs,
+                  "snapshot_sha256": snap["sha256"]}
         try:
-            self._journal_append({
-                "seq": seq, "verb": verb, "args": list(args),
-                "kwargs": kwargs, "snapshot_sha256": snap["sha256"],
-                "ok": True})
+            # Section 3, step 2: the event is journaled and flushed
+            # before the snapshot is written -- but the record
+            # claims no outcome yet, and the sequence number is
+            # spent by the attempt itself.  The ok record is
+            # appended only after the snapshot is durable, so the
+            # journal never records a success the disk did not
+            # take, and no sequence is ever reused (audit H1.2,
+            # Dec 31 2026).
+            self._journal_append(dict(record, started=True))
+            self.journal_seq = seq
             self._write_snapshot_durable(snap)
+            self._journal_append(dict(record, ok=True))
         except Exception as exc:
             try:
                 self._journal_append({"seq": seq, "ok": False,
@@ -286,7 +328,6 @@ class Host:
                             "could not be verified" % verb)
             raise HostError("write of %r failed before "
                             "acknowledgement: %s" % (verb, exc))
-        self.journal_seq = seq
         self.verified_snapshot = snap
         self.verified_hash = snap["sha256"]
         return result
@@ -305,27 +346,71 @@ def jsonable(value):
     return repr(value)
 
 
+MAX_LINE_BYTES = 1 << 20    # a request is a call, not a document
+REQUEST_TIMEOUT = 30        # seconds a line may take to arrive
+
+
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
-        for raw in self.rfile:
+        # A caller that parks a half-sent line holds this thread,
+        # not the daemon: the read carries a deadline, and handler
+        # threads are daemon threads, so shutdown never waits on
+        # a parked caller (audit H1.4, Dec 31 2026).
+        self.connection.settimeout(REQUEST_TIMEOUT)
+        while True:
+            try:
+                raw = self.rfile.readline(MAX_LINE_BYTES + 1)
+            except OSError:
+                return            # deadline passed, or peer left
+            if not raw:
+                return
+            if len(raw) > MAX_LINE_BYTES:
+                resp = {"ok": False,
+                        "error": "HostError: request line over %d "
+                                 "bytes: refused" % MAX_LINE_BYTES}
+                try:
+                    self.wfile.write(json.dumps(resp).encode()
+                                     + b"\n")
+                    self.wfile.flush()
+                except OSError:
+                    pass
+                return            # the stream cannot be resynced
             line = raw.strip()
             if not line:
                 continue
             try:
                 req = json.loads(line.decode())
+                if not isinstance(req, dict):
+                    raise HostError("request must be a JSON object")
+                args = req.get("args")
+                kwargs = req.get("kwargs")
+                if args is None:
+                    args = []
+                if kwargs is None:
+                    kwargs = {}
+                if not isinstance(args, list) \
+                        or not isinstance(kwargs, dict):
+                    # A bare string here would unpack character by
+                    # character into the library's verbs (a full
+                    # rollback rides on the TypeError); types are
+                    # checked at the wire, before any call is made.
+                    raise HostError("request args must be a list "
+                                    "and kwargs an object")
                 result = self.server.host.call(
-                    req.get("verb"), req.get("args") or [],
-                    req.get("kwargs") or {})
+                    req.get("verb"), args, kwargs)
                 resp = {"ok": True, "result": jsonable(result)}
             except Exception as exc:
                 resp = {"ok": False,
                         "error": "%s: %s" % (type(exc).__name__, exc)}
-            self.wfile.write(json.dumps(resp).encode() + b"\n")
-            self.wfile.flush()
+            try:
+                self.wfile.write(json.dumps(resp).encode() + b"\n")
+                self.wfile.flush()
+            except OSError:
+                return
 
 
 class Server(socketserver.ThreadingTCPServer):
-    daemon_threads = False
+    daemon_threads = True
     allow_reuse_address = True
 
 
@@ -421,7 +506,7 @@ def client_call(port, verb, args=(), kwargs=None):
                                "kwargs": kwargs or {}})
 
 
-def cmd_health(port, state_dir):
+def cmd_health(port, state_dir, nursery_path):
     """The heartbeat line (design section 6): alive only when the
     daemon answers AND the hash it serves is a verified generation
     on disk.  The watch reports; it does not repair."""
@@ -434,23 +519,24 @@ def cmd_health(port, state_dir):
         print("not alive: health call refused")
         return 1
     served = resp["result"]["snapshot_sha256"]
-    module = None
+    try:
+        module = load_nursery_module(nursery_path)
+    except Exception:
+        print("not alive: the nursery library cannot be loaded")
+        return 1
     for name in (CURRENT_NAME, PREVIOUS_NAME):
         path = os.path.join(state_dir, name)
         if not os.path.exists(path):
             continue
-        try:
-            with open(path, "rb") as f:
-                snap = json.loads(f.read().decode())
-        except Exception:
-            continue
-        if snap.get("sha256") != served:
-            continue
-        if snapshot_hash_of(snap["state"]) != served:
-            continue
-        print("alive: daemon answers over verified snapshot %s"
-              % served)
-        return 0
+        # Verified means the library's own verification -- the
+        # hash matching the state it rides on is not enough: a
+        # crafted state can hash to itself and still be state the
+        # library refuses to load (audit H1.3, Dec 31 2026).
+        snap = read_generation(module, path)
+        if snap is not None and snap["sha256"] == served:
+            print("alive: daemon answers over verified snapshot %s"
+                  % served)
+            return 0
     print("not alive: served hash %s matches no verified "
           "generation on disk" % served)
     return 1
@@ -484,7 +570,7 @@ def main(argv=None):
         print(json.dumps(resp, indent=2, sort_keys=True))
         return 0 if resp.get("ok") else 1
     if args.cmd == "health":
-        return cmd_health(args.port, args.state_dir)
+        return cmd_health(args.port, args.state_dir, args.nursery)
     return 2
 
 

@@ -535,6 +535,231 @@ def test_write_failure(tmp):
         daemon.kill9()
 
 
+def test_backup_survives_corrupt_current(tmp):
+    # Audit H1.1: a corrupt current must not take the last good
+    # backup with it on the first write after the fallback.
+    d = fresh_state(tmp, "backup")
+    port = free_port()
+    daemon = Daemon(d, port).start()
+    hashes = []
+    for i in range(2):
+        client_call(port, "observe",
+                    ["g%d" % i, "gc%d" % i, "gen %d" % i, "root-a"],
+                    {"parents": [], "observed_at": 1.0})
+        hashes.append(daemon.health()["snapshot_sha256"])
+    daemon.stop()
+    current = os.path.join(d, "snapshot.current.json")
+    with open(current, "wb") as f:
+        f.write(b"garbage, not json")
+    daemon2 = Daemon(d, port).start()
+    try:
+        check("audit H1.1: fallback loads previous after corrupt "
+              "current",
+              daemon2.health()["snapshot_sha256"] == hashes[0])
+        client_call(port, "observe",
+                    ["g2", "gc2", "gen 2", "root-a"],
+                    {"parents": [], "observed_at": 1.0})
+        gen3 = daemon2.health()["snapshot_sha256"]
+        try:
+            stored, recomputed = snapshot_file_hash(
+                d, "snapshot.previous.json")
+            prev_ok = stored == recomputed == hashes[0]
+        except Exception:
+            prev_ok = False
+        check("audit H1.1: first write after fallback leaves the "
+              "last good backup intact and verified", prev_ok)
+        stored, recomputed = snapshot_file_hash(d)
+        check("audit H1.1: current is the new verified generation",
+              stored == recomputed == gen3)
+    finally:
+        daemon2.stop()
+
+
+def test_journal_honesty(tmp):
+    # Audit H1.2: the journal never records a success before the
+    # commit lands, and sequence numbers are never reused.
+    d = fresh_state(tmp, "journal")
+    port = free_port()
+    daemon = Daemon(d, port).start()
+    try:
+        r = client_call(port, "observe",
+                        ["j0", "jc0", "first", "root-a"],
+                        {"parents": [], "observed_at": 1.0})
+        assert r["ok"], r
+        current = os.path.join(d, "snapshot.current.json")
+        os.unlink(current)
+        os.mkdir(current)      # obstruct the snapshot's road
+        r = client_call(port, "observe",
+                        ["j1", "jc1", "second", "root-a"],
+                        {"parents": [], "observed_at": 1.0})
+        check("audit H1.2: obstructed write fails, as pin12",
+              not r["ok"])
+        journal = [json.loads(l) for l in
+                   open(os.path.join(d, "events.jsonl")) if l.strip()]
+        by_seq = {}
+        for j in journal:
+            by_seq.setdefault(j["seq"], []).append(j)
+        failed_seq = max(by_seq)
+        recs = by_seq[failed_seq]
+        check("audit H1.2: no ok record exists for the failed "
+              "write", all(j.get("ok") is not True for j in recs))
+        check("audit H1.2: the failed write is recorded as an "
+              "attempt and a failure",
+              recs[0].get("started") is True
+              and any(j.get("ok") is False for j in recs))
+        started = [j["seq"] for j in journal if j.get("started")]
+        check("audit H1.2: started sequences are unique and "
+              "strictly increasing",
+              bool(started) and started == sorted(started)
+              and len(set(started)) == len(started))
+        check("audit H1.2: every ok record follows a started "
+              "record of the same sequence",
+              all(any(j.get("started") for j in by_seq[j2["seq"]])
+                  for j2 in journal if j2.get("ok") is True))
+        max_seq = max(by_seq)
+    finally:
+        daemon.kill9()
+    os.rmdir(os.path.join(d, "snapshot.current.json"))
+    daemon2 = Daemon(d, port).start()
+    try:
+        r = client_call(port, "observe",
+                        ["j2", "jc2", "third", "root-a"],
+                        {"parents": [], "observed_at": 1.0})
+        assert r["ok"], r
+        journal = [json.loads(l) for l in
+                   open(os.path.join(d, "events.jsonl")) if l.strip()]
+        new_seqs = [j["seq"] for j in journal if j.get("started")]
+        new_last = new_seqs[-1] if new_seqs else None
+        check("audit H1.2: after restart the sequence resumes "
+              "from the highest sequence in the file",
+              new_last == max_seq + 1,
+              "new=%s max_before=%s" % (new_last, max_seq))
+    finally:
+        daemon2.stop()
+
+
+def test_health_rejects_library_rejected(tmp):
+    # Audit H1.3: a crafted state whose sha256 matches itself is
+    # still not a verified snapshot; health must run the library's
+    # own verification, not a hash self-check.
+    d = fresh_state(tmp, "healthcraft")
+    state = {"version": 999, "bogus": True}
+    blob = json.dumps(state, sort_keys=True,
+                      allow_nan=False).encode()
+    crafted = {"sha256": hashlib.sha256(blob).hexdigest(),
+               "state": state}
+    with open(os.path.join(d, "snapshot.current.json"), "w") as f:
+        f.write(json.dumps(crafted, sort_keys=True))
+    previous = os.path.join(d, "snapshot.previous.json")
+    if os.path.exists(previous):
+        os.unlink(previous)
+    port = free_port()
+    stub = (
+        "import socket, json\n"
+        "srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET,"
+        " socket.SO_REUSEADDR, 1)\n"
+        "srv.bind(('127.0.0.1', %d)); srv.listen(5)\n"
+        "reply = json.dumps({'ok': True, 'result': {"
+        "'snapshot_sha256': %r, 'canonical_hash': 'x',"
+        " 'nursery_sha256': 'y'}}).encode() + b'\\n'\n"
+        "while True:\n"
+        "    conn, _ = srv.accept()\n"
+        "    conn.makefile('rb').readline()\n"
+        "    conn.sendall(reply); conn.close()\n"
+        % (port, crafted["sha256"]))
+    proc = subprocess.Popen([sys.executable, "-c", stub],
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    try:
+        deadline = time.time() + 10
+        while True:
+            try:
+                s = socket.create_connection(("127.0.0.1", port),
+                                             timeout=2)
+                s.close()
+                break
+            except OSError:
+                if time.time() > deadline:
+                    raise
+                time.sleep(0.1)
+        r = run_cli(["--port", str(port), "health", d])
+        check("audit H1.3: daemon answering over a snapshot the "
+              "library rejects -> not alive",
+              r.returncode == 1 and "not alive" in r.stdout,
+              "rc=%s out=%s" % (r.returncode, r.stdout.strip()))
+    finally:
+        proc.kill()
+
+
+def test_wire_robustness(tmp):
+    # Audit H1.4: wire types are validated before any call, lines
+    # are capped, a parked half-line cannot hold shutdown -- and
+    # the absence of caller proof is the stated H1 boundary
+    # (design sections 1 and 9: caller identity is H2's scope),
+    # pinned here as designed behaviour, not as a fix.
+    d = fresh_state(tmp, "wire")
+    port = free_port()
+    daemon = Daemon(d, port).start()
+    parked = None
+    try:
+        canon = daemon.health()["canonical_hash"]
+
+        def raw(payload):
+            with socket.create_connection(("127.0.0.1", port),
+                                          timeout=15) as s:
+                f = s.makefile("rwb")
+                f.write(payload)
+                f.flush()
+                return json.loads(f.readline().decode())
+
+        r = raw(json.dumps({"verb": "status", "args": "c1",
+                            "kwargs": {}}).encode() + b"\n")
+        check("audit H1.4: args as a bare string refused at the "
+              "wire, library never called",
+              not r["ok"] and "args must be a list" in r["error"],
+              "reply=%s" % r)
+        check("audit H1.4: the refused call triggers no rollback "
+              "(served state untouched)",
+              daemon.health()["canonical_hash"] == canon)
+        req = json.dumps(
+            {"verb": "observe",
+             "args": ["big1", "bigclaim", "padded", "root-a"],
+             "kwargs": {"parents": [], "observed_at": 1.0}}
+        ).encode()
+        r = raw(b" " * (2 << 20) + req + b"\n")
+        check("audit H1.4: a single line over the cap is refused",
+              not r["ok"] and "line over" in r["error"],
+              "reply=%s" % r)
+        r = client_call(port, "status", ["bigclaim"])
+        check("audit H1.4: the refused line changed no state",
+              not r["ok"])
+        r = raw(json.dumps(
+            {"verb": "observe",
+             "args": ["n1", "nocredclaim", "plain", "root-a"],
+             "kwargs": {"parents": [], "observed_at": 1.0}}
+        ).encode() + b"\n")
+        check("design boundary: a bare local call with no "
+              "credential mutates state -- H1 holds no caller "
+              "proof, by design (H2's scope)", r["ok"])
+        parked = socket.create_connection(("127.0.0.1", port),
+                                          timeout=10)
+        parked.sendall(b'{"verb": "health", "ar')   # never finished
+        start = time.time()
+        try:
+            daemon.stop()
+            stopped = True
+        except subprocess.TimeoutExpired:
+            stopped = False
+            daemon.kill9()
+        check("audit H1.4: shutdown completes with a half-sent "
+              "line parked", stopped and time.time() - start < 15,
+              "stopped=%s" % stopped)
+    finally:
+        if parked is not None:
+            parked.close()
+        daemon.kill9()
+
+
 def main():
     nursery_before = file_sha256(NURSERY_PATH)
     tmp = tempfile.mkdtemp(prefix="castle-host-h1-test-")
@@ -542,7 +767,11 @@ def main():
              test_durable_kill9, test_localhost_only,
              test_e2e_equivalence, test_readonly_writes_nothing,
              test_recovery_corruption, test_health_line,
-             test_clean_stop, test_write_failure]
+             test_clean_stop, test_write_failure,
+             test_backup_survives_corrupt_current,
+             test_journal_honesty,
+             test_health_rejects_library_rejected,
+             test_wire_robustness]
     try:
         for t in tests:
             print("== %s" % t.__name__)
