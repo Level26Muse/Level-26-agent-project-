@@ -94,11 +94,29 @@ def many_wrongs(estimates, *, ballast=0, bound=MAX_ESTIMATE):
         if weights[i] > rest:
             weights[i] = rest
     total = sum(weights)
-    mean = sum(v * w for (v, _), w in zip(rows, weights)) / total
-    var = sum(w * (v - mean) ** 2 for (v, _), w in zip(rows, weights)) / total
-    eff = total * total / sum(w * w for w in weights)
+    # Normalised weights and scaled deviations: mean, effective_n and
+    # dispersion are scale-invariant, and computing them in normalised
+    # units keeps tiny fidelities (1e-200) from underflowing
+    # sum(w * w) to 0.0 (ZeroDivisionError) and huge values (1e200)
+    # from overflowing (v - mean) ** 2 (OverflowError).
+    # SWARM-COPY FIX 2026-12-31 (RESULT-V2.md, Break 10): this copy
+    # diverges from the pinned repo original at this block; the repo
+    # original carries the same defects and is NOT touched here.
+    wmax = max(weights)
+    nw = [w / wmax for w in weights]
+    ntotal = sum(nw)
+    mean = sum(v * w for (v, _), w in zip(rows, nw)) / ntotal
+    devs = [v - mean for v, _ in rows]
+    dmax = max((abs(d) for d in devs), default=0.0)
+    if dmax > 0:
+        var_scaled = sum(w * (d / dmax) ** 2
+                         for d, w in zip(devs, nw)) / ntotal
+        dispersion = dmax * math.sqrt(var_scaled)
+    else:
+        dispersion = 0.0
+    eff = ntotal * ntotal / sum(w * w for w in nw)
     return {"estimate": mean, "n": len(rows), "ballast": ballast,
-            "effective_n": eff, "dispersion": math.sqrt(var),
+            "effective_n": eff, "dispersion": dispersion,
             "weights": [w / total for w in weights],
             "plain_average": sum(v for v, _ in rows) / len(rows),
             "bound": bound, "truth": "refused: aggregation is heading, not truth"}
@@ -172,7 +190,9 @@ def many_wrongs_measured(rows, *, ballast=0, bound=MAX_ESTIMATE, scale=1.0):
     bases=sorted({m["basis"] for rows_ in detail.values() for m in rows_})
     # A blend is labelled a blend: one empty history among measured
     # routes makes the aggregate mixed, never plain measured.
-    out["fidelity_basis"]=bases[0] if len(bases)==1 else "mixed:"+"+".join(bases)
+    # SWARM-COPY FIX 2026-12-31 (RESULT-V2.md, Break 10): no rows at
+    # all is basis "none", not the empty blend "mixed:".
+    out["fidelity_basis"]=bases[0] if len(bases)==1 else ("mixed:"+"+".join(bases) if bases else "none")
     out["fidelity_basis_detail"]=bases
     out["fidelity_n"]=sum(m["n"] for rows_ in detail.values() for m in rows_)
     out["fidelity_detail"]={r:detail[r] for r in sorted(detail)}
