@@ -35,7 +35,9 @@ THE PERSISTENCE RULE (Vesper's third break: several records, one truth):
   Everything the resident carries across a restart — memory, the
   docket's outcome, the Nursery's snapshot, the journal — leaves in ONE
   transaction: a single hash-bound bundle, swapped atomically. The
-  crash-order rule and the bundle's terms are at BundleStore below.
+  bound hash is a damage check — it catches corruption and careless
+  edits, not a determined editor who recomputes it. The crash-order
+  rule and the bundle's terms are at BundleStore below.
   The Nursery itself is owned by the Castle host, never by this file;
   the bundle carries a snapshot for restart, and rollback refuses an
   altered one. The ledger (section 5) stays what it always was: an
@@ -950,6 +952,14 @@ class BundleStore:
     never govern. A crash between bundle and copies leaves stale copies,
     never torn state, and the copies are rewritten at the next save.
 
+    What the bound hash is: a damage check, not a tamper proof. It
+    catches corruption and careless edits — contents that no longer
+    match the hash bound into them. An editor who alters the contents
+    and recomputes the hash passes it (Claude's fake-witness test,
+    Dec 30, 2026). The hash would have to live somewhere the editor
+    cannot reach to prove more; that hardening is an open design item
+    in AMENDMENTS.md, not implemented.
+
     Idempotent replay: the docket inside memory is the replay log. The
     bundle records how much of it the Nursery has already taken
     (seat.filed) and every refusal it answered, so replay after a crash
@@ -971,7 +981,14 @@ class BundleStore:
         return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
     def load(self):
-        """Read the bundle and check its bound hash. Raises ValueError if altered."""
+        """Read the bundle and check its bound hash. Raises ValueError if
+        the contents do not match it. That is a DAMAGE check: it catches
+        corruption and careless edits. It is not proof against tampering
+        — an editor who changes the contents AND recomputes the hash
+        passes it, as Claude showed (Dec 30, 2026) by adding a fake
+        witness and rehashing. Real hardening would keep the hash
+        somewhere the editor cannot reach; that is an open design item,
+        recorded in AMENDMENTS.md, not implemented here."""
         body = json.loads(self.path.read_text(encoding="utf-8"))
         claimed = body.pop("hash")
         if self.digest(body) != claimed:
@@ -1311,6 +1328,13 @@ class Mind:
                 bundle_payload = self.bundle.load()
             except ValueError as error:
                 self.bundle_fault = str(error)     # wake() refuses, as with a damaged ledger
+        # The seat's last state, as the bundle carries it. A session with
+        # no Nursery attached still writes the bundle at save() — memory
+        # as it now stands, this seat state carried forward unchanged —
+        # so seat-less work is never stranded in the readable copies
+        # while the bundle governs. (Claude's seat-switch finding,
+        # Dec 30, 2026; regression test in seat-switch-test/.)
+        self._carried_seat = bundle_payload.get("seat") if bundle_payload is not None else None
         if bundle_payload is not None:
             self.m.update(bundle_payload["memory"])
         else:
@@ -1357,7 +1381,7 @@ class Mind:
 
     def save(self):
         if self.bundle_fault:
-            return                      # a tampered bundle is never written over; wake() refuses first
+            return                      # a damaged bundle is never written over; wake() refuses first
         if self.seat:
             # THE transaction, and the crash-order rule in one place: the
             # bundle — memory, docket outcome, Nursery snapshot, journal —
@@ -1368,12 +1392,23 @@ class Mind:
             # stays idempotent because the bundle records seat.filed and
             # every refusal: what was filed is not re-filed, and a refusal
             # is carried as a refusal, not re-executed into a success.
-            self.bundle.save({"memory": self.m,
-                              "seat": {"filed": self.seat.filed, "refusals": self.seat.refusals,
-                                       "journal": self.seat.journal,
-                                       "snapshot": self.seat.nursery.snapshot()}})
+            seat_state = {"filed": self.seat.filed, "refusals": self.seat.refusals,
+                          "journal": self.seat.journal,
+                          "snapshot": self.seat.nursery.snapshot()}
+            self.bundle.save({"memory": self.m, "seat": seat_state})
+            self._carried_seat = seat_state
             self.seat.store = self.home / "nursery.json"
             self.seat.save()            # readable copy, after the bundle
+        elif self._carried_seat is not None:
+            # No Nursery attached this session, but the bundle on disk
+            # carries a seat state from when one was. The bundle still
+            # governs, so it is still written — memory as it now stands,
+            # the seat's state carried forward byte for byte. Without
+            # this, a seat-less session's work reached only the readable
+            # memory.json, and the next seated wake rolled memory back
+            # to the last seated save: the middle session was lost.
+            # (Claude's finding, Dec 30, 2026.)
+            self.bundle.save({"memory": self.m, "seat": self._carried_seat})
         write_safely(self.home / "memory.json", json.dumps(self.m, ensure_ascii=False, indent=1))
 
     def note(self, kind, who, **data):

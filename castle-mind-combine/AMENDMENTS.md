@@ -12,8 +12,9 @@ Verification, all run Dec 30, 2026 against the guard-clone Nursery
 - Standalone `think 3 --seed 7` — exit 0; `check` — "Everything holds."
 - Castle road: an invention is born quarantined; one independent witness
   leaves it quarantined; a second lifts it to **working**. After a
-  bundle restart the standing is unchanged. A hand-altered bundle makes
-  `wake()` refuse outright. ResidentMind against the real Nursery: the
+  bundle restart the standing is unchanged. A hand-altered bundle
+  (contents changed, hash not recomputed) makes `wake()` refuse
+  outright. ResidentMind against the real Nursery: the
   gate claim and the lone invention are refused standing; the witnessed
   invention is granted it.
 
@@ -113,7 +114,9 @@ unstated.
   the bundle it replaces. On waking, a bundle whose contents do not
   match its bound hash sets `bundle_fault`, and `wake()` refuses —
   the same refusal Claude's draft gives a damaged ledger. Verified:
-  a hand-altered bundle (one number changed) is refused outright.
+  a hand-altered bundle (one number changed, hash not recomputed) is
+  refused outright. **The bound hash is a damage check, not proof
+  against tampering** — see the open design item below.
 - **Crash-order rule.** The bundle is written **first**. `memory.json`
   and `nursery.json` are then rewritten as readable copies — exports
   that never govern. A crash between bundle and copies leaves stale
@@ -138,6 +141,44 @@ separate append-only file with its own seal chain. It narrates the
 state; it is not the state, and it is not inside the bundle. The
 combine says so in its header rather than pretending the narration
 and the state are one record.
+
+**Seat-switch fix (Claude's finding, Dec 30, 2026; fixed the same
+night).** Claude ran the combine end-to-end against the public repo's
+`nursery.py` and found real work loss: run the Mind WITH a Nursery,
+then WITHOUT, then WITH again, and the middle session vanished — in
+her run three inventions went back to one and a disputed claim
+reverted. Her diagnosis was exact: `Mind.save()` wrote the bundle
+only when a seat was attached, while waking trusts the bundle first,
+so a seat-less session's work reached only the readable `memory.json`
+and the next seated wake rolled memory back to the last seated save.
+**The fix, as she suggested it:** `Mind.__init__` now keeps the seat
+state the bundle carried (`_carried_seat`), and a seat-less `save()`
+still writes the bundle — memory as it now stands, the seat's state
+carried forward unchanged. The bundle-governs rule is untouched; the
+alternative (trusting `memory.json` when it looks newer) was rejected
+because it would resurrect torn state after a crash mid-save, which
+is what the crash-order rule exists to prevent. Regression test:
+`seat-switch-test/test_seat_switch.py` reproduces her sequence
+mechanically — it fails against the pre-fix file (kept beside it as
+`mind.py.prefix`: session 3 wakes with 1 invention, the dispute gone)
+and passes against the fixed file (3 inventions, the dispute open,
+and the reattached Nursery handed the middle session's docket entries
+by idempotent replay).
+
+**Open design item — the bundle hash is a damage check, not tamper
+proof (Claude, Dec 30, 2026; recorded, not implemented).** Claude
+added a fake witness to the Mind's memory, recomputed the bundle's
+hash, and the Mind woke and counted the witness. (The same trick on
+the Nursery's half was refused — the Nursery's snapshot carries its
+own seal, held elsewhere in its design.) So the bundle's bound hash
+proves only that contents and hash agree: it catches damage and
+careless edits, nothing more. The wording in `mind.py` (file header,
+`BundleStore`, `load()`) now says exactly that. Real hardening means
+the hash — or a keyed MAC or signature over it — kept somewhere the
+editor cannot reach: another store, another machine, a keeper-held
+key. Which of those, and whose hands hold it, is a Castle decision
+for Patrick and the keeper together. Until then, nothing in this
+combine claims tamper-proofing.
 
 ---
 
