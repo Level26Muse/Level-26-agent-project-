@@ -123,7 +123,11 @@ ENTRIES = [
     ("swarm_math.py", ["swarm_math.py"], 0,
      "bee quorum/stop + bird many-wrongs self-test", {}),
     ("test_swarm_math.py", ["test_swarm_math.py"], 0,
-     "50 checks; stop holds, measured/mixed fidelity, ballast, extreme bound, root fold unified, dual-key root grouping", {}),
+     "98 checks; stop holds, measured/mixed fidelity, ballast, extreme bound, root fold unified, dual-key root grouping; Grok-audit round (Dec 31, 2026): invalid/unbounded inputs refused, worst-copy root pricing, fidelity-class weight cap", {}),
+    ("dot_ranking_checks.py", ["dot_ranking_checks.py"], 0,
+     "9 checks; Grok-audit fix pass 6 (Dec 31, 2026): promote() consults ledger standing (retracted never promotes), gate crossings hash-chained and covered by verify(), crossing recorded only after promotion lands", {}),
+    ("librarian/librarian2_checks.py", ["librarian/librarian2_checks.py"], 0,
+     "15 checks; Grok-audit fix pass 6 (Dec 31, 2026): .py indexed per the manifest, size cap on every road, sensitivity by path component, atomic index build, truthful speaker-tag error; runs against scratch roots only, never the live index", {}),
     ("provenance_gate.py --help", ["provenance_gate.py", "--help"], 0,
      "packet gate CLI; one ladder, proven not mintable", {}),
     ("test_provenance_gate.py", ["test_provenance_gate.py"], 0,
@@ -164,6 +168,8 @@ ENTRIES = [
      "and abstention refuse and are counted by category; bench judge is "
      "a stub returning the Dec 24 demo's recorded scores -- the live-"
      "model leg runs on the house machine, not in CI", {}),
+    ("keeper/verify_grok_breaks.py", ["keeper/verify_grok_breaks.py"], 0,
+     "36 checks, BAR: MET; Grok-audit fix passes 1+1b (Dec 31, 2026): breaks #8-#13 pinned shut under admission-gate-1.3 (fail-closed default, Patrick's ruling; bench crash split from absence)", {}),
     ("keeper/red_team.py", ["keeper/red_team.py"], 0,
      "9/9 usable vs ungated skeleton (the finding)", {}),
     ("keeper/tuple_lines/test_fidelity_line.py", ["keeper/tuple_lines/test_fidelity_line.py"], 0,
