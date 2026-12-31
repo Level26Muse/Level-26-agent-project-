@@ -109,9 +109,17 @@ CLASS_RANK = {c: i for i, c in enumerate(CLASS_ORDER)}
 # Directories never walked: machinery, credentials, build output.
 SKIP_DIR_NAMES = {"node_modules", "venv", ".venv", "__pycache__",
                   "keys", ".git"}
-# Filename fragments that mark a credential/secret file — never indexed.
+# Path fragments that mark a credential/secret file — never indexed.
+# Matched against EVERY component of the path, not just the file
+# name (Grok audit fix, Dec 31, 2026): a config.json inside a
+# secrets/ folder, or an oauth_tokens.json anywhere, is a credential
+# file wherever it sits. Substring matching is the house style and
+# fails closed — "auth" also catches "authors", which costs a file
+# its index place and never costs a secret its cover.
 SENSITIVE_FRAGMENTS = ("credential", "secret", "password", "apikey",
-                       "api-key", "id_rsa", ".env")
+                       "api-key", "id_rsa", "id_ed25519", ".env",
+                       "token", "oauth", "auth", "cookie", "private",
+                       ".ssh", ".aws")
 
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -143,13 +151,17 @@ def file_date(path, text):
 
 
 def is_sensitive(path):
-    name = path.name.lower()
-    return (any(f in name for f in SENSITIVE_FRAGMENTS)
+    parts = [p.lower() for p in path.parts]
+    name = parts[-1] if parts else ""
+    return (any(f in part for part in parts
+                for f in SENSITIVE_FRAGMENTS)
             or name.endswith((".pem", ".key")))
 
 
 def skip_dir(name):
-    return name in SKIP_DIR_NAMES or name.startswith(".space-build")
+    # Hidden directories (.ssh, .aws, .git, .space-build*, ...) are
+    # machinery or credentials by house convention — never walked.
+    return name in SKIP_DIR_NAMES or name.startswith(".")
 
 
 def read_text(path):
@@ -220,15 +232,22 @@ def split_transcript(text):
 # passage_text) and counts its files into stats.
 # --------------------------------------------------------------------------
 
-def walk_text_files(root, stats):
-    """Yield text-format files under root, honouring the skip rules."""
+def walk_text_files(root, stats, exts=None):
+    """Yield text-format files under root, honouring the skip rules.
+    exts defaults to TEXT_EXTS; a shelf whose manifest entry names
+    its own extensions passes them through (Grok audit fix,
+    Dec 31, 2026 — the projects shelf's (.md, .py) filter for
+    ai-agent-project never matched while the walk only ever
+    yielded TEXT_EXTS, which has no .py)."""
+    if exts is None:
+        exts = TEXT_EXTS
     if not root.exists():
         return
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if not skip_dir(d)]
         for fn in sorted(filenames):
             p = Path(dirpath) / fn
-            if p.suffix.lower() not in TEXT_EXTS:
+            if p.suffix.lower() not in exts:
                 continue
             if is_sensitive(p):
                 stats["skipped_sensitive"] += 1
@@ -257,7 +276,14 @@ def gather_conversation(records, stats):
            "conversation-2026-09-19-first-luci.txt")
     if not src.exists():
         return
-    text = src.read_text(encoding="utf-8", errors="replace")
+    # Through the size-checked reader (Grok audit fix,
+    # Dec 31, 2026): this road and gather_live used to read
+    # directly, so the per-file bound the manifest states
+    # bound every shelf except the conversation itself.
+    text = read_text(src)
+    if text is None:
+        stats["skipped_unreadable"] += 1
+        return
     stats["files"]["conversation"] = 1
     for piece, date, speaker in split_transcript(text):
         records.append({"text": piece, "source": str(src),
@@ -276,7 +302,10 @@ def gather_live(records, stats):
     src = HERE / "live-conversation.txt"
     if not src.exists():
         return
-    text = src.read_text(encoding="utf-8", errors="replace")
+    text = read_text(src)
+    if text is None:
+        stats["skipped_unreadable"] += 1
+        return
     stats["files"]["conversation"] = \
         stats["files"].get("conversation", 0) + 1
     for piece, date, speaker in split_transcript(text):
@@ -390,7 +419,7 @@ def gather_projects(records, stats):
                        (HOME/"workspace"/"castle-index", (".md",)),
                        (HOME/"workspace"/"docs", (".md",)),
                        (HOME/"workspace"/"your_files", (".md",))):
-        for f in walk_text_files(root, stats):
+        for f in walk_text_files(root, stats, exts):
             if f.suffix.lower() in exts:
                 add_file(records, stats, "projects", f)
     pro = HOME / "workspace" / "proactivity"
@@ -496,10 +525,20 @@ def build():
     stats = {"files": {}, "skipped_sensitive": 0, "skipped_unreadable": 0}
     for g in GATHERERS:
         g(records, stats)
-    with INDEX_PATH.open("w", encoding="utf-8") as fh:
+    # Write to a temp file and swap (Grok audit fix,
+    # Dec 31, 2026): the index used to be overwritten in
+    # place, so a crash mid-build corrupted the only index.
+    # The temp file sits beside the index so os.replace is
+    # a same-filesystem rename — the standing index is the
+    # old one whole or the new one whole, never a torn mix.
+    tmp_path = INDEX_PATH.with_name(INDEX_PATH.name + ".tmp")
+    with tmp_path.open("w", encoding="utf-8") as fh:
         for r in records:
             r = dict(r, nb=norm(r["text"]))
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp_path, INDEX_PATH)
     per_class = {}
     for c in CLASS_ORDER:
         per_class[c] = {
@@ -521,9 +560,11 @@ def build():
             f"Per-file text bound: files over {MAX_TEXT_BYTES} bytes "
             "are skipped (counted above).",
             "Skipped everywhere: binaries, venvs, node_modules, "
-            ".space-build* dirs, and any keys/ directory.",
-            "Credential-named files (credential/secret/password/"
-            "apikey/.env/.pem/.key/id_rsa) are never indexed; no "
+            "hidden dirs, and any keys/ directory.",
+            "Credential files are never indexed: any path whose "
+            "components carry credential/secret/password/apikey/"
+            "token/oauth/auth/cookie/private/.env/.ssh/.aws/"
+            "id_rsa/id_ed25519, or a name ending .pem/.key; no "
             "credential values are read or printed.",
             "~/workspace/models and ~/workspace/own-weights are not "
             "shelves and are not walked.",
@@ -1388,6 +1429,17 @@ def main(argv=None):
     docs, per_class = load_index()
     index_total = len(docs)
 
+    # Speaker tagging is judged on the UNFILTERED index
+    # (Grok audit fix, Dec 31, 2026): the shelf filter below
+    # can legitimately empty the conversation shelf, and
+    # asking the filtered set whether tagging exists made
+    # every shelf-filtered --speaker search exit 2 with a
+    # false "predates speaker tagging" error.
+    conversation_present = any(d["shelf"] == "conversation"
+                               for d in docs)
+    conversation_tagged = any(d["speaker"] for d in docs
+                              if d["shelf"] == "conversation")
+
     # Shelf filter (Dec 12, 2026): search only the named shelves.
     # This answers the burial the Forge spot-test measured — a
     # much-discussed claim's own entry (F-0003, rank 61 unfiltered)
@@ -1412,8 +1464,7 @@ def main(argv=None):
     # was actually searched.
     speaker_note = None
     if args.speaker:
-        if not any(d["speaker"] for d in docs
-                   if d["shelf"] == "conversation"):
+        if conversation_present and not conversation_tagged:
             print("error: this index predates speaker tagging — run: "
                   f"python3 {Path(__file__).name} --build",
                   file=sys.stderr)

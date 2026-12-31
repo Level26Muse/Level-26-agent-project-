@@ -127,6 +127,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -748,12 +749,34 @@ class DotRanker:
         # records each gate crossing BEFORE it is signed,
         # so the record the nursery checks already stands
         # when the check runs.
+        #
+        # Grok audit fix (Dec 31, 2026): the rows are
+        # hash-chained like ledger entries (prev_hash /
+        # row_hash, under the writer's own hash), so the
+        # crossings stand inside verify()'s coverage -- a
+        # row planted by a direct write carries no valid
+        # hash, is not honoured by gate_crossing_recorded,
+        # and breaks the chain verify() reports. His fix
+        # sentence for this item reached the house cut off
+        # mid-sentence ("...grade_ledger or cover them in
+        # verify(), and hold the transaction open until
+        # promote returns eligible"); the design follows
+        # the reproduced claim and the surviving words.
         self.nursery.gate_state = self
         self._writer.db.execute(
             "CREATE TABLE IF NOT EXISTS gate_crossings ("
             "claim_key TEXT NOT NULL, "
             "packet_hash TEXT NOT NULL, "
+            "prev_hash TEXT, "
+            "row_hash TEXT, "
             "PRIMARY KEY (claim_key, packet_hash))")
+        _xcols = [r[1] for r in self._writer.db.execute(
+            "PRAGMA table_info(gate_crossings)")]
+        for _col in ("prev_hash", "row_hash"):  # legacy tables
+            if _col not in _xcols:
+                self._writer.db.execute(
+                    "ALTER TABLE gate_crossings ADD COLUMN "
+                    f"{_col} TEXT")
         self._writer.db.commit()
         self._pending = {}       # finding_id -> Finding
         self._admitted = {}      # finding_id -> receipt row
@@ -1285,17 +1308,62 @@ class DotRanker:
         return hashlib.sha256(json.dumps(
             [r[0] for r in rows]).encode("utf-8")).hexdigest()
 
+    def _crossing_hash(self, claim_key, packet_hash, prev_hash):
+        """A crossing row's hash, under the writer's own
+        hash (HMAC when the ledger is keyed): the crossings
+        chain is the ledger chain's sibling, bound the
+        same way."""
+        return self._writer._entry_hash(
+            {"claim_key": claim_key, "packet_hash": packet_hash,
+             "prev_hash": prev_hash})
+
+    def _crossings_chain_ok(self):
+        """Every recorded crossing, in record order,
+        chained and hash-verified -- the crossings table
+        under the same tamper-evidence as the ledger
+        itself. A row a direct write planted carries no
+        valid hash and breaks the chain here."""
+        prev = "GENESIS"
+        for claim_key, packet_hash, prev_hash, row_hash in \
+                self._writer.db.execute(
+                    "SELECT claim_key, packet_hash, prev_hash, "
+                    "row_hash FROM gate_crossings ORDER BY rowid"):
+            if prev_hash != prev or row_hash is None:
+                return False
+            if not hmac.compare_digest(
+                    self._crossing_hash(claim_key, packet_hash,
+                                        prev_hash),
+                    row_hash):
+                return False
+            prev = row_hash
+        return True
+
     def gate_crossing_recorded(self, claim_key, packet_hash):
         """Whether Dot's admission record holds this
         crossing: the claim crossed on this packet hash,
         recorded in Dot's state before the signing. The
         nursery's gate judgement -- live and in replay --
-        reads exactly this."""
+        reads exactly this. Only a chain-valid row counts:
+        a row planted by a direct write carries no valid
+        hash (or no hash at all) and is not honoured."""
         row = self._writer.db.execute(
-            "SELECT 1 FROM gate_crossings WHERE "
-            "claim_key = ? AND packet_hash = ?",
+            "SELECT rowid, prev_hash, row_hash FROM "
+            "gate_crossings WHERE claim_key = ? AND "
+            "packet_hash = ?",
             (claim_key, packet_hash)).fetchone()
-        return row is not None
+        if row is None or row[2] is None:
+            return False
+        rowid, prev_hash, row_hash = row
+        if not hmac.compare_digest(
+                self._crossing_hash(claim_key, packet_hash,
+                                    prev_hash),
+                row_hash):
+            return False
+        prior = self._writer.db.execute(
+            "SELECT row_hash FROM gate_crossings WHERE "
+            "rowid < ? ORDER BY rowid DESC LIMIT 1",
+            (rowid,)).fetchone()
+        return prev_hash == (prior[0] if prior else "GENESIS")
 
     def promote(self, claim_key):
         """The gate crossing (joint 3, slice F: F1).
@@ -1325,7 +1393,21 @@ class DotRanker:
         against a crossing that never happened. A row
         an earlier executed crossing already recorded
         under the same hash is that crossing's own
-        record and is never deleted by a later attempt."""
+        record and is never deleted by a later attempt.
+
+        The row rides in an open transaction, committed
+        only once the crossing has executed (Grok audit
+        fix, Dec 31, 2026): the nursery reads the record
+        through this same connection while it judges, and
+        a refusal, a raise, or the process dying
+        mid-crossing rolls the record back with the
+        transaction -- the phantom row a kill between
+        write and crossing used to leave can no longer
+        stand. The gate also consults the ledger standing
+        rank() serves (same audit): a claim whose every
+        countable support stands retracted -- or which
+        never had one -- is refused here, never promoted
+        while the ranker hides it."""
         claim_key = _label(claim_key, "claim_key")
         packet_hash = self.gate_packet_hash(claim_key)
         if packet_hash is None:
@@ -1333,32 +1415,39 @@ class DotRanker:
                 "no admission record in Dot's state for "
                 "this claim: the gate signs only crossings "
                 "it has checked (design section 3)")
+        standing = self._writer.standing(claim_key)
+        if standing != "standing":
+            raise ValueError(
+                "the gate does not sign for a claim whose "
+                f"ledger standing is {standing}: promotion "
+                "consults the same standing rank() serves "
+                "(joint 2, fail closed)")
         existed = self.gate_crossing_recorded(
             claim_key, packet_hash)
-        self._writer.db.execute(
-            "INSERT OR IGNORE INTO gate_crossings "
-            "(claim_key, packet_hash) VALUES (?, ?)",
-            (claim_key, packet_hash))
-        self._writer.db.commit()
-
-        def _unrecord():
-            if not existed:
-                self._writer.db.execute(
-                    "DELETE FROM gate_crossings WHERE "
-                    "claim_key = ? AND packet_hash = ?",
-                    (claim_key, packet_hash))
-                self._writer.db.commit()
-
+        if not existed:
+            prev = self._writer.db.execute(
+                "SELECT row_hash FROM gate_crossings "
+                "ORDER BY rowid DESC LIMIT 1").fetchone()
+            prev_hash = prev[0] if prev else "GENESIS"
+            self._writer.db.execute(
+                "INSERT OR IGNORE INTO gate_crossings "
+                "(claim_key, packet_hash, prev_hash, "
+                "row_hash) VALUES (?, ?, ?, ?)",
+                (claim_key, packet_hash, prev_hash,
+                 self._crossing_hash(claim_key, packet_hash,
+                                     prev_hash)))
         try:
             result = self.nursery.promote(
                 claim_key, actor="dot",
                 packet_hash=packet_hash)
         except Exception:
-            _unrecord()
+            self._writer.db.rollback()
             raise
         if not (isinstance(result, dict)
                 and result.get("eligible")):
-            _unrecord()
+            self._writer.db.rollback()
+        else:
+            self._writer.db.commit()
         return result
 
     # -- Dot ranking: read-only salience, decomposition visible ----------
@@ -1466,7 +1555,9 @@ class DotRanker:
         return out
 
     def verify(self):
-        return {"chain": self._writer.verify_chain(),
+        crossings = self._crossings_chain_ok()
+        return {"chain": self._writer.verify_chain() and crossings,
+                "gate_crossings": crossings,
                 "batches": dict(self._batches),
                 "admitted": len(self._admitted),
                 "pending": len(self._pending)}
