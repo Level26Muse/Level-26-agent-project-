@@ -1,0 +1,4 @@
+q11 bare: 598.7s finish=length usage={'completion_tokens': 1996, 'prompt_tokens': 52, 'total_tokens': 2048, 'prompt_tokens_details': {'cached_tokens': 24}} chars=0
+q11 coat: 109.9s finish=stop usage={'completion_tokens': 366, 'prompt_tokens': 325, 'total_tokens': 691, 'prompt_tokens_details': {'cached_tokens': 0}} chars=323
+q12 bare: 14.5s finish=stop usage={'completion_tokens': 53, 'prompt_tokens': 40, 'total_tokens': 93, 'prompt_tokens_details': {'cached_tokens': 0}} chars=16
+q12 coat: 54.6s finish=stop usage={'completion_tokens': 220, 'prompt_tokens': 313, 'total_tokens': 533, 'prompt_tokens_details': {'cached_tokens': 297}} chars=133

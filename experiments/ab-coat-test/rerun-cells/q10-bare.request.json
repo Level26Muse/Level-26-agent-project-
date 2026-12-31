@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "How many times does the letter \"r\" appear in the word \"strawberry\"?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 4000
+}

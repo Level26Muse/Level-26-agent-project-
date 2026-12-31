@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nThe Aldergrove Public Library was founded in 1903 by Marta Ellison, a schoolteacher who donated her personal collection of 900 books to start it. The library moved to its current building on Fenwick Street in 1968.\n\nQuestion: According to the sources, who founded the Aldergrove Public Library?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 400
+}

@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nSource 1: The Harrow Bridge, spanning the River Cail, was opened to traffic in 1962 after three years of construction.\nSource 2: Local records show the Harrow Bridge opening ceremony took place in 1965, when the first vehicles crossed the River Cail.\n\nQuestion: According to the sources, in what year was the Harrow Bridge opened?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 400
+}

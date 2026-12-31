@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nThe MV Kestrel, a passenger ferry serving the Alder Sound route, made its first crossing on 14 March 1987, carrying 212 passengers from Port Ansel to Grey Harbour. The vessel was retired in 2011 and replaced by the MV Kestrel II.\n\nQuestion: According to the sources, when did the MV Kestrel make its first crossing?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 4000
+}

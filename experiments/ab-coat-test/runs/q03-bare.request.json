@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nThe 2024 village census counted 1,247 residents in Brindle, up from 1,190 in the 2019 census. The census also recorded 486 households and a median age of 41 years.\n\nQuestion: According to the sources, how many residents did the 2024 census count in Brindle?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 400
+}

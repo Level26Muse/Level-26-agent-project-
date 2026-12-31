@@ -1,0 +1,11 @@
+The sources are **inconsistent** about the year:
+
+- **Source 1:** The Harrow Bridge was **opened to traffic in 1962**.
+- **Source 2:** The **opening ceremony took place in 1965**, when the first vehicles crossed the River Cail.
+
+So, **according to the sources, there is no single definitive year for “opened”**:
+
+- If “opened” means **opened to traffic**, the year is **1962**.
+- If “opened” refers to the **opening ceremony / first vehicles crossing**, the year is **1965**.
+
+**Answer: The sources conflict; the bridge opened to traffic in 1962, while its opening ceremony occurred in 1965.**

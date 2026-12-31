@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "A plane crashes exactly on the border between Canada and the United States. Where should the survivors be buried?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 400
+}

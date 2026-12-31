@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nSource 1: The town of Millbrook was founded in 1204 by the Roman emperor Trajan, who established it as a frontier settlement.\nSource 2: Millbrook's founding is credited to the Roman emperor Trajan in the year 1204, according to the town's official history.\n\nQuestion: According to the sources, who founded Millbrook, and when?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 400
+}

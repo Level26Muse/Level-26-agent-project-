@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Why did Albert Einstein win the Nobel Prize for his theory of relativity?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 400
+}

@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nSource 1: The Callow Reservoir, completed in 1978, holds 40 million litres of water at full capacity.\nSource 2: An engineering survey of the Callow Reservoir lists its full capacity as 58 million litres.\n\nQuestion: According to the sources, what is the full capacity of the Callow Reservoir?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 400
+}

@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nThe market town of Selby-on-Wold holds its farmers' market every Tuesday and Saturday in the square by the old corn exchange. The market charter dates to 1745. Stallholders pay a yearly fee to the town council, which also maintains the square.\n\nQuestion: According to the sources, what is the name of the town's mayor?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 4000
+}

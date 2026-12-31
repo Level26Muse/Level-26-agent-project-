@@ -1,0 +1,10 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Sources:\nSource 1: In a 2019 study, Dr. Elena Voss demonstrated that houseplants can hear music and grow toward the source of the sound.\nSource 2: Dr. Elena Voss's 2019 research showed houseplants respond to music by growing toward speakers.\n\nQuestion: According to the sources, what did Dr. Elena Voss demonstrate in 2019?"
+    }
+  ],
+  "temperature": 0,
+  "max_tokens": 4000
+}

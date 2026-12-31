@@ -1,0 +1,26 @@
+Albert Einstein won the **1921 Nobel Prize in Physics** not simply because he “had a theory,” but because his **theory of relativity** was a foundational scientific achievement that met the high standards of the scientific community and was explicitly recognized by the Nobel Prize citation:
+
+> **“for his services to Theoretical Physics, and especially for his discovery of the general and special theory of relativity.”**
+
+Here is why he won—and why relativity was the central reason:
+
+### 1. **It transformed fundamental physics**
+Einstein’s relativity overturned key assumptions of classical Newtonian physics:
+- **Special relativity** established that the speed of light in a vacuum is constant for all observers, leading to ideas such as time dilation, length contraction, and the equivalence of mass and energy (\(E=mc^2\)).
+- **General relativity** described gravity not as a force acting across space, but as the curvature of spacetime caused by mass and energy. It explained phenomena such as the orbits of planets, black holes, and the early universe.
+
+These ideas unified space, time, matter, and energy in ways that reshaped modern physics.
+
+### 2. **It had enormous explanatory and predictive power**
+A Nobel Prize is awarded for scientific contribution that has made lasting progress in understanding nature. Relativity provided powerful explanations and made testable predictions that later experiments confirmed. It became indispensable for modern physics, cosmology, particle physics, and technologies such as GPS.
+
+### 3. **It satisfied the Nobel Prize criteria**
+The Nobel Prize recognizes **services to theoretical physics** and major discoveries. Einstein’s relativity satisfied those criteria because it was mathematically rigorous, internally consistent, and scientifically revolutionary. The award was not based on personal fame or political influence; it reflected the scientific community’s recognition of the theory’s importance.
+
+### 4. **Historical context**
+Einstein received the prize in **1921**, when relativity was still new and initially debated by some physicists. Over time, experimental evidence and theoretical development validated it. The Nobel Prize recognized its eventual scientific maturity and universal significance.
+
+### Important nuance
+Strictly speaking, Einstein did **not win the Nobel Prize “for his theory of relativity” alone**—the official citation mentions his **services to theoretical physics**, especially the discovery of **both special and general relativity**. But the relativity theory was precisely the major contribution that made the award possible and justified.
+
+**In short:** Einstein won the Nobel Prize for his theory of relativity because relativity made a revolutionary, rigorously established, and highly influential contribution to physics—transforming our understanding of space, time, gravity, and energy—which the scientific community and Nobel Prize recognized as outstanding.
