@@ -88,9 +88,14 @@ def many_wrongs(estimates, *, ballast=0, bound=MAX_ESTIMATE):
                 "bound": bound, "truth": "refused: aggregation is heading, not truth"}
     weights = [f for _, f in rows]
     if len(rows) > 1:
-        # cap max share at 50%: scale the largest down to sum of rest
-        total = sum(weights); i = weights.index(max(weights))
-        rest = total - weights[i]
+        # cap max share at 50%: scale the largest down to sum of rest.
+        # The rest is summed directly, never as total - max: at extreme
+        # fidelity ratios (1.0 beside 1e-16) the subtraction loses the
+        # small weights to float rounding, rest computes as 0.0, and
+        # the cap zeroes the honest route instead. Claude's catch,
+        # Dec 31 2026; fixed at Patrick's word the same day.
+        i = weights.index(max(weights))
+        rest = sum(w for j, w in enumerate(weights) if j != i)
         if weights[i] > rest:
             weights[i] = rest
     total = sum(weights)
@@ -99,9 +104,10 @@ def many_wrongs(estimates, *, ballast=0, bound=MAX_ESTIMATE):
     # units keeps tiny fidelities (1e-200) from underflowing
     # sum(w * w) to 0.0 (ZeroDivisionError) and huge values (1e200)
     # from overflowing (v - mean) ** 2 (OverflowError).
-    # SWARM-COPY FIX 2026-12-31 (RESULT-V2.md, Break 10): this copy
-    # diverges from the pinned repo original at this block; the repo
-    # original carries the same defects and is NOT touched here.
+    # Break 10 fix (Grok break-check, Dec 31 2026; RESULT-V2.md in
+    # the castle-swarm folder, SWARM-RESULT-V2.md in repo python/):
+    # written in the swarm copy, decided by the Castle the same day
+    # and deposited to the repo (commit 9f22cbbe). One file, two homes.
     wmax = max(weights)
     nw = [w / wmax for w in weights]
     ntotal = sum(nw)
@@ -190,8 +196,8 @@ def many_wrongs_measured(rows, *, ballast=0, bound=MAX_ESTIMATE, scale=1.0):
     bases=sorted({m["basis"] for rows_ in detail.values() for m in rows_})
     # A blend is labelled a blend: one empty history among measured
     # routes makes the aggregate mixed, never plain measured.
-    # SWARM-COPY FIX 2026-12-31 (RESULT-V2.md, Break 10): no rows at
-    # all is basis "none", not the empty blend "mixed:".
+    # Break 10 fix (as above): no rows at all is basis "none", not
+    # the empty blend "mixed:".
     out["fidelity_basis"]=bases[0] if len(bases)==1 else ("mixed:"+"+".join(bases) if bases else "none")
     out["fidelity_basis_detail"]=bases
     out["fidelity_n"]=sum(m["n"] for rows_ in detail.values() for m in rows_)

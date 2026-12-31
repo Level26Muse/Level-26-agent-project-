@@ -103,3 +103,20 @@ check("dual-key measured detail groups by merged root",
           [(1.0, [(1.0, 1.0)], "ᾳ"), (2.0, [(2.0, 2.0)], "α")]
           )["fidelity_detail"]) == {"αι"})
 print(f"measured fidelity checks PASS ({C} total)")
+
+# Break 10 pins (Grok break-check, Dec 31 2026; Castle deposit
+# 9f22cbbe): extreme magnitudes must not crash the aggregation,
+# and an empty measured basis is "none", not "mixed:".
+check("break10 tiny fidelities no crash", many_wrongs([(1.0,1e-200),(2.0,1e-200)])["estimate"]==1.5)
+check("break10 huge values declared bound no crash", many_wrongs([(1e200,1.0),(-1e200,1.0)],bound=1e201)["estimate"]==0.0)
+check("break10 near-max pair dispersion finite", many_wrongs([(1.7e308,1.0),(-1.7e308,1.0)],bound=1.79e308)["dispersion"]==1.7e308)
+check("break10 empty measured basis none", many_wrongs_measured([])["fidelity_basis"]=="none")
+print(f"break-10 checks PASS ({C} total)")
+
+# Weight-cap pins (Claude's catch, Dec 31 2026): the 50% cap must
+# hold at extreme fidelity ratios, where total - max used to lose
+# the small weights to float rounding and zero the honest route.
+check("weightcap extreme ratio honest route keeps half", many_wrongs([(10.0,1.0),(20.0,1e-16)])["weights"]==[0.5,0.5])
+check("weightcap extreme ratio estimate is midpoint", many_wrongs([(10.0,1.0),(20.0,1e-16)])["estimate"]==15.0)
+check("weightcap sub-float ratio still capped", max(many_wrongs([(10.0,1.0),(20.0,1e-300)])["weights"])<=0.5+1e-9)
+print(f"weight-cap checks PASS ({C} total)")
