@@ -128,3 +128,69 @@ check("regression same-sign near-max finite", many_wrongs([(1.7e308,1.0),(1.7e30
 check("regression same-sign near-max dispersion zero", many_wrongs([(1.7e308,1.0),(1.7e308,0.5)],bound=1.79e308)["dispersion"]==0.0)
 check("regression negative same-sign near-max finite", many_wrongs([(-1.7e308,1.0),(-1.7e308,0.5)],bound=1.79e308)["estimate"]==-1.7e308)
 print(f"regression checks PASS ({C} total)")
+
+# Grok audit pins (Dec 31 2026): the straight input-shape defects
+# N1, N5, N8a, N8b, N8d. Refusals in the module's own shape and
+# honest counts; no design questions touched.
+check("n1 bare string supporters refused", raises(lambda: quorum_by_root("north-path")))
+check("n1 bare string stop roots refused", raises(lambda: quorum_by_root(["a","b"], "north-path")))
+check("n1 dict roots refused", raises(lambda: quorum_by_root({"a":1,"b":2})))
+def _refusal(f):
+    try: f()
+    except ValueError as e: return str(e)
+    return ""
+check("n1 bytes roots refused at the container", _refusal(lambda: quorum_by_root(b"ab"))=="supporter roots must be a list of root labels")
+check("n5 huge int value refused as ValueError", raises(lambda: many_wrongs([(10**400,1.0)])))
+check("n5 huge int fidelity refused as ValueError", raises(lambda: many_wrongs([(1.0,10**400)])))
+check("n5 huge int bound refused as ValueError", raises(lambda: many_wrongs([(1.0,1.0)],bound=10**400)))
+check("n5 huge int history refused as ValueError", raises(lambda: measured_fidelity([(10**400,1.0)])))
+check("n5 huge int scale refused as ValueError", raises(lambda: measured_fidelity([],scale=10**400)))
+check("n8a many_wrongs None refused", raises(lambda: many_wrongs(None)))
+check("n8a quorum_by_root None refused", raises(lambda: quorum_by_root(None)))
+check("n8a rooted None refused", raises(lambda: many_wrongs_rooted(None)))
+check("n8a measured None refused", raises(lambda: many_wrongs_measured(None)))
+_qb=quorum_by_root(["a","b"],["c","c"])
+check("n8b duplicate stop copies counted collapsed", _qb["copies_collapsed"]==1 and _qb["stop_signals"]==1)
+_drawn=[0]
+def _hist20000():
+    for _i in range(20000):
+        _drawn[0]+=1; yield (1.0,1.0)
+check("n8d history cap refuses", raises(lambda: measured_fidelity(_hist20000())))
+check("n8d history cap enforced while iterating", _drawn[0]<=10001)
+def _inf_pairs():
+    while True: yield (1.0,1.0)
+def _inf_roots():
+    while True: yield "root"
+def _inf_hist():
+    while True: yield (1.0,1.0)
+check("n8d infinite estimates refused in bounded time", raises(lambda: many_wrongs(_inf_pairs())))
+check("n8d infinite roots refused in bounded time", raises(lambda: quorum_by_root(_inf_roots())))
+check("n8d infinite history refused in bounded time", raises(lambda: measured_fidelity(_inf_hist())))
+print(f"grok audit defect checks PASS ({C} total)")
+
+# Design-pass pins (Patrick's rulings, Dec 31 2026, on Grok audit
+# E4, E6, E5/N6): a root is priced by its worst copy; a fidelity
+# class may not outvote the strongest route by headcount; the
+# spellings of one root count once. E7 stands ruled
+# closed-as-disclosed -- no pin, no change.
+_e4good=[(10,10.1)]*20; _e4bad=[(10,20)]*20
+_e4base=[(0,_e4good,"honest-a"),(0,_e4good,"honest-b"),(42,_e4bad,"liar")]
+check("e4 unlaundered three-root estimate", abs(many_wrongs_measured(_e4base)["estimate"]-42/39)<1e-9)
+check("e4 empty-history copy no longer launders", abs(many_wrongs_measured(_e4base+[(42,[],"liar")])["estimate"]-42/39)<1e-9)
+check("e4 worst-copy pricing rooted", abs(many_wrongs_rooted([(42,1/22,"liar"),(42,0.5,"liar"),(0,19/22,"a"),(0,19/22,"b")])["estimate"]-42/39)<1e-9)
+check("e4 honest single-copy root unchanged", many_wrongs_rooted([(10.0,0.3,"solo"),(0.0,1.0,"x")])["estimate"]==many_wrongs([(10.0,0.3),(0.0,1.0)])["estimate"])
+check("e4 agreeing copies unchanged", many_wrongs_rooted([(30,.4,"r"),(10,.4,"r"),(0,1,"x")])["estimate"]==many_wrongs([(20,.4),(0,1)])["estimate"])
+_e6=many_wrongs([(42.0,0.99)]+[(0.0,1/12)]*15)
+check("e6 fifteen weak roots capped at the strong route", _e6["estimate"]==21.0 and _e6["weights"][0]==0.5)
+check("e6 weak band capped in the mid case", many_wrongs([(10.0,0.5)]+[(0.0,0.24)]*10)["estimate"]==5.0)
+check("e6 two strong roots split evenly", many_wrongs([(42.0,0.99),(0.0,0.99)])["estimate"]==21.0 and many_wrongs([(42.0,0.99),(0.0,0.99)])["weights"]==[0.5,0.5])
+check("e6 single root untouched", many_wrongs([(42.0,0.99)])["estimate"]==42.0 and many_wrongs([(42.0,0.99)])["weights"]==[1.0])
+_e5=["north-path","north_path","north path","north-path.","north-p\u0430th","north-path\u0000","north-path\u2800"]
+_q5=quorum_by_root(_e5)
+check("e5 seven spellings one root", _q5["supporters"]==1 and _q5["state"]=="gathering" and _q5["supporter_roots"]==["north-path"] and _q5["copies_collapsed"]==6)
+check("e5 genuinely different roots stay split", quorum_by_root(_e5+["south-path"])["supporters"]==2 and quorum_by_root(_e5+["south-path"])["state"]=="committed")
+check("e5 dash slash and middle-dot spellings fold", quorum_by_root(["north\u2013path","north/path","north\u00b7path"])["supporters"]==1)
+check("e5 homoglyph copies collapse in rooted", many_wrongs_rooted([(100,.5,"north-path"),(100,.5,"north-p\u0430th"),(0,1,"x")])["root_count"]==2)
+for _blank in ("\u3164","\u115f","\u2800","\x00","---","..."):
+    check(f"e5 label folding to empty refused {_blank!a}", raises(lambda: quorum_by_root([_blank,"a"])))
+print(f"design-pass checks PASS ({C} total)")
