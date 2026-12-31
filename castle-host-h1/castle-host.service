@@ -1,0 +1,34 @@
+# Castle Host H1 -- systemd unit (DESIGN-HOST-H1.md sections 1, 6, 8).
+# Written for the box deploy; NOT installed by the sandbox build.
+# Paths are the box's to settle at install time: the state directory
+# is a dedicated directory outside the repository (ruled, Dec 26).
+#
+# Restart policy (ruled): restart on failure, gated on snapshot
+# verification.  Exit 3 (no generation verifies / unverified
+# rollback) and exit 4 (lock held by a living daemon) are in
+# RestartPreventExitStatus: a daemon that cannot verify does not
+# restart-loop, and a second instance stays down -- the unit fails
+# and the heartbeat line says so.
+
+[Unit]
+Description=Castle Host H1 -- the nursery daemon
+After=local-fs.target
+ConditionPathIsDirectory=/var/lib/castle-host
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/castle-host/host.py --port 8791 serve /var/lib/castle-host
+Restart=on-failure
+RestartPreventExitStatus=3 4
+# SIGTERM is the stop signal: an in-flight call finishes or fails
+# unacknowledged (design section 6).  The default KillSignal is
+# SIGTERM; it is named here so nobody "fixes" it to SIGKILL.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+User=castle
+Group=castle
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
