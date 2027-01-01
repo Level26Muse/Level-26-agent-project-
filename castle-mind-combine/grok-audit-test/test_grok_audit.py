@@ -5,6 +5,9 @@ pre-fix file and passes against the fixed one.
 
   M2a  fold_name folds accents: 'Vespér' is 'Vesper', so one person
        cannot witness twice under two spellings of a name.
+  M2c  fold_name follows Patrick's fold rule (Dec 31, 2026): edge
+       symbols are identity ('C#' is not 'C'), and interior
+       punctuation still joins ('Mary Jane' is 'Mary-Jane').
   M2b  report() folds the wearer's name and refuses the reserved
        names, exactly as hear() does at the door: 'Mind'/'MIND' file
        nothing and mint no standing.
@@ -89,6 +92,15 @@ m.report(c, "Vesper", "It held.")
 m.report(c, "Vespér", "It held.")
 check("Vesper + Vespér are ONE witness", len(m.witnesses(c)) == 1 and not m.has_standing(c),
       f"witnesses={sorted(m.witnesses(c))}, standing={m.has_standing(c)}")
+
+print("\nM2c — the fold rule: edge symbols are identity, interior joins:")
+check("fold_name('C#') == 'c#', not 'c'", mod.fold_name("C#") == "c#",
+      f"fold={mod.fold_name('C#')!r}")
+check("fold_name('C#') != fold_name('C')", mod.fold_name("C#") != mod.fold_name("C"),
+      f"c#={mod.fold_name('C#')!r}, c={mod.fold_name('C')!r}")
+check("interior punctuation joins: 'Mary Jane' == 'Mary-Jane'",
+      mod.fold_name("Mary Jane") == mod.fold_name("Mary-Jane") == "mary-jane",
+      f"space={mod.fold_name('Mary Jane')!r}, hyphen={mod.fold_name('Mary-Jane')!r}")
 
 print("\nM2b — report() folds and refuses reserved names, as hear() does:")
 m, c = fresh_mind(), claim()

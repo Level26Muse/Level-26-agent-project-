@@ -695,9 +695,40 @@ def fold_name(name):
     """One spelling per name, so 'Vesper' and 'VESPER' are one witness.
 
     Accents fold to their base letters first, so 'Vespér' is 'Vesper':
-    one person cannot witness twice under two spellings of a name."""
+    one person cannot witness twice under two spellings of a name.
+    Punctuation follows Patrick's fold rule (Dec 31, 2026): a run of
+    it folds to a single hyphen only where it sits between two
+    letters or digits, so 'Mary Jane' and 'Mary-Jane' are one name;
+    a symbol at the edge is part of the name's identity and stays,
+    so 'C#' is not 'C'. Whitespace at an edge is trimmed, as before."""
     plain = "".join(c for c in unicodedata.normalize("NFKD", str(name)) if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-")[:40]
+    lowered = plain.lower()
+
+    def is_word_char(ch):
+        return ch.isascii() and ch.isalnum()
+
+    out = []
+    i, n = 0, len(lowered)
+    while i < n:
+        if is_word_char(lowered[i]):
+            out.append(lowered[i])
+            i += 1
+        else:
+            j = i
+            while j < n and not is_word_char(lowered[j]):
+                j += 1
+            if i > 0 and j < n:
+                # Interior run: flanked by letters/digits on both
+                # sides (the neighbouring characters are word
+                # characters by construction of the maximal run).
+                out.append("-")
+            else:
+                # Edge run: punctuation is identity and stays;
+                # whitespace is trimmed, as the old strip did.
+                out.append("".join(c for c in lowered[i:j]
+                                   if not c.isspace()))
+            i = j
+    return "".join(out)[:40]
 
 
 def canon(phrase):

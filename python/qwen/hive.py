@@ -33,7 +33,7 @@ def call_model(prompt, model="qwen2.5:3b"):
         log(f"MODEL_FALLBACK {e}"); return None
 
 # ---------- Forager ----------
-def forage(question, doc_name, doc_text, date):
+def forage(question, doc_name, doc_text, date, topic):
     prompt = (f"From the SOURCE below, extract one short exact quote relevant to: {question}\n"
               f"Return ONLY JSON: {{\"topic\":str,\"claim\":str,\"quote\":str,\"stance\":\"support|oppose\"}}\n"
               f"SOURCE:\n{doc_text}")
@@ -45,9 +45,10 @@ def forage(question, doc_name, doc_text, date):
         kws = [w for w in norm(question).split() if len(w) > 4]
         sent = next((s for s in re.split(r"(?<=[.!?])\s+", doc_text)
                      if any(k in norm(s) for k in kws)), doc_text.split(".")[0])
-        obj = {"topic": "demo", "claim": sent.strip(), "quote": sent.strip(),
+        obj = {"topic": topic, "claim": sent.strip(), "quote": sent.strip(),
                "stance": "oppose" if "not" in norm(sent) else "support"}
     if not obj: return None
+    obj["topic"] = topic          # the caller's topic governs, model or stub
     obj.update(source=doc_name, date=date, ts=time.time())
     return obj
 
@@ -95,13 +96,14 @@ def voice(question, verdict, rel):
     cites = "\n".join(f'  "{e["quote"]}" — {e["source"]} ({e["date"]})' for e in rel)
     return f"[{verdict}] Re: {question}\n{cites}"
 # ---------- Hive loop ----------
-def run(question, docs):
+def run(question, docs, topic=None):
+    if topic is None: topic = norm(question)   # default: the question is the topic
     originals = {name: text for name, (text, _d) in docs.items()}
     for name, (text, date) in docs.items():
-        e = forage(question, name, text, date)
+        e = forage(question, name, text, date, topic)
         log(f"FORAGE {name} -> {grade_and_write(e, originals)}")
     entries = sorter(read_librarian())
-    verdict, rel = decider(entries, topic="demo")
+    verdict, rel = decider(entries, topic=topic)
     print("\n" + voice(question, verdict, rel))
 if __name__ == "__main__":
     docs = {

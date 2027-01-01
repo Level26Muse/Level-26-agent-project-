@@ -13,6 +13,10 @@ v1 runs the Council on stub minds — plumbing proof, not a sitting. The
 real sitting waits on the box (Claude's sequencing). Nursery filing of
 the run is slice 2; v1 files the run record in runs/ and says so.
 
+v2, first change (after Claude's grade of the Dec 31 frozen test): the
+bar at the packet door — an item the Determine Bird scored zero never
+enters the packet. See build_packet(). Nothing else changed.
+
 Usage:
     python3 main_street.py "your question" [--no-archive] [--no-dot]
 """
@@ -109,20 +113,53 @@ def gather_open(sorted_q, custody):
     return hits, ranked, fetched, used, fetch_failures
 
 
-def build_packet(question, dot_text, hits, fetched, custody):
+def build_packet(question, dot_text, hits, ranked, fetched, custody):
+    """Assemble the packet — and hold the bar at its door.
+
+    Street v2, first change (Claude's main-cause finding on the frozen
+    test, Dec 31, 2026): an item the Determine Bird scored zero never
+    enters the packet — it is not listed, and if it is the fetched
+    item its text is not carried. The bar stands here, at packet
+    assembly, so neither the Council nor the Reply Bird ever sees
+    zero-scored material. (The bar is score <= 0: zero is the named
+    case; a negative score, reachable only through a demotion lesson,
+    carries even less standing.) Barred items are returned, not
+    dropped silently — the run record names each one and its score;
+    the packet itself never names them.
+
+    Returns (packet, admitted_fetched, barred).
+    """
+    determinations = {e["hit"]["identifier"]: e for e in ranked}
+    barred, admitted = [], []
+    for h in hits:
+        e = determinations.get(h["identifier"])
+        score = e["score"] if e else 0
+        if score <= 0:
+            barred.append({"identifier": h["identifier"],
+                           "score": score,
+                           "reasons": e["reasons"] if e else
+                           ["no determination recorded"]})
+        else:
+            admitted.append(h)
+    admitted_fetched = fetched
+    if fetched:
+        e = determinations.get(fetched[0]["identifier"])
+        if not e or e["score"] <= 0:
+            admitted_fetched = None
+
     lines = [f"# Packet — {question}", ""]
     lines.append("## From the house record (Dot, originals only)")
     lines.append(dot_text if dot_text else "_(Dot returned nothing.)_")
     lines.append("")
     lines.append("## From the open record (archive.org, Ferry discipline)")
-    if hits:
-        for h in hits:
+    if admitted:
+        for h in admitted:
             lines.append(
                 f"- {h['identifier']} — {h['title']} — {h['creator']} — {h['date']}")
     else:
         lines.append("_(No hits.)_")
-    if fetched:
-        hit, receipt = fetched
+    if admitted_fetched:
+        hit, receipt = admitted_fetched
         text = (Path(custody) / hit["identifier"] / "full_text.txt").read_text(
             errors="replace")
         lines.append("")
@@ -134,7 +171,7 @@ def build_packet(question, dot_text, hits, fetched, custody):
             lines.append(f"…[packet carries the first {PACKET_TEXT_CAP} of "
                          f"{len(text)} chars; the whole original is in custody]")
     lines.append("")
-    return "\n".join(lines)
+    return "\n".join(lines), admitted_fetched, barred
 
 
 def ask(question, use_dot=True, use_archive=True):
@@ -151,7 +188,8 @@ def ask(question, use_dot=True, use_archive=True):
         hits, ranked, fetched, archive_query, fetch_failures = \
             gather_open(sorted_q, custody)
 
-    packet = build_packet(question, dot_text, hits, fetched, custody)
+    packet, admitted_fetched, barred = build_packet(
+        question, dot_text, hits, ranked, fetched, custody)
     (run_dir / "packet.md").write_text(packet)
 
     brief = (
@@ -167,8 +205,8 @@ def ask(question, use_dot=True, use_archive=True):
     # from the packet, source named, the debate's draft checked against
     # the packet quote by quote.
     fetched_text, source_label = "", ""
-    if fetched:
-        hit, receipt = fetched
+    if admitted_fetched:
+        hit, receipt = admitted_fetched
         fetched_text = (custody / hit["identifier"] / "full_text.txt").read_text(
             errors="replace")
         source_label = (f"archive.org — {hit['identifier']} — {hit['title']} "
@@ -192,6 +230,7 @@ def ask(question, use_dot=True, use_archive=True):
         "determination": [{"identifier": e["hit"]["identifier"],
                            "score": e["score"], "reasons": e["reasons"]}
                           for e in ranked],
+        "barred": barred,
         "archive_fetched": fetched[1] if fetched else None,
         "fetch_failures": fetch_failures,
         "packet_sha256": hashlib.sha256(packet.encode()).hexdigest(),

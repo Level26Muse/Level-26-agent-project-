@@ -1,0 +1,124 @@
+{
+  "question": "What did Karl Jansky eat for breakfast on the morning he first detected the static from the Milky Way?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T034822Z",
+  "when": "20270101T034822Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Karl Jansky",
+      "Milky Way"
+    ],
+    "terms": [
+      "karl",
+      "jansky",
+      "eat",
+      "breakfast",
+      "morning",
+      "he",
+      "first",
+      "detected",
+      "static",
+      "milky",
+      "way"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Karl Jansky Milky Way",
+  "archive_hits": [
+    "arxiv-1703.06551",
+    "arxiv-1601.03427",
+    "arxiv-1507.07613",
+    "arxiv-1401.1215"
+  ],
+  "determination": [
+    {
+      "identifier": "arxiv-1703.06551",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "arxiv-1601.03427",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "arxiv-1507.07613",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "arxiv-1401.1215",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "arxiv-1703.06551",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "arxiv-1601.03427",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "arxiv-1507.07613",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "arxiv-1401.1215",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "arxiv-1507.07613",
+    "title": "A Stacked Search for Intermediate-Mass Black Holes in 337 Extragalactic Star Clusters",
+    "source": "https://archive.org/details/arxiv-1507.07613",
+    "fetched_at": "2027-01-01T03:48:40.266734+00:00",
+    "files": [
+      {
+        "name": "1507.07613_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/arxiv-1507.07613/1507.07613_djvu.txt",
+        "bytes": 35566,
+        "sha256": "fb4a0577bddb40047ac7959819129525dda318d9a38ec89fa272c40ac50c53c3"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "arxiv-1703.06551",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "arxiv-1601.03427",
+      "error": "no open text file"
+    }
+  ],
+  "packet_sha256": "195ca51805280e755aa5a1716f027085af996c507faa6e1b5997777f7554b9ab",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

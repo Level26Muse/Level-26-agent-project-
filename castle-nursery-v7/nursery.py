@@ -2172,6 +2172,36 @@ def _execution_path(promo_groups, eligible_groups, requests,
     bare key of one of the group's pairs -- directly shared, never
     through a bridge, so a caller two hops from a root (sharing
     only a full key with a bridge spelling) holds no power here.
+
+    Section 9 -- the association actor (Patrick's ruling,
+    Dec 31, 2026, on the keeper's leans in S9-BUILD.md). This
+    helper already behaves as the ruling states; the build
+    states and pins the behaviour, and creates no new power:
+    (i) the association actor at this door is a root group
+        acting as a unit through its own keys only -- an actor
+        belongs to a group iff its bare key is directly the
+        bare key of one of the group's pairs, the membership
+        test above and no other;
+    (ii) no evidence structure holds execution power here:
+        associations (contests pointers and their kin) carry
+        their actor in their own structures, hold and speak,
+        and never execute an ending -- no path counts a
+        request or an act in an association's name toward an
+        ending, and a call under such a name completes no
+        path and files nothing;
+    (iii) nothing widens: paths (a)/(b)/(c) and the recusal
+        above stand exactly as stated, for every actor;
+    (iv) a refused execution files in the member's own name:
+        a root caller whose call completes no path files its
+        request under its own label, the keeper's refused
+        call raises, and no request record is created in an
+        association's name, on the live road or in replay
+        (replay reads the same filed requests through this
+        same helper).
+    The direct-key rule above is section 9's named exception
+    to key equivalence: a bridge spelling is the same key for
+    standing and conflict-line checks, never for ending a
+    claim. Authority cannot be laundered through a spelling.
     Returns "a", "b", "c" or None."""
     actor_bare, actor_full = actor_keys
     actor_is_keeper = actor_full == KEEPER
