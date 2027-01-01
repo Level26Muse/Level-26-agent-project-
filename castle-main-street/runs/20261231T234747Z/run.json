@@ -1,0 +1,32 @@
+{
+  "question": "Who wrote Frankenstein, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20261231T234747Z",
+  "when": "20261231T234747Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "dot_used": true,
+  "archive_hits": [
+    "1915-09-02-weekly-jeffersonian-by-tom-watson-volume-12-number-35-pages-12-thomson-georgia",
+    "Park_Place_Congregational_UCC-CBNP_Mondayb6dy9",
+    "movies_20191031",
+    "monsterstoryofyo0000arno",
+    "3d0g_218b_Factactics"
+  ],
+  "archive_fetched": {
+    "identifier": "1915-09-02-weekly-jeffersonian-by-tom-watson-volume-12-number-35-pages-12-thomson-georgia",
+    "title": "1915 09 02 Weekly Jeffersonian By Tom Watson Volume 12 Number 35 Pages 12 Thomson Georgia",
+    "source": "https://archive.org/details/1915-09-02-weekly-jeffersonian-by-tom-watson-volume-12-number-35-pages-12-thomson-georgia",
+    "fetched_at": "2026-12-31T23:47:55.180987+00:00",
+    "files": [
+      {
+        "name": "1915-09-02-weekly-jeffersonian-by-tom-watson-volume-12-number-35-pages-12-thomson-georgia_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/1915-09-02-weekly-jeffersonian-by-tom-watson-volume-12-number-35-pages-12-thomson-georgia/1915-09-02-weekly-jeffersonian-by-tom-watson-volume-12-number-35-pages-12-thomson-georgia_djvu.txt",
+        "bytes": 131356,
+        "sha256": "bf56fafd39a92ab506f6d104fe9d79202c9e14800ad0df15b47eb0a8fa0db790"
+      }
+    ]
+  },
+  "packet_sha256": "59fe4c02e568c676fe39a7588c2552b7206e46b6f8c7716a10a5e03bba799932",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

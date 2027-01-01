@@ -1,0 +1,93 @@
+{
+  "question": "Who wrote Frankenstein, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T000037Z",
+  "when": "20270101T000037Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "frankenstein",
+      "year",
+      "first",
+      "published",
+      "mary shelley",
+      "1818"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "wrote frankenstein year first published mary shelley 1818",
+  "archive_hits": [
+    "monsterstoryofyo0000arno",
+    "identity_202411",
+    "thingiverse-3769324",
+    "romantic-horses",
+    "mary-shelley-9481497-2-raw"
+  ],
+  "determination": [
+    {
+      "identifier": "monsterstoryofyo0000arno",
+      "score": 5,
+      "reasons": [
+        "title carries taught term 'mary shelley' (+5)"
+      ]
+    },
+    {
+      "identifier": "identity_202411",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "thingiverse-3769324",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "romantic-horses",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "mary-shelley-9481497-2-raw",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": null,
+  "fetch_failures": [
+    {
+      "identifier": "monsterstoryofyo0000arno",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "identity_202411",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "thingiverse-3769324",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "romantic-horses",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "mary-shelley-9481497-2-raw",
+      "error": "no open text file"
+    }
+  ],
+  "packet_sha256": "bd94dc66ca46257e52245df9a788156d4cbd9078b042b75b383ea65c920176c6",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

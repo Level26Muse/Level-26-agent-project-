@@ -1,0 +1,99 @@
+{
+  "question": "Who wrote Frankenstein, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T000253Z",
+  "when": "20270101T000253Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "frankenstein",
+      "year",
+      "first",
+      "published",
+      "mary shelley",
+      "1818"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "mary shelley",
+  "archive_hits": [
+    "isbn_9781592243648",
+    "isbn_9781402734366",
+    "in.ernet.dli.2015.235057",
+    "passion00morg",
+    "hotchocolateform00ford"
+  ],
+  "determination": [
+    {
+      "identifier": "isbn_9781402734366",
+      "score": 2,
+      "reasons": [
+        "title carries term 'frankenstein' (+2)"
+      ]
+    },
+    {
+      "identifier": "isbn_9781592243648",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "in.ernet.dli.2015.235057",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "passion00morg",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "hotchocolateform00ford",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "in.ernet.dli.2015.235057",
+    "title": "The Letters Of Mary W. Shelley Vol-i",
+    "source": "https://archive.org/details/in.ernet.dli.2015.235057",
+    "fetched_at": "2027-01-01T00:03:20.604349+00:00",
+    "files": [
+      {
+        "name": "2015.235057.The-Letters_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/in.ernet.dli.2015.235057/2015.235057.The-Letters_djvu.txt",
+        "bytes": 1227846,
+        "sha256": "3909aa535fde55fa4b0933ba330d121752e44235789567116be603892024496f"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "monsterstoryofyo0000arno",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "isbn_9781402734366",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "isbn_9781592243648",
+      "error": "HTTP Error 403: Forbidden"
+    }
+  ],
+  "packet_sha256": "c3bc97c8be9e1c8d519b937e80648b5edfeafcc5c9796783064e7939b2936b4e",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

@@ -1,0 +1,49 @@
+{
+  "question": "What did Karl Jansky discover in 1931?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20261231T235440Z",
+  "when": "20261231T235440Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "dated-fact",
+    "years": [
+      "1931"
+    ],
+    "phrases": [],
+    "names": [
+      "Karl Jansky"
+    ],
+    "terms": [
+      "karl",
+      "jansky",
+      "discover",
+      "1931"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Karl Jansky",
+  "archive_hits": [
+    "arxiv-1209.1626",
+    "ChinaXiv-202302.00241V1",
+    "arxiv-1502.05066",
+    "223-sternengeschicht",
+    "arxiv-1602.02534"
+  ],
+  "archive_fetched": {
+    "identifier": "arxiv-1209.1626",
+    "title": "Precise Identifications of Submillimeter Galaxies: Measuring the History  of Massive Star-Forming Galaxies to z>5",
+    "source": "https://archive.org/details/arxiv-1209.1626",
+    "fetched_at": "2026-12-31T23:54:50.713771+00:00",
+    "files": [
+      {
+        "name": "1209.1626_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/arxiv-1209.1626/1209.1626_djvu.txt",
+        "bytes": 103169,
+        "sha256": "721ea555c5052e8c3e97c48d0365f6fafd98b9a8e682b41958af04ceb9db2023"
+      }
+    ]
+  },
+  "packet_sha256": "f9ba21e7546899d06146b5ea1521b4fa39a01a793218ba803f6fe77d9698f945",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

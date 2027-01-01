@@ -1,0 +1,113 @@
+{
+  "question": "Who wrote Frankenstein, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T000103Z",
+  "when": "20270101T000103Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "frankenstein",
+      "year",
+      "first",
+      "published",
+      "mary shelley",
+      "1818"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "wrote",
+  "archive_hits": [
+    "Footsteps_457",
+    "First_Unitarian_Universalist_Society_of_Burlington-2012_10_07_2Sermon",
+    "FatBurnFiles",
+    "6wre7af9b2nx8cczrbvenxejzepai4vuxvdoqgje",
+    "Boise_Unitarian_Universalist_F-BUUF_sermon_20090322"
+  ],
+  "determination": [
+    {
+      "identifier": "Footsteps_457",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "First_Unitarian_Universalist_Society_of_Burlington-2012_10_07_2Sermon",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "FatBurnFiles",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "6wre7af9b2nx8cczrbvenxejzepai4vuxvdoqgje",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "Boise_Unitarian_Universalist_F-BUUF_sermon_20090322",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": null,
+  "fetch_failures": [
+    {
+      "identifier": "monsterstoryofyo0000arno",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "identity_202411",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "thingiverse-3769324",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "romantic-horses",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "mary-shelley-9481497-2-raw",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "Footsteps_457",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "First_Unitarian_Universalist_Society_of_Burlington-2012_10_07_2Sermon",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "FatBurnFiles",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "6wre7af9b2nx8cczrbvenxejzepai4vuxvdoqgje",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "Boise_Unitarian_Universalist_F-BUUF_sermon_20090322",
+      "error": "no open text file"
+    }
+  ],
+  "packet_sha256": "4cac7d290aa8e03f0bf206e6435f64c4f421bee47557026e03bb369eea728736",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

@@ -1,0 +1,28 @@
+{
+  "question": "What did Karl Jansky discover in 1931?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20261231T235417Z",
+  "when": "20261231T235417Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "dated-fact",
+    "years": [
+      "1931"
+    ],
+    "phrases": [],
+    "names": [
+      "Karl Jansky"
+    ],
+    "terms": [
+      "karl",
+      "jansky",
+      "discover",
+      "1931"
+    ]
+  },
+  "dot_used": true,
+  "archive_hits": [],
+  "archive_fetched": null,
+  "packet_sha256": "338ce4c79fa0c17e6a67c613257732179a0cd502be8b049aad2dc620fca9394a",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

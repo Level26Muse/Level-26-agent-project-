@@ -1,0 +1,133 @@
+{
+  "question": "Who wrote Frankenstein, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T000134Z",
+  "when": "20270101T000134Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "frankenstein",
+      "year",
+      "first",
+      "published",
+      "mary shelley",
+      "1818"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "frankenstein",
+  "archive_hits": [
+    "pjtfuxnudhde3gzhd7k8wygy29zo4l9ydj9owae1",
+    "2a0bfnqjio5sk6zbngp9pc2mtmun19htydegrhmi",
+    "aedudzopcwwhrv0t9yoivzed8uwnobcosgaxhmez",
+    "b7qnirb6wx2m5uip5mse4vgqm4x26enadtdpbatw",
+    "funny_or_die_video_2c2e2a5706"
+  ],
+  "determination": [
+    {
+      "identifier": "pjtfuxnudhde3gzhd7k8wygy29zo4l9ydj9owae1",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "2a0bfnqjio5sk6zbngp9pc2mtmun19htydegrhmi",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "aedudzopcwwhrv0t9yoivzed8uwnobcosgaxhmez",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "b7qnirb6wx2m5uip5mse4vgqm4x26enadtdpbatw",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "funny_or_die_video_2c2e2a5706",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": null,
+  "fetch_failures": [
+    {
+      "identifier": "monsterstoryofyo0000arno",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "identity_202411",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "thingiverse-3769324",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "romantic-horses",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "mary-shelley-9481497-2-raw",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "nx7cbapy8tdbjeozdj17h2ruxzoeipvegokogmqr",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "seoerzcvhgorrc7jtkge4sfwaaitmq8adxohtirg",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "N1BOS_20260218_213000",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "identifier": "2a0bfnqjio5sk6zbngp9pc2mtmun19htydegrhmi",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "github.com-nodejs-node_-_2020-10-24_14-28-45",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "pjtfuxnudhde3gzhd7k8wygy29zo4l9ydj9owae1",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "2a0bfnqjio5sk6zbngp9pc2mtmun19htydegrhmi",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "aedudzopcwwhrv0t9yoivzed8uwnobcosgaxhmez",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "b7qnirb6wx2m5uip5mse4vgqm4x26enadtdpbatw",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "funny_or_die_video_2c2e2a5706",
+      "error": "no open text file"
+    }
+  ],
+  "packet_sha256": "c46e97367fe31fb10e123c91837a404edafbb91532a6a9e8d66b1e284b2aed6a",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

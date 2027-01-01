@@ -1,0 +1,12 @@
+{
+  "question": "Who wrote Frankenstein, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20261231T234717Z",
+  "when": "20261231T234717Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "dot_used": true,
+  "archive_hits": [],
+  "archive_fetched": null,
+  "packet_sha256": "2e839e6735db03b7a2b9fa23ab65247bcf68a0db906e430bed9dc590d52f8f0c",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}
