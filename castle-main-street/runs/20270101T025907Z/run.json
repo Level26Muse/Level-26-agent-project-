@@ -1,0 +1,77 @@
+{
+  "question": "Who wrote Dracula, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T025907Z",
+  "when": "20270101T025907Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "dracula",
+      "year",
+      "first",
+      "published"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "wrote dracula year first published",
+  "archive_hits": [
+    "hall-manly-palmer-1901-1990",
+    "whatdidweusebefo0000thom",
+    "the-unexplained-part-157-optimized-pdf"
+  ],
+  "determination": [
+    {
+      "identifier": "hall-manly-palmer-1901-1990",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "whatdidweusebefo0000thom",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "the-unexplained-part-157-optimized-pdf",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "the-unexplained-part-157-optimized-pdf",
+    "title": "The Unexplained: Mysteries Of Mind Space & Time Part 157",
+    "source": "https://archive.org/details/the-unexplained-part-157-optimized-pdf",
+    "fetched_at": "2027-01-01T02:59:17.180806+00:00",
+    "files": [
+      {
+        "name": "The Unexplained Part 157 Optimized PDF_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/the-unexplained-part-157-optimized-pdf/The%20Unexplained%20Part%20157%20Optimized%20PDF_djvu.txt",
+        "bytes": 285757,
+        "sha256": "4eb2b854fd2c9b548904ae89bff6f7fceeeda7719df0dd9850ff27a45fbcd9f6"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "hall-manly-palmer-1901-1990",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "whatdidweusebefo0000thom",
+      "error": "HTTP Error 403: Forbidden"
+    }
+  ],
+  "packet_sha256": "59962ce271f51d09aa5491cc0a047f6a2cdbeab9de1520499f88fa640cbced9e",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

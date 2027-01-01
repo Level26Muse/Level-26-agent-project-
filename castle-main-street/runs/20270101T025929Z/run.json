@@ -1,0 +1,79 @@
+{
+  "question": "Who wrote The Scarlet Letter, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T025929Z",
+  "when": "20270101T025929Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "The Scarlet Letter"
+    ],
+    "terms": [
+      "wrote",
+      "scarlet",
+      "letter",
+      "year",
+      "first",
+      "published"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "The Scarlet Letter wrote scarlet letter year first published",
+  "archive_hits": [
+    "cia-readingroom-document-00872666",
+    "colloidal-silver-the-universal-germicide-nexus-magazine-article-dec-1996",
+    "cia-readingroom-document-05460669",
+    "english-mechanic-and-world-of-science"
+  ],
+  "determination": [
+    {
+      "identifier": "cia-readingroom-document-00872666",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "colloidal-silver-the-universal-germicide-nexus-magazine-article-dec-1996",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-05460669",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "english-mechanic-and-world-of-science",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "cia-readingroom-document-00872666",
+    "title": "CIA Reading Room 00872666: (EST PUB DATE) A CLASSIC CASE OF DECEPTION",
+    "source": "https://archive.org/details/cia-readingroom-document-00872666",
+    "fetched_at": "2027-01-01T02:59:36.568031+00:00",
+    "files": [
+      {
+        "name": "00872666_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/cia-readingroom-document-00872666/00872666_djvu.txt",
+        "bytes": 68996,
+        "sha256": "77210d85a90a80e253c35bfebb10798eaf1c9481026ca22b06818a526e01a3b2"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "5cf8fb92b9890238c7f5c9045b727737218bdd08477ff48281816a5455186647",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

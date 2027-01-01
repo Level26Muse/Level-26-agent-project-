@@ -1,0 +1,111 @@
+{
+  "question": "What colour were the curtains in Bram Stoker's room while he was writing Dracula?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T030030Z",
+  "when": "20270101T030030Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Bram Stoker"
+    ],
+    "terms": [
+      "colour",
+      "curtains",
+      "bram",
+      "stoker's",
+      "room",
+      "while",
+      "he",
+      "writing",
+      "dracula"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "title:(curtains)",
+  "archive_hits": [
+    "shower-curtains-dubai-stylish-and-custom-bathroom-solutions",
+    "gov.uscourts.nyed.439610",
+    "curtainsblindspr0000unse",
+    "curtainsdraperie0000unse_m9o9",
+    "curtainfabricsel0000bake"
+  ],
+  "determination": [
+    {
+      "identifier": "shower-curtains-dubai-stylish-and-custom-bathroom-solutions",
+      "score": 2,
+      "reasons": [
+        "title carries term 'curtains' (+2)"
+      ]
+    },
+    {
+      "identifier": "gov.uscourts.nyed.439610",
+      "score": 2,
+      "reasons": [
+        "title carries term 'curtains' (+2)"
+      ]
+    },
+    {
+      "identifier": "curtainsblindspr0000unse",
+      "score": 2,
+      "reasons": [
+        "title carries term 'curtains' (+2)"
+      ]
+    },
+    {
+      "identifier": "curtainsdraperie0000unse_m9o9",
+      "score": 2,
+      "reasons": [
+        "title carries term 'curtains' (+2)"
+      ]
+    },
+    {
+      "identifier": "curtainfabricsel0000bake",
+      "score": 2,
+      "reasons": [
+        "title carries term 'curtains' (+2)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "shower-curtains-dubai-stylish-and-custom-bathroom-solutions",
+    "title": "Shower Curtains Dubai \u2013 Stylish And Custom Bathroom Solutions",
+    "source": "https://archive.org/details/shower-curtains-dubai-stylish-and-custom-bathroom-solutions",
+    "fetched_at": "2027-01-01T03:01:04.799138+00:00",
+    "files": [
+      {
+        "name": "Shower Curtains Dubai \u2013 Stylish and Custom Bathroom Solutions_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/shower-curtains-dubai-stylish-and-custom-bathroom-solutions/Shower%20Curtains%20Dubai%20%E2%80%93%20Stylish%20and%20Custom%20Bathroom%20Solutions_djvu.txt",
+        "bytes": 6580,
+        "sha256": "283abbd233d9215323c72ad539fb5dad028e31863ec09fd5fe85fc414d862efd"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "bramstokerbedsid0000stok",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "identifier": "cursedinactbrams0000buck",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "Dracula_561",
+      "error": "no open text file"
+    },
+    {
+      "identifier": "bwb_C0-BOY-883",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "devilswakenovel0000barn",
+      "error": "HTTP Error 401: Unauthorized"
+    }
+  ],
+  "packet_sha256": "20cf159e680a7883f8be579c0e4936ed42feffe5d8142e48b2bf8dd2ee05661a",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

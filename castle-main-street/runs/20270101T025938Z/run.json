@@ -1,0 +1,57 @@
+{
+  "question": "What ship did Charles Darwin sail on during his voyage of discovery?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T025938Z",
+  "when": "20270101T025938Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Charles Darwin"
+    ],
+    "terms": [
+      "ship",
+      "charles",
+      "darwin",
+      "sail",
+      "during",
+      "his",
+      "voyage",
+      "discovery"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Charles Darwin ship charles darwin sail during his voyage discovery",
+  "archive_hits": [
+    "ExtrasensoryPerceptionResearchFinding"
+  ],
+  "determination": [
+    {
+      "identifier": "ExtrasensoryPerceptionResearchFinding",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "ExtrasensoryPerceptionResearchFinding",
+    "title": "Notes on the Paranormal",
+    "source": "https://archive.org/details/ExtrasensoryPerceptionResearchFinding",
+    "fetched_at": "2027-01-01T02:59:45.371238+00:00",
+    "files": [
+      {
+        "name": "Extrasensory_Perception_Research_Finding_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/ExtrasensoryPerceptionResearchFinding/Extrasensory_Perception_Research_Finding_djvu.txt",
+        "bytes": 629513,
+        "sha256": "c1687a8e573940ee16e1b0d0a3322d81ce1ff2272f1bfabcae2f5f6a066d3b17"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "17f804196165ffcaa32e1842d1fb0db9843fd018f1994843c5c5565b085b05cc",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

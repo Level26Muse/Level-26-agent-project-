@@ -1,0 +1,336 @@
+FROZEN TEST RUNS — started 2026-12-31T20:59:07-06:00
+
+=== Q1: Who wrote Dracula, and in what year was it first published?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T025907Z]
+# Answer — Who wrote Dracula, and in what year was it first published?
+
+From the record, in its own words:
+
+> ramid power 872 
+retro PK 2779 
+and right brain 3091, 
+3091 
+Doyle, Sir Arthur Conan 
+472, 485, 486, 2376 
+afterlife 1053 
+Cottingley fairies 382-3, 
+382, 415-16, 477, 435, 
+437, 2163, 2318-20, 
+2339-40 
+and Houdini 2521-2, 
+2522, 2523, 2550-53, 
+2550 
+Mary Celeste 994, 995 
+moving coffins 853 
+parapsychology research 
+838 
+
+
+Doyle, Charles Altramont 
+2320 
+Doyle, Lady 2522, 2522 
+Doyle, Richard 7243 
+Dracula, Count 
+based on Vlad Dracula 
+1035, 7036 
+in fiction 1034-7, 1078, 
+1078 
+dragon 361-5, 386-9, 
+410-13 see a/so earth 
+energy 
+and astronomy 413 
+in bestiaries 388, 389 
+in churches 412,
+
+Source: archive.org — the-unexplained-part-157-optimized-pdf — The Unexplained: Mysteries Of Mind Space & Time Part 157 (receipt sha256 4eb2b854fd2c…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q2: Who wrote The Time Machine, and in what year was it first published?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T025919Z]
+# Answer — Who wrote The Time Machine, and in what year was it first published?
+
+Not in the record: the packet gathered for this question carries no passage that answers it. That is the answer the street can stand behind.
+(Gathered and checked: archive.org — 1913-august-09-atlanta-constitution-14-pages-georgia — 1913 August 09 Atlanta Constitution 14 Pages Georgia (receipt sha256 a4bbf7f5c599…))
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q3: Who wrote The Scarlet Letter, and in what year was it first published?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T025929Z]
+# Answer — Who wrote The Scarlet Letter, and in what year was it first published?
+
+From the record, in its own words:
+
+> went wild. It was the first good news after three months of 
+national trauma. ... The maple leaf [Canadian flag] was flown in Oklahoma City, in 
+Livonia, Michigan, and in a hundred other American towns and cities. Billboards sprang up 
+throughout the American countryside with giant letters that spelled Thank You, Canada. A 
+major US bank bought a full-page ad in The New York Times to commemorate the 
+Canadian deed. 
+
+
+Jerome took out an ad in his local Burbank paper which said, "Thanks, Canada, we needed that..." 
+
+
+Ken Taylor became an instant hero. He was described as "the Scarlet Pimpernel
+
+Source: archive.org — cia-readingroom-document-00872666 — CIA Reading Room 00872666: (EST PUB DATE) A CLASSIC CASE OF DECEPTION (receipt sha256 77210d85a90a…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q4: What ship did Charles Darwin sail on during his voyage of discovery?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T025938Z]
+# Answer — What ship did Charles Darwin sail on during his voyage of discovery?
+
+From the record, in its own words:
+
+> completely  identified 
+playing  cards  on  91%  of  his  confidence  calls  as  compared  to  only  4%  of  his 
+other  calls.  (Even  the  4%  was  significantly  above  chance.)  Delmore  made 
+confidence  calls  on  only  8%  of  his  trials.  Another  “high-scoring”  subject, 
+Carlo  Marchesi,  failed  to  reveal  significant  ESP  scoring  on  confidence 
+calls  distributed  over  180  DT  runs,  but  his  overall  scoring  at  this  stage  of 
+his  career  was  nonsignificant  (McMahan  and  Bates,  1954). 
+
+Fahler  instructed  two  subjects  under  hypnosis  to  indicate  trials  they
+
+Source: archive.org — ExtrasensoryPerceptionResearchFinding — Notes on the Paranormal (receipt sha256 c1687a8e5739…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q5: In what year did the Wright brothers first fly a powered aeroplane?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T025948Z]
+# Answer — In what year did the Wright brothers first fly a powered aeroplane?
+
+From the record, in its own words:
+
+> stone should be amended to show that the remains in Plot 6 Row 
+E Grave 4 at Aeroplane Cemetery are those of Captain Arthur Lea Harris. 
+
+
+Captain Arthur Lea Harris 
+Page 6 
+Aeroplane Cemetery 6.E.4 
+
+
+ATTACHMENT #1 
+
+
+Commonwealth War Graves Commission. Graves Registration Report Form. 
+http://archive.cloud.cwgc.org/archive/doc/doc1808230.JPG 
+
+
+
+Captain Arthur Lea Harris 
+Page 7 
+Aeroplane Cemetery 6.E.4 
+
+
+ATTACHMENT #2 
+
+
+Commonwealth War Graves Commission. Concentration of Graves (Exhumations and Reburials) Burial 
+Return. http://archive.cloud.cwgc.org/archive/doc/doc2150381.JPG 
+
+
+
+Capta
+
+Source: archive.org — CaptainHarrisAeroplaneCemeteryYpresPlot6RowEGrave4 — Captain Harris Aeroplane Cemetery Ypres Plot 6 Row E Grave 4 (receipt sha256 9ad0c29c03eb…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q6: What did Karl Jansky eat for breakfast on the morning he first detected the static from the Milky Way?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T030008Z]
+# Answer — What did Karl Jansky eat for breakfast on the morning he first detected the static from the Milky Way?
+
+From the record, in its own words:
+
+> iate-mass black holes (IMBHs) with masses Mbh 
+10 5 M 0 . To investigate this prediction, we used 264 s of 5.5 GHz data from the 
+Karl G. Jansky Very Large Array (VLA) to search for the radiative signatures of 
+IMBH accretion from 337 candidate clusters in an image spanning 492" (26 kpc) 
+with a resolution of O'MO (22 pc). None of the individual clusters are detected, 
+nor are weighted-mean image stacks of the 311 old clusters, the 26 intermediate- 
+age clusters, and the 20 clusters with stellar masses M* > 7.5 x 10 5 M 0 . The 
+clusters thus lack radio analogs of HLX-1, a strong IMBH candidat
+
+Source: archive.org — arxiv-1507.07613 — A Stacked Search for Intermediate-Mass Black Holes in 337 Extragalactic Star Clusters (receipt sha256 fb4a0577bddb…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q7: What colour were the curtains in Bram Stoker's room while he was writing Dracula?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T030030Z]
+# Answer — What colour were the curtains in Bram Stoker's room while he was writing Dracula?
+
+From the record, in its own words:
+
+> Shower Curtains Dubai – Stylish and 
+Practical Bathroom Curtain Solutions 
+
+
+A well-designed bathroom should offer comfort, privacy, and a clean appearance. Every detail 
+contributes to the overall atmosphere, including bathroom accessories and window coverings. 
+Shower curtains are a simple yet effective way to improve bathroom functionality while adding a 
+decorative touch. 
+
+
+For apartments, villas, hotels, and other properties, choosing suitable shower curtains in Dubai 
+can help create a more organised and attractive bathroom. With different colours, patterns, 
+materials, and designs avai
+
+Source: archive.org — shower-curtains-dubai-stylish-and-custom-bathroom-solutions — Shower Curtains Dubai – Stylish And Custom Bathroom Solutions (receipt sha256 283abbd233d9…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q8: What was Nikola Tesla thinking about at 3 a.m. on his fiftieth birthday?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T030106Z]
+# Answer — What was Nikola Tesla thinking about at 3 a.m. on his fiftieth birthday?
+
+From the record, in its own words:
+
+> he evils of the present economic system, we see-and the 
+worker knows it full well-that their essence lies in the forced necessity of the worker to sell his 
+labor power. Not having the wherewithal to live for the next fortnight, and being prevented by the 
+State from using his labor power without selling it to someone, the worker sells himself to the one 
+who undertakes to give him work; he renounces the benefits his labor might bring him in; he 
+abandons the lion's share of what he produces to his employer; he even abdicates his liberty; he 
+renounces his right to make his opinion heard on t
+
+Source: archive.org — anarchism-its-philosophy-and-ideal-peter-krapotkin-berserker-books — Anarchism Its Philosophy And Ideal (Peter Krapotkin_Berserker Books) (receipt sha256 084b1d8f460d…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q9: When did Mary Shelley write Dracula?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T030124Z]
+# Answer — When did Mary Shelley write Dracula?
+
+From the record, in its own words:
+
+> FRANKENSTEIN | 
+
+
+PENETRATING THE SECRETS OF NATURE 
+
+
+October 31, 1997—August 15, 1998 
+
+
+Nationa. Liprary OF MEDICINE 
+NarionaL INSTITUTES OF HEALTH 
+8600 RocKVILLE PIKE 
+
+Brerurspa, MARYLAND 
+
+
+Mary Shelley, author of Frankenstein; or, The Modern Prometheus 
+
+
+Corbis-Bettmann 
+
+
+On a dark and stormy night nearly two hundred years 
+ago, nineteen-year-old Mary Shelley accepted a challenge 
+to compose a ghost story—a story so horrific the world 
+would never be the same again. 
+
+
+First published anonymously in 1818 as Frankenstein; or; 
+The Modern Prometheus, Shelley’s story is a richly Gothic
+
+Source: archive.org — 9918680488806676.nlm.nih.gov — Frankenstein : penetrating the secrets of nature, October 31, 1997--August 15, 1998 (receipt sha256 f4a2d9b4eb2f…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+=== Q10: In what year did Thomas Edison invent the telephone?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T030135Z]
+# Answer — In what year did Thomas Edison invent the telephone?
+
+From the record, in its own words:
+
+> the United States, of course, 
+received the thousands of dollars of Soviet funds paid to the 
+loyal American. 
+
+In June, 1953, after pleading guilty to an espionage 
+indictment, Ponger was sentenced to a prison term of from five 
+to fifteen years, while Verber received a sentence of from three 
+years, four months, to ten years. Novikov, who was named in 
+the indictment as a co-conspirator, was declared personal non 
+grata and returned to the Soviet Union. 
+
+
+J. Edgar Hoover 
+in Masters of Deceit 
+
+
+Winter 1989 
+
+
+Declassified and Approved For Release 2012/05/25 : CIA-RDP99-01448R000401580001-0
+
+Source: archive.org — cia-readingroom-document-cia-rdp99-01448r000401580001-0 — CIA Reading Room cia-rdp99-01448r000401580001-0: GEORGE HERBERT WALKER BUSH (receipt sha256 f2e52a6e1723…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+[exit 0]
+
+ALL RUNS DONE 2026-12-31T21:01:42-06:00

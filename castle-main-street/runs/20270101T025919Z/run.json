@@ -1,0 +1,87 @@
+{
+  "question": "Who wrote The Time Machine, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T025919Z",
+  "when": "20270101T025919Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "The Time Machine"
+    ],
+    "terms": [
+      "wrote",
+      "time",
+      "machine",
+      "year",
+      "first",
+      "published"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "The Time Machine wrote time machine year first published",
+  "archive_hits": [
+    "1913-august-09-atlanta-constitution-14-pages-georgia",
+    "screenshot-20260924-150106-1",
+    "cia-readingroom-document-cia-rdp90m00005r001300010011-0",
+    "cia-readingroom-document-cia-rdp87m00539r001301650002-1",
+    "cia-readingroom-document-cia-rdp83-00415r005600050002-2"
+  ],
+  "determination": [
+    {
+      "identifier": "1913-august-09-atlanta-constitution-14-pages-georgia",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "screenshot-20260924-150106-1",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp90m00005r001300010011-0",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp87m00539r001301650002-1",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp83-00415r005600050002-2",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "1913-august-09-atlanta-constitution-14-pages-georgia",
+    "title": "1913 August 09 Atlanta Constitution 14 Pages Georgia",
+    "source": "https://archive.org/details/1913-august-09-atlanta-constitution-14-pages-georgia",
+    "fetched_at": "2027-01-01T02:59:28.256519+00:00",
+    "files": [
+      {
+        "name": "1913-08-09-civil-engineer-and-photographer-tell-of-making-plats-and-photos-the-atlanta-constitution_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/1913-august-09-atlanta-constitution-14-pages-georgia/1913-08-09-civil-engineer-and-photographer-tell-of-making-plats-and-photos-the-atlanta-constitution_djvu.txt",
+        "bytes": 2624,
+        "sha256": "a4bbf7f5c599cec8ad3f3e70a7319f4d115c95ce8ba17767ba2e30750a7b28e5"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "4d7fd2373d23cd735274cb76b850bf8757fd72cd3525326b5fd0d292c5955180",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

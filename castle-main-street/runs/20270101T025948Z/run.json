@@ -1,0 +1,91 @@
+{
+  "question": "In what year did the Wright brothers first fly a powered aeroplane?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T025948Z",
+  "when": "20270101T025948Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "year",
+      "wright",
+      "brothers",
+      "first",
+      "fly",
+      "powered",
+      "aeroplane"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "title:(aeroplane)",
+  "archive_hits": [
+    "topsytimgoonaero0000adam_f3o4",
+    "CaptainHarrisAeroplaneCemeteryYpresPlot6RowEGrave4",
+    "in.ernet.dli.2015.284462",
+    "aeroplan141918lond",
+    "aeroplane-spotter-v-1-n-8"
+  ],
+  "determination": [
+    {
+      "identifier": "topsytimgoonaero0000adam_f3o4",
+      "score": 2,
+      "reasons": [
+        "title carries term 'aeroplane' (+2)"
+      ]
+    },
+    {
+      "identifier": "CaptainHarrisAeroplaneCemeteryYpresPlot6RowEGrave4",
+      "score": 2,
+      "reasons": [
+        "title carries term 'aeroplane' (+2)"
+      ]
+    },
+    {
+      "identifier": "in.ernet.dli.2015.284462",
+      "score": 2,
+      "reasons": [
+        "title carries term 'aeroplane' (+2)"
+      ]
+    },
+    {
+      "identifier": "aeroplan141918lond",
+      "score": 2,
+      "reasons": [
+        "title carries term 'aeroplane' (+2)"
+      ]
+    },
+    {
+      "identifier": "aeroplane-spotter-v-1-n-8",
+      "score": 2,
+      "reasons": [
+        "title carries term 'aeroplane' (+2)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "CaptainHarrisAeroplaneCemeteryYpresPlot6RowEGrave4",
+    "title": "Captain Harris Aeroplane Cemetery Ypres Plot 6 Row E Grave 4",
+    "source": "https://archive.org/details/CaptainHarrisAeroplaneCemeteryYpresPlot6RowEGrave4",
+    "fetched_at": "2027-01-01T03:00:07.406081+00:00",
+    "files": [
+      {
+        "name": "Captain Harris Aeroplane Cemetery Ypres Plot 6 Row E Grave 4_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/CaptainHarrisAeroplaneCemeteryYpresPlot6RowEGrave4/Captain%20Harris%20Aeroplane%20Cemetery%20Ypres%20Plot%206%20Row%20E%20Grave%204_djvu.txt",
+        "bytes": 18574,
+        "sha256": "9ad0c29c03eb6659953285929a860cd80c74523b8e68e69ac1ee27314b10146f"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "topsytimgoonaero0000adam_f3o4",
+      "error": "HTTP Error 403: Forbidden"
+    }
+  ],
+  "packet_sha256": "c6b966e02c025f6f71457c3afedb141c06acbe1018c624fbce0ffa0a6c2e037e",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

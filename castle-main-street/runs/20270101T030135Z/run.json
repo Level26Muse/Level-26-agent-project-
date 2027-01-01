@@ -1,0 +1,62 @@
+{
+  "question": "In what year did Thomas Edison invent the telephone?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T030135Z",
+  "when": "20270101T030135Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Thomas Edison"
+    ],
+    "terms": [
+      "year",
+      "thomas",
+      "edison",
+      "invent",
+      "telephone"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Thomas Edison year thomas edison invent telephone",
+  "archive_hits": [
+    "cia-readingroom-document-cia-rdp99-01448r000401580001-0",
+    "profiles-in-history-historical-104s-images"
+  ],
+  "determination": [
+    {
+      "identifier": "cia-readingroom-document-cia-rdp99-01448r000401580001-0",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "profiles-in-history-historical-104s-images",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "cia-readingroom-document-cia-rdp99-01448r000401580001-0",
+    "title": "CIA Reading Room cia-rdp99-01448r000401580001-0: GEORGE HERBERT WALKER BUSH",
+    "source": "https://archive.org/details/cia-readingroom-document-cia-rdp99-01448r000401580001-0",
+    "fetched_at": "2027-01-01T03:01:41.394356+00:00",
+    "files": [
+      {
+        "name": "cia-rdp99-01448r000401580001-0_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/cia-readingroom-document-cia-rdp99-01448r000401580001-0/cia-rdp99-01448r000401580001-0_djvu.txt",
+        "bytes": 107482,
+        "sha256": "f2e52a6e17237cae72b105200113ce5f5b0fa3345c2682b566d219cd9509d5f1"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "b19f2d14e548442b848a761ccdb0febcfa6b20bf80a2ec90cb5c5c245fe5a790",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

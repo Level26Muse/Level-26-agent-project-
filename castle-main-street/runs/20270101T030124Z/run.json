@@ -1,0 +1,90 @@
+{
+  "question": "When did Mary Shelley write Dracula?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T030124Z",
+  "when": "20270101T030124Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Mary Shelley"
+    ],
+    "terms": [
+      "mary",
+      "shelley",
+      "write",
+      "dracula"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Mary Shelley",
+  "archive_hits": [
+    "9918680488806676.nlm.nih.gov",
+    "frankenstein0000shel",
+    "frankensteinchil00mary",
+    "frankensteiniout0000shel",
+    "eminentliterarys03lard"
+  ],
+  "determination": [
+    {
+      "identifier": "9918680488806676.nlm.nih.gov",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "frankenstein0000shel",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "frankensteinchil00mary",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "frankensteiniout0000shel",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "eminentliterarys03lard",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "9918680488806676.nlm.nih.gov",
+    "title": "Frankenstein : penetrating the secrets of nature, October 31, 1997--August 15, 1998",
+    "source": "https://archive.org/details/9918680488806676.nlm.nih.gov",
+    "fetched_at": "2027-01-01T03:01:33.819886+00:00",
+    "files": [
+      {
+        "name": "9918680488806676_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/9918680488806676.nlm.nih.gov/9918680488806676_djvu.txt",
+        "bytes": 6375,
+        "sha256": "f4a2d9b4eb2fe6775f1f268b365f4519c3a0eeb6f8bb5787409ca94b19a2b090"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "gothictradition0000stev",
+      "error": "HTTP Error 401: Unauthorized"
+    }
+  ],
+  "packet_sha256": "a9dde1dc69901afe9b1fd3fefcdd8efea8332e0024b735591f269106cd7f88af",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

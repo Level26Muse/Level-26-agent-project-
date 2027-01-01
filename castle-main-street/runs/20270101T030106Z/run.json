@@ -1,0 +1,101 @@
+{
+  "question": "What was Nikola Tesla thinking about at 3 a.m. on his fiftieth birthday?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T030106Z",
+  "when": "20270101T030106Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Nikola Tesla"
+    ],
+    "terms": [
+      "nikola",
+      "tesla",
+      "thinking",
+      "about",
+      "3",
+      "a.m",
+      "his",
+      "fiftieth",
+      "birthday"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Nikola Tesla",
+  "archive_hits": [
+    "bwb_S0-EEM-578",
+    "anarchism-its-philosophy-and-ideal-peter-krapotkin-berserker-books",
+    "Ch2StalinsBritishTrainingSydneyStreetSeige",
+    "principles-of-the-infinitesimal-calculus-rene-guenon-berserker-books",
+    "problemofincreas0000niko"
+  ],
+  "determination": [
+    {
+      "identifier": "bwb_S0-EEM-578",
+      "score": 9,
+      "reasons": [
+        "title carries 'Nikola Tesla' whole (+5)",
+        "title carries term 'nikola' (+2)",
+        "title carries term 'tesla' (+2)"
+      ]
+    },
+    {
+      "identifier": "problemofincreas0000niko",
+      "score": 4,
+      "reasons": [
+        "creator is 'Nikola Tesla' (+4)"
+      ]
+    },
+    {
+      "identifier": "anarchism-its-philosophy-and-ideal-peter-krapotkin-berserker-books",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "Ch2StalinsBritishTrainingSydneyStreetSeige",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "principles-of-the-infinitesimal-calculus-rene-guenon-berserker-books",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "anarchism-its-philosophy-and-ideal-peter-krapotkin-berserker-books",
+    "title": "Anarchism Its Philosophy And Ideal (Peter Krapotkin_Berserker Books)",
+    "source": "https://archive.org/details/anarchism-its-philosophy-and-ideal-peter-krapotkin-berserker-books",
+    "fetched_at": "2027-01-01T03:01:22.082522+00:00",
+    "files": [
+      {
+        "name": "Anarchism Its Philosophy and Ideal (Peter Krapotkin_Berserker Books)_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/anarchism-its-philosophy-and-ideal-peter-krapotkin-berserker-books/Anarchism%20Its%20Philosophy%20and%20Ideal%20%28Peter%20Krapotkin_Berserker%20Books%29_djvu.txt",
+        "bytes": 86730,
+        "sha256": "084b1d8f460d3e75bd6c2b2244bfa82cd12f19f4f5a8b13f9a3babadc1a213e0"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "bwb_S0-EEM-578",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "problemofincreas0000niko",
+      "error": "HTTP Error 401: Unauthorized"
+    }
+  ],
+  "packet_sha256": "34881744338a3ea14673519140dc0e74adcfc68cf57b545e01849a5481acc777",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}
