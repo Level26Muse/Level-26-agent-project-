@@ -1,0 +1,121 @@
+{
+  "question": "Who wrote Moby-Dick, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183509Z",
+  "when": "20270101T183509Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "moby-dick",
+      "year",
+      "first",
+      "published"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "wrote moby-dick year first published",
+  "archive_hits": [
+    "cia-readingroom-document-00363814",
+    "profiles-in-history-cat-34-final-1-images",
+    "breakneck-dan-wang-2025",
+    "CompendOfHistory1814",
+    "DiaryOfAMadmanAndOtherStoriesByN.V.Gogol"
+  ],
+  "determination": [
+    {
+      "identifier": "cia-readingroom-document-00363814",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "profiles-in-history-cat-34-final-1-images",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "breakneck-dan-wang-2025",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "CompendOfHistory1814",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "DiaryOfAMadmanAndOtherStoriesByN.V.Gogol",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "cia-readingroom-document-00363814",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "profiles-in-history-cat-34-final-1-images",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "breakneck-dan-wang-2025",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "CompendOfHistory1814",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "DiaryOfAMadmanAndOtherStoriesByN.V.Gogol",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "cia-readingroom-document-00363814",
+    "title": "CIA Reading Room 00363814: CONG. RECORD-HOUSE-STOKES REMARKS AND MISC HSCA MATERIAL.",
+    "source": "https://archive.org/details/cia-readingroom-document-00363814",
+    "fetched_at": "2027-01-01T18:35:17.106256+00:00",
+    "files": [
+      {
+        "name": "00363814_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/cia-readingroom-document-00363814/00363814_djvu.txt",
+        "bytes": 84406,
+        "sha256": "1d2d77172e29f99102579ea509d60eb0b8a41584e07ae995ee46bec64329e855"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "8cdb0731aebd1bd5c4799f5b8b298da9cd51342efb28cd5108583f6a6766a66a",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

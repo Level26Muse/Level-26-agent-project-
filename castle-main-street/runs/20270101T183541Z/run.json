@@ -1,0 +1,122 @@
+{
+  "question": "What is the name of the ship in Treasure Island?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183541Z",
+  "when": "20270101T183541Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Treasure Island"
+    ],
+    "terms": [
+      "name",
+      "ship",
+      "treasure",
+      "island"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Treasure Island name ship treasure island",
+  "archive_hits": [
+    "drugs-and-lies-two-agressions-against-cuba",
+    "cia-readingroom-document-cia-rdp80-00926a005300580001-4",
+    "fivegreatthrille0000macl_n3v6",
+    "CRA_1925022701",
+    "cia-readingroom-document-cia-rdp82-00039r000200010010-8"
+  ],
+  "determination": [
+    {
+      "identifier": "drugs-and-lies-two-agressions-against-cuba",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp80-00926a005300580001-4",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "fivegreatthrille0000macl_n3v6",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "CRA_1925022701",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp82-00039r000200010010-8",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "drugs-and-lies-two-agressions-against-cuba",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp80-00926a005300580001-4",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "fivegreatthrille0000macl_n3v6",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "CRA_1925022701",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp82-00039r000200010010-8",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "drugs-and-lies-two-agressions-against-cuba",
+    "title": "Drugs and Lies: Two Agressions Against Cuba",
+    "source": "https://archive.org/details/drugs-and-lies-two-agressions-against-cuba",
+    "fetched_at": "2027-01-01T18:35:48.921133+00:00",
+    "files": [
+      {
+        "name": "Drugs and Lies - Two Agressions Against Cuba_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/drugs-and-lies-two-agressions-against-cuba/Drugs%20and%20Lies%20-%20Two%20Agressions%20Against%20Cuba_djvu.txt",
+        "bytes": 203154,
+        "sha256": "57dcb3a40b9eb15698f604e693fd6c4ede732dfb2f8f9cf6feedeba207288bcd"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "47025dccb0f1b7276086d5595b5c0f767fd16bd5c2b5cd22d4b6bdae1602f24f",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

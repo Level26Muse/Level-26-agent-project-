@@ -1,0 +1,118 @@
+{
+  "question": "What colour was the ink Herman Melville used when he began writing Moby-Dick?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183631Z",
+  "when": "20270101T183631Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Herman Melville"
+    ],
+    "terms": [
+      "colour",
+      "ink",
+      "herman",
+      "melville",
+      "used",
+      "he",
+      "began",
+      "writing",
+      "moby-dick"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "title:(moby-dick)",
+  "archive_hits": [
+    "bwb_C0-APJ-223",
+    "bwb_P7-DYP-773",
+    "bwb_S0-AVZ-981",
+    "bwb_S0-EGV-085",
+    "bwb_S0-ECO-284"
+  ],
+  "determination": [
+    {
+      "identifier": "bwb_C0-APJ-223",
+      "score": 4,
+      "reasons": [
+        "creator is 'Herman Melville' (+4)"
+      ]
+    },
+    {
+      "identifier": "bwb_P7-DYP-773",
+      "score": 4,
+      "reasons": [
+        "creator is 'Herman Melville' (+4)"
+      ]
+    },
+    {
+      "identifier": "bwb_S0-AVZ-981",
+      "score": 4,
+      "reasons": [
+        "creator is 'Herman Melville' (+4)"
+      ]
+    },
+    {
+      "identifier": "bwb_S0-EGV-085",
+      "score": 4,
+      "reasons": [
+        "creator is 'Herman Melville' (+4)"
+      ]
+    },
+    {
+      "identifier": "bwb_S0-ECO-284",
+      "score": 4,
+      "reasons": [
+        "creator is 'Herman Melville' (+4)"
+      ]
+    }
+  ],
+  "barred": [],
+  "archive_fetched": null,
+  "fetch_failures": [
+    {
+      "identifier": "hermanmelville0000newt_d9e1",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "typee0000herm_n6l8",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "identifier": "bartlebyunehisto0000herm",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "cookmelvillegaug0000unse",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "ourliteraryherit00broo_0",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "identifier": "bwb_C0-APJ-223",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_P7-DYP-773",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_S0-AVZ-981",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_S0-EGV-085",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_S0-ECO-284",
+      "error": "HTTP Error 401: Unauthorized"
+    }
+  ],
+  "packet_sha256": "9347a4928d246f856f3cace7418bf98bec16969d5f5981084d5e9f55f91b29ec",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

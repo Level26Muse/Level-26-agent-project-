@@ -1,0 +1,116 @@
+{
+  "question": "In what year did Mark Twain write Frankenstein?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183855Z",
+  "when": "20270101T183855Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Mark Twain"
+    ],
+    "terms": [
+      "year",
+      "mark",
+      "twain",
+      "write",
+      "frankenstein",
+      "mary shelley",
+      "1818"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Mark Twain",
+  "archive_hits": [
+    "isbn_9789577455321",
+    "without-the-banya-we-would-perish-a-history-of-the-russian-hothouse-ethan-pollock",
+    "insects0000ward",
+    "innocentsabroad0000mark_c0m0",
+    "in.ernet.dli.2015.350995"
+  ],
+  "determination": [
+    {
+      "identifier": "innocentsabroad0000mark_c0m0",
+      "score": 4,
+      "reasons": [
+        "creator is 'Mark Twain' (+4)"
+      ]
+    },
+    {
+      "identifier": "in.ernet.dli.2015.350995",
+      "score": 4,
+      "reasons": [
+        "creator is 'Mark Twain' (+4)"
+      ]
+    },
+    {
+      "identifier": "isbn_9789577455321",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "without-the-banya-we-would-perish-a-history-of-the-russian-hothouse-ethan-pollock",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "insects0000ward",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "isbn_9789577455321",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "without-the-banya-we-would-perish-a-history-of-the-russian-hothouse-ethan-pollock",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "insects0000ward",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "in.ernet.dli.2015.350995",
+    "title": "The Adventures Of Tom Sawyer",
+    "source": "https://archive.org/details/in.ernet.dli.2015.350995",
+    "fetched_at": "2027-01-01T18:39:12.110641+00:00",
+    "files": [
+      {
+        "name": "2015.350995.The-Adventures_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/in.ernet.dli.2015.350995/2015.350995.The-Adventures_djvu.txt",
+        "bytes": 485295,
+        "sha256": "37a06415c73bbced2ba905566cafa2b962c4a9a8332d791bdf7413de3062901c"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "innocentsabroad0000mark_c0m0",
+      "error": "HTTP Error 401: Unauthorized"
+    }
+  ],
+  "packet_sha256": "ad73094820e6e4414097132465d80d5c467173e25a7313008ed5cead0774b79d",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

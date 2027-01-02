@@ -1,0 +1,120 @@
+{
+  "question": "Who wrote The Adventures of Tom Sawyer, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183518Z",
+  "when": "20270101T183518Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "The Adventures",
+      "Tom Sawyer"
+    ],
+    "terms": [
+      "wrote",
+      "adventures",
+      "tom",
+      "sawyer",
+      "year",
+      "first",
+      "published"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "The Adventures Tom Sawyer",
+  "archive_hits": [
+    "completeworksofm13twai",
+    "dli.ernet.3508",
+    "cihm_93635",
+    "geniesgiantsandw0000bind",
+    "familymarktwain00twai"
+  ],
+  "determination": [
+    {
+      "identifier": "dli.ernet.3508",
+      "score": 16,
+      "reasons": [
+        "title carries 'The Adventures' whole (+5)",
+        "title carries 'Tom Sawyer' whole (+5)",
+        "title carries term 'adventures' (+2)",
+        "title carries term 'tom' (+2)",
+        "title carries term 'sawyer' (+2)"
+      ]
+    },
+    {
+      "identifier": "cihm_93635",
+      "score": 16,
+      "reasons": [
+        "title carries 'The Adventures' whole (+5)",
+        "title carries 'Tom Sawyer' whole (+5)",
+        "title carries term 'adventures' (+2)",
+        "title carries term 'tom' (+2)",
+        "title carries term 'sawyer' (+2)"
+      ]
+    },
+    {
+      "identifier": "completeworksofm13twai",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "geniesgiantsandw0000bind",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "familymarktwain00twai",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "completeworksofm13twai",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "geniesgiantsandw0000bind",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "familymarktwain00twai",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "dli.ernet.3508",
+    "title": "The Adventures Of Tom Sawyer (1876)",
+    "source": "https://archive.org/details/dli.ernet.3508",
+    "fetched_at": "2027-01-01T18:35:30.853627+00:00",
+    "files": [
+      {
+        "name": "3508-The Adventures Of Tom Sawyer (1876)_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/dli.ernet.3508/3508-The%20Adventures%20Of%20Tom%20Sawyer%20%281876%29_djvu.txt",
+        "bytes": 478828,
+        "sha256": "14cc0360f1928e16968d08288a9e65e5370a4d04f0c0804ccfa52cece1c15a36"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "e7367a7b2a10b5bd18c7aea4d0c2764e075c8c3438fb1cf83bb63b8c73dbeda4",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

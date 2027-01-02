@@ -1,0 +1,78 @@
+{
+  "question": "When did Charles Dickens write Pride and Prejudice?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183847Z",
+  "when": "20270101T183847Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Charles Dickens"
+    ],
+    "terms": [
+      "charles",
+      "dickens",
+      "write",
+      "pride",
+      "prejudice"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "Charles Dickens charles dickens write pride prejudice",
+  "archive_hits": [
+    "how-to-read-and-what-to-read",
+    "crazyjohnbishopo0000eagl"
+  ],
+  "determination": [
+    {
+      "identifier": "how-to-read-and-what-to-read",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "crazyjohnbishopo0000eagl",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "how-to-read-and-what-to-read",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "crazyjohnbishopo0000eagl",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "how-to-read-and-what-to-read",
+    "title": "How To Read and What To Read",
+    "source": "https://archive.org/details/how-to-read-and-what-to-read",
+    "fetched_at": "2027-01-01T18:38:54.082821+00:00",
+    "files": [
+      {
+        "name": "How To Read and What To Read_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/how-to-read-and-what-to-read/How%20To%20Read%20and%20What%20To%20Read_djvu.txt",
+        "bytes": 188859,
+        "sha256": "c0cbfec5c6b1dfa250457cce9aa5918d251eb3b03c2e14afc00359d0b13a64aa"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "77f13d90a74920fe7ef00be499582c18ccd21cf98b874bd4a5a83c6c4f7478d3",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

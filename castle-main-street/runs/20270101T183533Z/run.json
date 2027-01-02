@@ -1,0 +1,62 @@
+{
+  "question": "Who wrote A Study in Scarlet, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183533Z",
+  "when": "20270101T183533Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "study",
+      "scarlet",
+      "year",
+      "first",
+      "published"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "wrote study scarlet year first published",
+  "archive_hits": [
+    "cia-readingroom-document-cia-rdp87t00787r000200180006-0"
+  ],
+  "determination": [
+    {
+      "identifier": "cia-readingroom-document-cia-rdp87t00787r000200180006-0",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "cia-readingroom-document-cia-rdp87t00787r000200180006-0",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "cia-readingroom-document-cia-rdp87t00787r000200180006-0",
+    "title": "CIA Reading Room cia-rdp87t00787r000200180006-0: DOMESTIC STRESSES IN THE USSR",
+    "source": "https://archive.org/details/cia-readingroom-document-cia-rdp87t00787r000200180006-0",
+    "fetched_at": "2027-01-01T18:35:40.324516+00:00",
+    "files": [
+      {
+        "name": "cia-rdp87t00787r000200180006-0_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/cia-readingroom-document-cia-rdp87t00787r000200180006-0/cia-rdp87t00787r000200180006-0_djvu.txt",
+        "bytes": 341726,
+        "sha256": "8f25deb9eccc89967cb6b38c4b0ed9815acbd26c9a1efa2ba22397e40e95e830"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "afdf0b4483fae6fdc8d725618d4c66baf48bd2d7b169d5c020d86fc9a8278610",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

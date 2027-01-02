@@ -1,0 +1,122 @@
+{
+  "question": "Who wrote Pride and Prejudice, and in what year was it first published?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183458Z",
+  "when": "20270101T183458Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "person-fact",
+    "years": [],
+    "phrases": [],
+    "names": [],
+    "terms": [
+      "wrote",
+      "pride",
+      "prejudice",
+      "year",
+      "first",
+      "published"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "wrote pride prejudice year first published",
+  "archive_hits": [
+    "cia-readingroom-document-cia-rdp78-03061a000400010030-5",
+    "cia-readingroom-document-cia-rdp66b00403r000300080027-3",
+    "cia-readingroom-document-00363814",
+    "cia-readingroom-document-cia-rdp60-00321r000300300009-7",
+    "alexandria-radix-2022-04-01-madison-grant-and-the-american-nation-text"
+  ],
+  "determination": [
+    {
+      "identifier": "cia-readingroom-document-cia-rdp78-03061a000400010030-5",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp66b00403r000300080027-3",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-00363814",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp60-00321r000300300009-7",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "alexandria-radix-2022-04-01-madison-grant-and-the-american-nation-text",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "cia-readingroom-document-cia-rdp78-03061a000400010030-5",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp66b00403r000300080027-3",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-00363814",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "cia-readingroom-document-cia-rdp60-00321r000300300009-7",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    },
+    {
+      "identifier": "alexandria-radix-2022-04-01-madison-grant-and-the-american-nation-text",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "cia-readingroom-document-cia-rdp78-03061a000400010030-5",
+    "title": "CIA Reading Room cia-rdp78-03061a000400010030-5: THE CATHOLIC-COMMUNIST 'DIALOGUE'",
+    "source": "https://archive.org/details/cia-readingroom-document-cia-rdp78-03061a000400010030-5",
+    "fetched_at": "2027-01-01T18:35:07.552725+00:00",
+    "files": [
+      {
+        "name": "cia-rdp78-03061a000400010030-5_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/cia-readingroom-document-cia-rdp78-03061a000400010030-5/cia-rdp78-03061a000400010030-5_djvu.txt",
+        "bytes": 84411,
+        "sha256": "e5605062303d32063cee04be7def9c4915925c1eb0b76b7b12109bb68d823621"
+      }
+    ]
+  },
+  "fetch_failures": [],
+  "packet_sha256": "6004cd42c43a90fe42151c580ce5242e1166210a326b73651dad553a986d53a0",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

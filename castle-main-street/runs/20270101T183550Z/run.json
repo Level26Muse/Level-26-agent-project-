@@ -1,0 +1,126 @@
+{
+  "question": "What did Jane Austen eat for dinner the night she finished the final draft of Pride and Prejudice?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183550Z",
+  "when": "20270101T183550Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Jane Austen"
+    ],
+    "terms": [
+      "jane",
+      "austen",
+      "eat",
+      "dinner",
+      "night",
+      "she",
+      "finished",
+      "final",
+      "draft",
+      "pride",
+      "prejudice"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "title:(prejudice)",
+  "archive_hits": [
+    "4E1803INV1060FA",
+    "americanracismex0000dani",
+    "isbn_001741749",
+    "AAskZad-1150044",
+    "austen-pride-and-prejudice"
+  ],
+  "determination": [
+    {
+      "identifier": "austen-pride-and-prejudice",
+      "score": 8,
+      "reasons": [
+        "creator is 'Jane Austen' (+4)",
+        "title carries term 'pride' (+2)",
+        "title carries term 'prejudice' (+2)"
+      ]
+    },
+    {
+      "identifier": "isbn_001741749",
+      "score": 4,
+      "reasons": [
+        "title carries term 'pride' (+2)",
+        "title carries term 'prejudice' (+2)"
+      ]
+    },
+    {
+      "identifier": "AAskZad-1150044",
+      "score": 4,
+      "reasons": [
+        "title carries term 'pride' (+2)",
+        "title carries term 'prejudice' (+2)"
+      ]
+    },
+    {
+      "identifier": "americanracismex0000dani",
+      "score": 2,
+      "reasons": [
+        "title carries term 'prejudice' (+2)"
+      ]
+    },
+    {
+      "identifier": "4E1803INV1060FA",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "barred": [
+    {
+      "identifier": "4E1803INV1060FA",
+      "score": 0,
+      "reasons": [
+        "no signal in title, creator, or date (0)"
+      ]
+    }
+  ],
+  "archive_fetched": {
+    "identifier": "austen-pride-and-prejudice",
+    "title": "Pride and Prejudice",
+    "source": "https://archive.org/details/austen-pride-and-prejudice",
+    "fetched_at": "2027-01-01T18:36:17.935935+00:00",
+    "files": [
+      {
+        "name": "Austen_Pride_and_Prejudice_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/austen-pride-and-prejudice/Austen_Pride_and_Prejudice_djvu.txt",
+        "bytes": 764626,
+        "sha256": "3d9d0cf99e90dc1f26061e5849576cda39662f5e531e12644aa93b57ff2f7af4"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "heirsofjaneauste0000math",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "barburyhallmurde0000naef",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_KU-196-469",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_KU-092-023",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "goodnightmrdarcy0000coom",
+      "error": "HTTP Error 401: Unauthorized"
+    }
+  ],
+  "packet_sha256": "a4d358390b6f866834a80a0e349e29e46041e72af964a88e5c93187d8d754d89",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

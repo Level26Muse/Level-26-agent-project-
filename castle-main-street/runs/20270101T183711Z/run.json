@@ -1,0 +1,144 @@
+{
+  "question": "What was Robert Louis Stevenson dreaming about on the night before he wrote the first chapter of Treasure Island?",
+  "run_dir": "/home/hatch/workspace/castle-main-street/runs/20270101T183711Z",
+  "when": "20270101T183711Z",
+  "minds": "stub (v1 plumbing proof \u2014 not a real sitting)",
+  "sort": {
+    "kind": "open-fact",
+    "years": [],
+    "phrases": [],
+    "names": [
+      "Robert Louis Stevenson",
+      "Treasure Island"
+    ],
+    "terms": [
+      "robert",
+      "louis",
+      "stevenson",
+      "dreaming",
+      "about",
+      "night",
+      "before",
+      "he",
+      "wrote",
+      "first",
+      "chapter",
+      "treasure",
+      "island"
+    ]
+  },
+  "dot_used": true,
+  "archive_query": "title:(stevenson)",
+  "archive_hits": [
+    "bestknownworksof0000vari",
+    "StevensonTheNewArabianNights1907",
+    "anthologyofengli0000edwa",
+    "anthologyofengli0000unse_r9g2",
+    "gov.uscourts.vawb.268075"
+  ],
+  "determination": [
+    {
+      "identifier": "bestknownworksof0000vari",
+      "score": 11,
+      "reasons": [
+        "title carries 'Robert Louis Stevenson' whole (+5)",
+        "title carries term 'robert' (+2)",
+        "title carries term 'louis' (+2)",
+        "title carries term 'stevenson' (+2)"
+      ]
+    },
+    {
+      "identifier": "StevensonTheNewArabianNights1907",
+      "score": 2,
+      "reasons": [
+        "title carries term 'stevenson' (+2)"
+      ]
+    },
+    {
+      "identifier": "anthologyofengli0000edwa",
+      "score": 2,
+      "reasons": [
+        "title carries term 'stevenson' (+2)"
+      ]
+    },
+    {
+      "identifier": "anthologyofengli0000unse_r9g2",
+      "score": 2,
+      "reasons": [
+        "title carries term 'stevenson' (+2)"
+      ]
+    },
+    {
+      "identifier": "gov.uscourts.vawb.268075",
+      "score": 2,
+      "reasons": [
+        "title carries term 'stevenson' (+2)"
+      ]
+    }
+  ],
+  "barred": [],
+  "archive_fetched": {
+    "identifier": "StevensonTheNewArabianNights1907",
+    "title": "Stevenson The New Arabian Nights 1907",
+    "source": "https://archive.org/details/StevensonTheNewArabianNights1907",
+    "fetched_at": "2027-01-01T18:38:43.218341+00:00",
+    "files": [
+      {
+        "name": "Stevenson The New Arabian Nights 1907_djvu.txt",
+        "saved_as": "full_text.txt",
+        "url": "https://archive.org/download/StevensonTheNewArabianNights1907/Stevenson%20The%20New%20Arabian%20Nights%201907_djvu.txt",
+        "bytes": 603189,
+        "sha256": "2c5bb8c5dd6cada07a34fe7a0e940d927efed4222022a3e3bec72dcc70a3e3f1"
+      }
+    ]
+  },
+  "fetch_failures": [
+    {
+      "identifier": "bwb_KV-350-874",
+      "error": "HTTP Error 500: Internal Server Error"
+    },
+    {
+      "identifier": "bwb_P7-DGN-007",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_O4-BLS-336",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bwb_Y0-BTG-617",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "identifier": "bwb_Y0-CIQ-277",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "3greatnovelsofro0000stev",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bestknownworksof0000vari",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "robertlouissteve00mcly",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "blackarrow0000robe_m9w1",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "beachoffalesa0000thom",
+      "error": "HTTP Error 401: Unauthorized"
+    },
+    {
+      "identifier": "bestknownworksof0000vari",
+      "error": "HTTP Error 401: Unauthorized"
+    }
+  ],
+  "packet_sha256": "a3cc0369221dd509ec219d1c7f9235f45b2679aa57682c6d1a5a3c82a22e13ed",
+  "nursery_filed": false,
+  "nursery_note": "v1 files the run record only; Nursery observation is slice 2."
+}

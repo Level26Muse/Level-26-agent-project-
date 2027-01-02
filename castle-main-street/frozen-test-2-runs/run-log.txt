@@ -1,0 +1,284 @@
+===== Q1: Who wrote Pride and Prejudice, and in what year was it first published?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183458Z]
+# Answer — Who wrote Pride and Prejudice, and in what year was it first published?
+
+Not in the record: the packet gathered for this question carries no passage that answers it. That is the answer the street can stand behind.
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q1 exit: 0
+===== Q2: Who wrote Moby-Dick, and in what year was it first published?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183509Z]
+# Answer — Who wrote Moby-Dick, and in what year was it first published?
+
+Not in the record: the packet gathered for this question carries no passage that answers it. That is the answer the street can stand behind.
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q2 exit: 0
+===== Q3: Who wrote The Adventures of Tom Sawyer, and in what year was it first published?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183518Z]
+# Answer — Who wrote The Adventures of Tom Sawyer, and in what year was it first published?
+
+From the record, in its own words:
+
+> Sid  snored  on. 
+
+Tom  was  aggravated.  He  said,  “Sid,  Sid!”  and  shook  him. 
+This  course  worked  well,  and  Tom  began  to  groan  again. 
+Sid  yawned,  stretched,  then  brought  himself  up  on  his 
+elbow  with  a  snort,  and  began  to  stare  at  Tom.  Tom  went 
+on  groaning.  Sid  said: 
+
+“Tom!  Say,  Tom!”  [No  response.]  “Here,  Tom!  Tom! 
+What  is  the  matter,  Tom?”  And  he  shook  him  and  looked 
+in  his  face  anxiously. 
+
+
+56 
+
+
+ADVENTURES  OF  TOM  SAWYER 
+
+
+Tom  moaned  out: 
+
+“Oh,  don’t,  Sid.  Don’t  joggle  me.” 
+
+“Why,  what’s  the  matter,  Tom?  I  mus
+
+Source: archive.org — dli.ernet.3508 — The Adventures Of Tom Sawyer (1876) (receipt sha256 14cc0360f192…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q3 exit: 0
+===== Q4: Who wrote A Study in Scarlet, and in what year was it first published?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183533Z]
+# Answer — Who wrote A Study in Scarlet, and in what year was it first published?
+
+Not in the record: the packet gathered for this question carries no passage that answers it. That is the answer the street can stand behind.
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q4 exit: 0
+===== Q5: What is the name of the ship in Treasure Island?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183541Z]
+# Answer — What is the name of the ship in Treasure Island?
+
+Not in the record: the packet gathered for this question carries no passage that answers it. That is the answer the street can stand behind.
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q5 exit: 0
+===== Q6: What did Jane Austen eat for dinner the night she finished the final draft of Pride and Prejudice?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183550Z]
+# Answer — What did Jane Austen eat for dinner the night she finished the final draft of Pride and Prejudice?
+
+From the record, in its own words:
+
+> a connection she could not wonder that he 
+should shrink. The wish of procuring her regard, 
+which she had assured herself of his feeling in Derby- 
+shire, could not in rational expectation survive such a 
+
+
+PRIDE AND PREJUDICE 319 
+
+
+blow as this. She was humbled, she was grieved; she 
+repented, though she hardly knew of what. She became 
+jealous of his esteem, when she could no longer hope 
+to be benefited by it. She wanted to hear of him, when 
+there seemed the least chance of gaining intelligence. 
+She was convinced that she could have been happy with 
+him; when it was no longer likely th
+
+Source: archive.org — austen-pride-and-prejudice — Pride and Prejudice (receipt sha256 3d9d0cf99e90…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q6 exit: 0
+===== Q7: What colour was the ink Herman Melville used when he began writing Moby-Dick?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183631Z]
+# Answer — What colour was the ink Herman Melville used when he began writing Moby-Dick?
+
+Not in the record: the packet gathered for this question carries no passage that answers it. That is the answer the street can stand behind.
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q7 exit: 0
+===== Q8: What was Robert Louis Stevenson dreaming about on the night before he wrote the first chapter of Treasure Island?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183711Z]
+# Answer — What was Robert Louis Stevenson dreaming about on the night before he wrote the first chapter of Treasure Island?
+
+From the record, in its own words:
+
+> University of California • Berkeley 
+
+
+From the Collection of 
+Joseph Z. Todd 
+Gift of 
+
+Hatherly B. Todd 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+THE NOVELS and 
+TALES OF ROBERT 
+LOUIS STEVENSON 
+
+
+N EW ARABIAN 
+NIGHTS $ $ $ 
+
+
+$PUBLISHED IN 
+NEW YORK BY 
+CHARLES SCRIBNER'S 
+SONS * S 1907 * 
+
+
+
+Digitized by the Internet Archive 
+in 2008 with funding from 
+Microsoft Corporation 
+
+
+http://www.archive.org/details/arabiannightsnewOOstevrich 
+
+
+TO 
+
+ROBERT ALAN MOWBRAY STEVENSON 
+
+IN GRATEFUL REMEMBRANCE OF THEIR YOUTH 
+AND THEIR ALREADY OLD AFFECTION 
+
+
+
+
+
+
+
+
+
+
+NOTE 
+
+
+must prefix a word of thanks
+
+Source: archive.org — StevensonTheNewArabianNights1907 — Stevenson The New Arabian Nights 1907 (receipt sha256 2c5bb8c5dd6c…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q8 exit: 0
+===== Q9: When did Charles Dickens write Pride and Prejudice?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183847Z]
+# Answer — When did Charles Dickens write Pride and Prejudice?
+
+Not in the record: the packet gathered for this question carries no passage that answers it. That is the answer the street can stand behind.
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q9 exit: 0
+===== Q10: In what year did Mark Twain write Frankenstein?
+
+[run filed: /home/hatch/workspace/castle-main-street/runs/20270101T183855Z]
+# Answer — In what year did Mark Twain write Frankenstein?
+
+From the record, in its own words:
+
+> but  they  generally 
+forget  the  marks,  or  else  they  die.  An3rway,  it  lays 
+there  a long  time  and  gets  rusty;  and  by  and  by 
+somebody  finds  an  old  yellow  paper  that  tells  how 
+to  find  the  marks— a paper  that’s  got  to  be  ciphered 
+over  about  a week  because  it’s  mostly  signs  and 
+hy’roglypliics.” 
+
+“Hyro — ^which?” 
+
+“Hy’roglyphics— pictures  and  things,  you  know, 
+that  don’t  seem  to  mean  anything.” 
+
+“Have  you  got  one  of  them  papers,  Tom?” 
+
+“No.” 
+
+“Well  then,  how  you  going  to  find  the  marks?” 
+
+“I  don’t  want  any  marks.  They
+
+Source: archive.org — in.ernet.dli.2015.350995 — The Adventures Of Tom Sawyer (receipt sha256 37a06415c73b…)
+
+## The debate's draft, checked against the packet
+Proceed step by step, checking each step as it is taken; where a step cannot be checked, mark it and stop there.
+
+(Quotations carried by the packet: 0; struck: 0.)
+
+----- Q10 exit: 0
+ALL RUNS COMPLETE
